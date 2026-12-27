@@ -1,4 +1,5 @@
 import './style.css';
+import { Peer } from 'peerjs';
 
 const ACTIVE_SESSION_KEY = 'pj0_active_session_v1';
 const ACCOUNTS_KEY = 'pj0_accounts_v1';
@@ -305,6 +306,126 @@ const player = {
 const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
+
+// --- Multiplayer (PeerJS) ---
+const remotePlayers = new Map();
+let peer = null;
+let hostConn = null;
+const guestConns = new Map();
+let mpMode = 'solo';
+let mpSendTimer = 0;
+
+const mpHostBtn = document.getElementById('mp-host-btn');
+const mpJoinBtn = document.getElementById('mp-join-btn');
+const mpCodeInput = document.getElementById('mp-code-input');
+const mpStatusEl = document.getElementById('mp-status');
+
+function getMyNetState() {
+  return {
+    type: 'state',
+    id: peer?.id,
+    x: Math.round(player.x),
+    y: Math.round(player.y),
+    facing: player.facing,
+    classId: activeClass.id,
+    username: profile.username || 'Guest',
+    walkPhase: player.walkPhase,
+    aimAngle: player.aimAngle,
+    swingTimer: player.swingTimer,
+    block: input.block,
+  };
+}
+
+function broadcastFromHost(msg, excludeId = null) {
+  for (const [id, conn] of guestConns.entries()) {
+    if (id !== excludeId && conn.open) conn.send(msg);
+  }
+}
+
+function sendNetMessage(msg) {
+  if (mpMode === 'host') {
+    broadcastFromHost(msg);
+  } else if (mpMode === 'guest' && hostConn?.open) {
+    hostConn.send(msg);
+  }
+}
+
+function handleIncomingMsg(msg, senderId) {
+  if (msg.type === 'state') {
+    const id = msg.id || senderId;
+    remotePlayers.set(id, msg);
+    if (mpMode === 'host') broadcastFromHost(msg, senderId);
+  } else if (msg.type === 'leave') {
+    remotePlayers.delete(msg.id);
+    if (mpMode === 'host') broadcastFromHost(msg, senderId);
+  } else if (msg.type === 'proj') {
+    projectiles.push(msg.proj);
+    if (mpMode === 'host') broadcastFromHost(msg, senderId);
+  }
+}
+
+mpHostBtn.addEventListener('click', () => {
+  if (peer) peer.destroy();
+  remotePlayers.clear();
+  guestConns.clear();
+  const shortCode = `rpg-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  mpMode = 'host';
+  mpStatusEl.textContent = 'Starting room...';
+  peer = new Peer(shortCode);
+
+  peer.on('open', (id) => {
+    mpCodeInput.value = id;
+    mpStatusEl.textContent = `Hosting: ${id} (share this code)`;
+  });
+
+  peer.on('connection', (conn) => {
+    conn.on('open', () => {
+      guestConns.set(conn.peer, conn);
+      conn.send(getMyNetState());
+      for (const rp of remotePlayers.values()) conn.send(rp);
+      mpStatusEl.textContent = `Hosting: ${peer.id} (${guestConns.size + 1} online)`;
+    });
+    conn.on('data', (data) => handleIncomingMsg(data, conn.peer));
+    conn.on('close', () => {
+      guestConns.delete(conn.peer);
+      remotePlayers.delete(conn.peer);
+      broadcastFromHost({ type: 'leave', id: conn.peer });
+      mpStatusEl.textContent = `Hosting: ${peer.id} (${guestConns.size + 1} online)`;
+    });
+  });
+
+  peer.on('error', (err) => {
+    mpStatusEl.textContent = `Host error: ${err.type}`;
+  });
+});
+
+mpJoinBtn.addEventListener('click', () => {
+  const code = mpCodeInput.value.trim().toUpperCase().replace(/^RPG-/, 'rpg-');
+  if (!code) return;
+  if (peer) peer.destroy();
+  remotePlayers.clear();
+  mpMode = 'guest';
+  mpStatusEl.textContent = `Connecting to ${code}...`;
+  peer = new Peer();
+
+  peer.on('open', () => {
+    hostConn = peer.connect(code);
+    hostConn.on('open', () => {
+      mpStatusEl.textContent = `Connected to ${code}`;
+      hostConn.send(getMyNetState());
+    });
+    hostConn.on('data', (data) => handleIncomingMsg(data, code));
+    hostConn.on('close', () => {
+      mpMode = 'solo';
+      remotePlayers.clear();
+      mpStatusEl.textContent = 'Disconnected';
+    });
+  });
+
+  peer.on('error', (err) => {
+    mpStatusEl.textContent = `Join error: ${err.type}`;
+  });
+});
 
 function setAuthError(msg) {
   authStatusEl.textContent = msg;
@@ -625,24 +746,28 @@ function getArrowRange(chargeSec) {
 function fireArrow(chargeSec) {
   const dmg = Math.round(activeClass.weapon.damage * getChargeBonusMultiplier(chargeSec) * 100) / 100;
   const speed = 320 + (Math.min(3, chargeSec) / 3) * 240;
-  projectiles.push({
+  const proj = {
     kind: 'arrow', x: player.x + player.w / 2, y: player.y + 20,
     vx: Math.cos(player.aimAngle) * speed, vy: Math.sin(player.aimAngle) * speed,
     angle: player.aimAngle, damage: dmg, damageType: 'physical', radius: 5, traveled: 0, maxDist: getArrowRange(chargeSec),
-  });
+  };
+  projectiles.push(proj);
+  sendNetMessage({ type: 'proj', proj });
   player.cooldownTimer = activeClass.weapon.cooldown;
 }
 
 function castArcaneBolt() {
   const speed = 310;
-  projectiles.push({
+  const proj = {
     kind: 'arcane_bolt',
     x: player.x + player.w / 2 + Math.cos(player.aimAngle) * 14,
     y: player.y + 20 + Math.sin(player.aimAngle) * 14,
     vx: Math.cos(player.aimAngle) * speed, vy: Math.sin(player.aimAngle) * speed,
     angle: player.aimAngle, damage: activeClass.weapon.damage, damageType: 'magical',
     radius: 7, splashRadius: activeClass.weapon.splashRadius, traveled: 0, maxDist: activeClass.weapon.range,
-  });
+  };
+  projectiles.push(proj);
+  sendNetMessage({ type: 'proj', proj });
   player.cooldownTimer = activeClass.weapon.cooldown;
 }
 
@@ -760,6 +885,24 @@ function drawPlayer(p) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.fillText(profile.username, x + p.w / 2 + 1, y - 13);
     ctx.fillStyle = '#f8fafc'; ctx.fillText(profile.username, x + p.w / 2, y - 14); ctx.restore();
   }
+}
+
+function drawRemotePlayer(rp) {
+  const savedClass = activeClass;
+  const savedBlock = input.block;
+  const savedName = profile.username;
+  activeClass = CLASSES[rp.classId] || CLASSES.basic_swordsman;
+  input.block = Boolean(rp.block);
+  profile = { ...profile, username: rp.username || 'Player' };
+  drawPlayer({
+    x: rp.x, y: rp.y, w: player.w, h: player.h,
+    facing: rp.facing, aimAngle: rp.aimAngle,
+    walkPhase: rp.walkPhase, swingTimer: rp.swingTimer,
+    chargeSec: 0, cooldownTimer: 0,
+  });
+  activeClass = savedClass;
+  input.block = savedBlock;
+  profile = { ...profile, username: savedName };
 }
 
 function drawProjectiles() {
@@ -897,6 +1040,14 @@ function update(dt) {
   } else {
     player.walkPhase = 0;
   }
+
+  if (mpMode !== 'solo' && peer?.open) {
+    mpSendTimer += dt;
+    if (mpSendTimer >= 0.05) {
+      mpSendTimer = 0;
+      sendNetMessage(getMyNetState());
+    }
+  }
 }
 
 function render(nowMs) {
@@ -915,6 +1066,7 @@ function render(nowMs) {
     ...trees.map((t, i) => ({ kind: 'tree', sortY: t.hit.oy + t.hit.h + t.y, data: t, idx: i })),
     ...rocks.map((r) => ({ kind: 'rock', sortY: r.hit.oy + r.hit.h + r.y, data: r })),
     { kind: 'dummy', sortY: dummy.hit.oy + dummy.hit.h + dummy.y, data: dummy },
+    ...[...remotePlayers.values()].map((rp) => ({ kind: 'remote', sortY: rp.y + 37, data: rp })),
     { kind: 'player', sortY: player.hit.oy + player.hit.h + player.y, data: player },
   ].sort((a, b) => a.sortY - b.sortY);
 
@@ -922,6 +1074,7 @@ function render(nowMs) {
     if (item.kind === 'tree') drawTree(item.data, timeSec, item.idx);
     else if (item.kind === 'rock') drawRock(item.data);
     else if (item.kind === 'dummy') drawDummy(item.data);
+    else if (item.kind === 'remote') drawRemotePlayer(item.data);
     else drawPlayer(item.data);
   }
 

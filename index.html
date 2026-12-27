@@ -3,11 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>pj0 — RPG</title>
+    <title>rpgreborn</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body>
     <div id="app"></div>
+
+    <!-- Multiplayer Room Bar -->
+    <div id="mp-panel" class="mp-panel">
+      <div class="mp-row">
+        <button type="button" id="mp-host-btn" class="hud-btn">Host Room</button>
+        <input id="mp-code-input" type="text" placeholder="Room code" class="mp-input" />
+        <button type="button" id="mp-join-btn" class="hud-btn">Join</button>
+      </div>
+      <div id="mp-status" class="mp-status">Offline (solo)</div>
+    </div>
 
     <!-- Account / Google Login Modal -->
     <div id="auth-menu" class="menu-overlay">
