@@ -63,6 +63,11 @@ function createLocalAccountId() {
   return `local_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function createTabId() {
+  if (window.crypto?.randomUUID) return `tab_${window.crypto.randomUUID().slice(0, 12)}`;
+  return `tab_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
+}
+
 function normalizeUsername(name) {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
@@ -312,9 +317,8 @@ const damagePopups = [];
 // --- General Multiplayer (Firebase Realtime Database SSE + REST) ---
 const remotePlayers = new Map();
 const seenProjIds = new Set();
-const clientId = profile.accountId || createLocalAccountId();
+const clientId = createTabId(); // Unique per tab so 2 tabs in the same browser never collide
 let mpSendTimer = 0;
-let lastPublishedProjId = null;
 
 function buildPlayerPayload() {
   return {
@@ -366,7 +370,6 @@ async function publishPlayerState() {
 async function publishProjectile(proj) {
   if (!FIREBASE_DB_URL) return;
   const projId = `${clientId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  lastPublishedProjId = projId;
   seenProjIds.add(projId);
   try {
     await fetch(`${FIREBASE_DB_URL}/arena/projectiles/${encodeURIComponent(projId)}.json`, {
