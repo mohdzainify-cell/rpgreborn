@@ -1,10 +1,10 @@
 import './style.css';
-import { Peer } from 'peerjs';
 
 const ACTIVE_SESSION_KEY = 'pj0_active_session_v1';
 const ACCOUNTS_KEY = 'pj0_accounts_v1';
 const TAKEN_USERNAMES_KEY = 'pj0_taken_usernames_v1';
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+const FIREBASE_DB_URL = (import.meta.env.VITE_FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, '');
 
 const CLASSES = {
   basic_swordsman: {
@@ -279,6 +279,8 @@ const closeMenuBtn = document.getElementById('close-menu-btn');
 const openClassBtn = document.getElementById('open-class-btn');
 const openAuthBtn = document.getElementById('open-auth-btn');
 
+const mpStatusEl = document.getElementById('mp-status');
+
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 
@@ -307,125 +309,136 @@ const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
 
-// --- Multiplayer (PeerJS) ---
+// --- General Multiplayer (Firebase Realtime Database SSE + REST) ---
 const remotePlayers = new Map();
-let peer = null;
-let hostConn = null;
-const guestConns = new Map();
-let mpMode = 'solo';
+const seenProjIds = new Set();
+const clientId = profile.accountId || createLocalAccountId();
 let mpSendTimer = 0;
+let lastPublishedProjId = null;
 
-const mpHostBtn = document.getElementById('mp-host-btn');
-const mpJoinBtn = document.getElementById('mp-join-btn');
-const mpCodeInput = document.getElementById('mp-code-input');
-const mpStatusEl = document.getElementById('mp-status');
-
-function getMyNetState() {
+function buildPlayerPayload() {
   return {
-    type: 'state',
-    id: peer?.id,
+    id: clientId,
     x: Math.round(player.x),
     y: Math.round(player.y),
     facing: player.facing,
     classId: activeClass.id,
     username: profile.username || 'Guest',
-    walkPhase: player.walkPhase,
-    aimAngle: player.aimAngle,
-    swingTimer: player.swingTimer,
-    block: input.block,
+    walkPhase: Number(player.walkPhase.toFixed(2)),
+    aimAngle: Number(player.aimAngle.toFixed(2)),
+    swingTimer: Number(player.swingTimer.toFixed(2)),
+    block: Boolean(input.block),
+    updatedAt: Date.now(),
   };
 }
 
-function broadcastFromHost(msg, excludeId = null) {
-  for (const [id, conn] of guestConns.entries()) {
-    if (id !== excludeId && conn.open) conn.send(msg);
+function updateLobbyStatus() {
+  if (!FIREBASE_DB_URL) {
+    mpStatusEl.textContent = 'Solo (set VITE_FIREBASE_DATABASE_URL for global multiplayer)';
+    return;
+  }
+  const now = Date.now();
+  let activeCount = 1;
+  for (const [id, rp] of remotePlayers.entries()) {
+    if (id === clientId || now - (rp.updatedAt || 0) > 12000) {
+      remotePlayers.delete(id);
+    } else {
+      activeCount += 1;
+    }
+  }
+  mpStatusEl.textContent = `Global Arena · ${activeCount} online`;
+}
+
+async function publishPlayerState() {
+  if (!FIREBASE_DB_URL) return;
+  try {
+    await fetch(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildPlayerPayload()),
+      keepalive: true,
+    });
+  } catch {
+    // Ignore transient network hiccups
   }
 }
 
-function sendNetMessage(msg) {
-  if (mpMode === 'host') {
-    broadcastFromHost(msg);
-  } else if (mpMode === 'guest' && hostConn?.open) {
-    hostConn.send(msg);
+async function publishProjectile(proj) {
+  if (!FIREBASE_DB_URL) return;
+  const projId = `${clientId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  lastPublishedProjId = projId;
+  seenProjIds.add(projId);
+  try {
+    await fetch(`${FIREBASE_DB_URL}/arena/projectiles/${encodeURIComponent(projId)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...proj, ownerId: clientId, createdAt: Date.now() }),
+    });
+  } catch {
+    // Ignore transient network hiccups
   }
 }
 
-function handleIncomingMsg(msg, senderId) {
-  if (msg.type === 'state') {
-    const id = msg.id || senderId;
-    remotePlayers.set(id, msg);
-    if (mpMode === 'host') broadcastFromHost(msg, senderId);
-  } else if (msg.type === 'leave') {
-    remotePlayers.delete(msg.id);
-    if (mpMode === 'host') broadcastFromHost(msg, senderId);
-  } else if (msg.type === 'proj') {
-    projectiles.push(msg.proj);
-    if (mpMode === 'host') broadcastFromHost(msg, senderId);
+function startGlobalArenaSync() {
+  if (!FIREBASE_DB_URL) {
+    updateLobbyStatus();
+    return;
   }
-}
 
-mpHostBtn.addEventListener('click', () => {
-  if (peer) peer.destroy();
-  remotePlayers.clear();
-  guestConns.clear();
-  const shortCode = `rpg-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-  mpMode = 'host';
-  mpStatusEl.textContent = 'Starting room...';
-  peer = new Peer(shortCode);
+  publishPlayerState();
 
-  peer.on('open', (id) => {
-    mpCodeInput.value = id;
-    mpStatusEl.textContent = `Hosting: ${id} (share this code)`;
-  });
-
-  peer.on('connection', (conn) => {
-    conn.on('open', () => {
-      guestConns.set(conn.peer, conn);
-      conn.send(getMyNetState());
-      for (const rp of remotePlayers.values()) conn.send(rp);
-      mpStatusEl.textContent = `Hosting: ${peer.id} (${guestConns.size + 1} online)`;
-    });
-    conn.on('data', (data) => handleIncomingMsg(data, conn.peer));
-    conn.on('close', () => {
-      guestConns.delete(conn.peer);
-      remotePlayers.delete(conn.peer);
-      broadcastFromHost({ type: 'leave', id: conn.peer });
-      mpStatusEl.textContent = `Hosting: ${peer.id} (${guestConns.size + 1} online)`;
-    });
-  });
-
-  peer.on('error', (err) => {
-    mpStatusEl.textContent = `Host error: ${err.type}`;
-  });
-});
-
-mpJoinBtn.addEventListener('click', () => {
-  const code = mpCodeInput.value.trim().toUpperCase().replace(/^RPG-/, 'rpg-');
-  if (!code) return;
-  if (peer) peer.destroy();
-  remotePlayers.clear();
-  mpMode = 'guest';
-  mpStatusEl.textContent = `Connecting to ${code}...`;
-  peer = new Peer();
-
-  peer.on('open', () => {
-    hostConn = peer.connect(code);
-    hostConn.on('open', () => {
-      mpStatusEl.textContent = `Connected to ${code}`;
-      hostConn.send(getMyNetState());
-    });
-    hostConn.on('data', (data) => handleIncomingMsg(data, code));
-    hostConn.on('close', () => {
-      mpMode = 'solo';
+  const playersSource = new EventSource(`${FIREBASE_DB_URL}/arena/players.json`);
+  playersSource.addEventListener('put', (event) => {
+    const payload = JSON.parse(event.data || 'null');
+    if (!payload) return;
+    if (payload.path === '/') {
       remotePlayers.clear();
-      mpStatusEl.textContent = 'Disconnected';
-    });
+      const map = payload.data || {};
+      for (const [id, rp] of Object.entries(map)) {
+        if (id !== clientId && rp) remotePlayers.set(id, rp);
+      }
+    } else {
+      const id = payload.path.replace(/^\/+/, '');
+      if (!id || id === clientId) return;
+      if (payload.data) remotePlayers.set(id, payload.data);
+      else remotePlayers.delete(id);
+    }
+    updateLobbyStatus();
+  });
+  playersSource.addEventListener('patch', (event) => {
+    const payload = JSON.parse(event.data || 'null');
+    const map = payload?.data || {};
+    for (const [id, rp] of Object.entries(map)) {
+      if (id === clientId) continue;
+      if (rp) remotePlayers.set(id, rp);
+      else remotePlayers.delete(id);
+    }
+    updateLobbyStatus();
   });
 
-  peer.on('error', (err) => {
-    mpStatusEl.textContent = `Join error: ${err.type}`;
+  const projSource = new EventSource(`${FIREBASE_DB_URL}/arena/projectiles.json`);
+  const handleProjEvent = (event) => {
+    const payload = JSON.parse(event.data || 'null');
+    const data = payload?.data;
+    if (!data) return;
+    const entries = payload.path === '/' ? Object.entries(data) : [[payload.path.replace(/^\/+/, ''), data]];
+    const cutoff = Date.now() - 4000;
+    for (const [id, pr] of entries) {
+      if (!pr || pr.ownerId === clientId || seenProjIds.has(id) || (pr.createdAt || 0) < cutoff) continue;
+      seenProjIds.add(id);
+      projectiles.push(pr);
+    }
+  };
+  projSource.addEventListener('put', handleProjEvent);
+  projSource.addEventListener('patch', handleProjEvent);
+
+  window.addEventListener('beforeunload', () => {
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json?x-http-method-override=DELETE`);
+    }
   });
-});
+}
+startGlobalArenaSync();
 
 function setAuthError(msg) {
   authStatusEl.textContent = msg;
@@ -752,7 +765,7 @@ function fireArrow(chargeSec) {
     angle: player.aimAngle, damage: dmg, damageType: 'physical', radius: 5, traveled: 0, maxDist: getArrowRange(chargeSec),
   };
   projectiles.push(proj);
-  sendNetMessage({ type: 'proj', proj });
+  publishProjectile(proj);
   player.cooldownTimer = activeClass.weapon.cooldown;
 }
 
@@ -767,7 +780,7 @@ function castArcaneBolt() {
     radius: 7, splashRadius: activeClass.weapon.splashRadius, traveled: 0, maxDist: activeClass.weapon.range,
   };
   projectiles.push(proj);
-  sendNetMessage({ type: 'proj', proj });
+  publishProjectile(proj);
   player.cooldownTimer = activeClass.weapon.cooldown;
 }
 
@@ -1041,11 +1054,12 @@ function update(dt) {
     player.walkPhase = 0;
   }
 
-  if (mpMode !== 'solo' && peer?.open) {
+  if (FIREBASE_DB_URL) {
     mpSendTimer += dt;
-    if (mpSendTimer >= 0.05) {
+    if (mpSendTimer >= 0.08) {
       mpSendTimer = 0;
-      sendNetMessage(getMyNetState());
+      publishPlayerState();
+      updateLobbyStatus();
     }
   }
 }
