@@ -9,7 +9,14 @@
   </head>
   <body>
     <div id="app"></div>
-    <div id="mp-status" class="mp-status"></div>
+
+    <div class="top-left-hud">
+      <div id="mp-status" class="mp-status"></div>
+      <button type="button" id="open-inv-btn" class="hud-btn top-inv-btn">
+        Inventory <span class="key-hint">(I)</span>
+      </button>
+      <div id="combat-badge" class="combat-badge hidden">PvP/Combat: 30s</div>
+    </div>
 
     <div id="auth-menu" class="modal-backdrop auth-backdrop">
       <div class="modal-card auth-card">
@@ -57,8 +64,47 @@
       <div class="modal-card death-card">
         <h2>You Died</h2>
         <p id="death-killer" class="death-killer">Defeated in the arena.</p>
-        <p id="death-loss" class="death-loss">Lost Level 1 · 0 XP</p>
+        <p id="death-loss" class="death-loss">Lost Level 1 · 0 XP · Dropped all items &amp; coins</p>
         <button type="button" id="respawn-btn" class="hud-btn danger-primary">Respawn (3s Shield)</button>
+      </div>
+    </div>
+
+    <div id="inv-menu" class="modal-backdrop inv-backdrop hidden">
+      <div class="modal-card inv-modal">
+        <div class="inv-header">
+          <div>
+            <h2>Inventory</h2>
+            <p class="inv-subtitle">Click an item to equip, unequip, or drop. Press <strong>I</strong> to close.</p>
+          </div>
+          <span id="inv-bag-count" class="inv-count-pill">0 / 24</span>
+        </div>
+
+        <div class="inv-section-label">Equipped Gear</div>
+        <div class="inv-equipped-row">
+          <button type="button" id="inv-equipped-weapon" class="inv-equip-slot"></button>
+          <button type="button" id="inv-equipped-armor" class="inv-equip-slot"></button>
+        </div>
+
+        <div class="inv-section-label">Bag</div>
+        <div id="inv-bag-grid" class="inv-bag-grid"></div>
+
+        <div id="inv-detail" class="inv-detail">
+          <p id="inv-detail-empty" class="inv-detail-empty">Select an item or coin stack above to view actions.</p>
+          <div id="inv-detail-content" class="inv-detail-content hidden">
+            <div id="inv-detail-icon" class="inv-detail-icon"></div>
+            <div class="inv-detail-info">
+              <div class="inv-detail-title-row">
+                <span id="inv-detail-name" class="inv-detail-name"></span>
+                <span id="inv-detail-meta" class="inv-detail-meta"></span>
+              </div>
+              <p id="inv-detail-desc" class="inv-detail-desc"></p>
+              <div id="inv-detail-actions" class="inv-detail-actions"></div>
+            </div>
+          </div>
+        </div>
+
+        <p id="inv-msg" class="inv-msg"></p>
+        <button type="button" id="close-inv-btn" class="hud-btn">Close</button>
       </div>
     </div>
 
@@ -66,7 +112,7 @@
       <div class="modal-card class-modal">
         <div class="class-modal-header">
           <h2>Choose Your Class</h2>
-          <p>Switching to a different class resets level, XP, HP, and cooldowns (coins are kept).</p>
+          <p>Switching to a different class resets level, XP, HP, and starter gear (coins &amp; looted items are kept).</p>
         </div>
 
         <div class="class-grid">
@@ -120,7 +166,7 @@
             <p class="class-desc">Hold to charge shots for longer range and bonus damage.</p>
             <div class="class-specs">
               <div><strong>Weapon:</strong> Wooden Bow (3 dmg · 3s CD)</div>
-              <div><strong>Armor:</strong> Leather (2% Phys)</div>
+              <div><strong>Armor:</strong> Ranger Leather (2% Phys)</div>
               <div><strong>Shield:</strong> 10% all dmg (+1%/lvl, max 35%)</div>
             </div>
             <div class="stat-bars">
