@@ -176,6 +176,11 @@ let classMenuOpen = false;
 let spawnProtectedUntil = 0;
 let wasSpawnProtected = false;
 
+// Tracks whether Google OAuth succeeded freshly in this page load (required for password resets)
+let freshGoogleVerified = false;
+let resetPasswordMode = false;
+let needGoogleReverifyForReset = false;
+
 export const input = { up: false, down: false, left: false, right: false, attack: false, block: false };
 
 let showHitboxes = false;
@@ -258,18 +263,22 @@ const xpFillEl = document.getElementById('xp-fill');
 const authMenuEl = document.getElementById('auth-menu');
 const authTitleEl = document.getElementById('auth-title');
 const authSubtitleEl = document.getElementById('auth-subtitle');
+const googleBtnWrapEl = document.getElementById('google-btn-wrap');
+const googleFallbackBtn = document.getElementById('google-fallback-btn');
 const credentialsSectionEl = document.getElementById('credentials-section');
 const usernameInputEl = document.getElementById('username-input');
 const passwordLabelEl = document.getElementById('password-label');
 const passwordInputEl = document.getElementById('password-input');
+const forgotPasswordBtn = document.getElementById('forgot-password-btn');
 const confirmPasswordGroupEl = document.getElementById('confirm-password-group');
+const confirmPasswordLabelEl = document.getElementById('confirm-password-label');
 const confirmPasswordInputEl = document.getElementById('confirm-password-input');
 const togglePasswordBtn = document.getElementById('toggle-password-btn');
 const toggleConfirmPasswordBtn = document.getElementById('toggle-confirm-password-btn');
 const credentialsSubmitBtn = document.getElementById('credentials-submit-btn');
+const cancelResetBtn = document.getElementById('cancel-reset-btn');
 const switchAccountBtn = document.getElementById('switch-account-btn');
 const closeAuthBtn = document.getElementById('close-auth-btn');
-const googleFallbackBtn = document.getElementById('google-fallback-btn');
 const authStatusEl = document.getElementById('auth-status');
 
 const classMenuEl = document.getElementById('class-menu');
@@ -328,7 +337,11 @@ let mpSendTimer = 0;
 let mpHeartbeatTimer = 0;
 let lastPublishedSig = '';
 let lastPingSentAt = 0;
+
 let googleInitialized = false;
+let googleScriptFailed = false;
+let googleRenderRetryTimer = null;
+let googleResizeDebounceTimer = null;
 
 function setPingDisplay(ms) {
   mpPingMs = ms;
@@ -619,16 +632,42 @@ function setAuthError(msg) {
   authStatusEl.classList.toggle('error', Boolean(msg));
 }
 
+function shouldShowGoogleButton() {
+  return !pendingGoogleAccount?.googleVerified || needGoogleReverifyForReset;
+}
+
 function syncAuthStageUI() {
-  const googleVerified = Boolean(pendingGoogleAccount?.googleVerified);
+  const showGoogleBtn = shouldShowGoogleButton();
+  const googleVerified = Boolean(pendingGoogleAccount?.googleVerified) && !needGoogleReverifyForReset;
   const isReturningAccount = Boolean(googleVerified && pendingGoogleAccount?.credentialsReady);
 
+  googleBtnWrapEl.classList.toggle('hidden', !showGoogleBtn);
   credentialsSectionEl.classList.toggle('hidden', !googleVerified);
-  confirmPasswordGroupEl.classList.toggle('hidden', isReturningAccount);
 
-  if (!googleVerified) {
-    authTitleEl.textContent = 'Player Sign In';
-    authSubtitleEl.textContent = 'Sign in with Google first to continue.';
+  if (showGoogleBtn) {
+    forgotPasswordBtn.classList.add('hidden');
+    cancelResetBtn.classList.add('hidden');
+    if (needGoogleReverifyForReset) {
+      authTitleEl.textContent = 'Verify Your Google Account';
+      authSubtitleEl.textContent = 'Sign in with Google again to confirm it is you before resetting your password.';
+    } else {
+      authTitleEl.textContent = 'Player Sign In';
+      authSubtitleEl.textContent = 'Sign in with Google first to continue.';
+    }
+  } else if (isReturningAccount && resetPasswordMode) {
+    authTitleEl.textContent = 'Reset Password';
+    authSubtitleEl.textContent = `Google verified (${pendingGoogleAccount.email || pendingGoogleAccount.accountId}). Set a new password for ${pendingGoogleAccount.username}.`;
+    usernameInputEl.value = pendingGoogleAccount.username || '';
+    usernameInputEl.readOnly = true;
+    passwordLabelEl.textContent = 'New Password';
+    passwordInputEl.placeholder = 'Enter new password (min 6 chars)';
+    passwordInputEl.setAttribute('autocomplete', 'new-password');
+    confirmPasswordLabelEl.textContent = 'Confirm New Password';
+    confirmPasswordInputEl.placeholder = 'Confirm new password';
+    confirmPasswordGroupEl.classList.remove('hidden');
+    forgotPasswordBtn.classList.add('hidden');
+    cancelResetBtn.classList.remove('hidden');
+    credentialsSubmitBtn.textContent = 'Save New Password & Enter Arena';
   } else if (isReturningAccount) {
     authTitleEl.textContent = 'Welcome Back';
     authSubtitleEl.textContent = `Google verified (${pendingGoogleAccount.email || pendingGoogleAccount.accountId}). Enter your password to log in.`;
@@ -637,6 +676,9 @@ function syncAuthStageUI() {
     passwordLabelEl.textContent = 'Password';
     passwordInputEl.placeholder = 'Enter your password';
     passwordInputEl.setAttribute('autocomplete', 'current-password');
+    confirmPasswordGroupEl.classList.add('hidden');
+    forgotPasswordBtn.classList.remove('hidden');
+    cancelResetBtn.classList.add('hidden');
     credentialsSubmitBtn.textContent = 'Log In & Enter Arena';
   } else {
     authTitleEl.textContent = 'Finish Account Setup';
@@ -645,10 +687,15 @@ function syncAuthStageUI() {
     passwordLabelEl.textContent = 'Create Password';
     passwordInputEl.placeholder = 'Create password (min 6 chars)';
     passwordInputEl.setAttribute('autocomplete', 'new-password');
+    confirmPasswordLabelEl.textContent = 'Confirm Password';
+    confirmPasswordInputEl.placeholder = 'Confirm password';
+    confirmPasswordGroupEl.classList.remove('hidden');
+    forgotPasswordBtn.classList.add('hidden');
+    cancelResetBtn.classList.add('hidden');
     credentialsSubmitBtn.textContent = 'Create Account & Enter Arena';
   }
 
-  switchAccountBtn.classList.toggle('hidden', !googleVerified && !isLoggedIn);
+  switchAccountBtn.classList.toggle('hidden', (!googleVerified && !isLoggedIn && !needGoogleReverifyForReset));
   closeAuthBtn.classList.toggle('hidden', !isLoggedIn);
 }
 
@@ -678,7 +725,6 @@ function setAuthOpen(open) {
   authOpen = Boolean(open || !isLoggedIn);
   authMenuEl.classList.toggle('hidden', !authOpen);
   if (authOpen) {
-    // Always suppress class picker while login/signup modal is active
     classMenuOpen = false;
     classMenuEl.classList.add('hidden');
     syncAuthStageUI();
@@ -690,9 +736,15 @@ function setAuthOpen(open) {
     togglePasswordBtn.innerHTML = EYE_OPEN_SVG;
     toggleConfirmPasswordBtn.innerHTML = EYE_OPEN_SVG;
     const lock = getLockoutState();
-    if (lock.lockedUntil > Date.now()) {
-      setAuthError(`Too many attempts. Try again in ${formatDuration(lock.lockedUntil - Date.now())}.`);
+    if (!resetPasswordMode && lock.lockedUntil > Date.now()) {
+      setAuthError(`Too many attempts. Try again in ${formatDuration(lock.lockedUntil - Date.now())}. (Or verify with Google & reset password.)`);
     }
+    if (shouldShowGoogleButton()) {
+      requestAnimationFrame(() => renderGoogleButton());
+    }
+  } else {
+    needGoogleReverifyForReset = false;
+    resetPasswordMode = false;
   }
   refreshCursorState();
 }
@@ -731,117 +783,285 @@ bindPasswordToggle(confirmPasswordInputEl, toggleConfirmPasswordBtn);
   });
 });
 
+forgotPasswordBtn.addEventListener('click', () => {
+  if (!pendingGoogleAccount?.credentialsReady) return;
+  setAuthError('');
+  if (freshGoogleVerified) {
+    resetPasswordMode = true;
+    passwordInputEl.value = '';
+    confirmPasswordInputEl.value = '';
+    syncAuthStageUI();
+    passwordInputEl.focus();
+  } else {
+    needGoogleReverifyForReset = true;
+    resetPasswordMode = false;
+    syncAuthStageUI();
+    requestAnimationFrame(() => renderGoogleButton());
+  }
+});
+
+cancelResetBtn.addEventListener('click', () => {
+  resetPasswordMode = false;
+  needGoogleReverifyForReset = false;
+  passwordInputEl.value = '';
+  confirmPasswordInputEl.value = '';
+  setAuthError('');
+  syncAuthStageUI();
+});
+
 function decodeJwtPayload(token) {
-  const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-  return JSON.parse(atob(base64));
+  const parts = String(token || '').split('.');
+  if (parts.length < 2) {
+    throw new Error('Invalid Google ID token');
+  }
+  let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+  while (base64.length % 4 !== 0) {
+    base64 += '=';
+  }
+  const binary = atob(base64);
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const jsonText = new TextDecoder().decode(bytes);
+  return JSON.parse(jsonText);
 }
 
-function enterArenaAfterAuth(acct) {
+function enterArenaAfterAuth(acct, popupMsg = 'SHIELD 3s') {
   profile = acct;
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman;
   hasChosenClass = Boolean(acct.hasChosenClass);
   isLoggedIn = true;
+  resetPasswordMode = false;
+  needGoogleReverifyForReset = false;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
   wasSpawnProtected = true;
   clearLockoutState();
   syncHudClassInfo();
   setAuthOpen(false);
-  if (!hasChosenClass) {
-    setClassMenuOpen(true);
-  } else {
-    setClassMenuOpen(false);
-  }
+  setClassMenuOpen(!hasChosenClass);
   connectArenaSocket();
-  spawnPopup(player.x + player.w / 2, player.y - 18, 'SHIELD 3s', '#38bdf8');
+  spawnPopup(player.x + player.w / 2, player.y - 18, popupMsg, '#38bdf8');
 }
 
 function handleGoogleCredentialResponse(response) {
-  const info = decodeJwtPayload(response.credential);
-  const googleAccountId = `google_${info.sub}`;
-  const accounts = loadAccounts();
-  const existing = accounts[googleAccountId];
-
-  pendingGoogleAccount = {
-    accountId: googleAccountId,
-    email: info.email || '',
-    picture: info.picture || '',
-    googleVerified: true,
-    username: existing?.username || info.given_name || info.name || '',
-    passwordHash: existing?.passwordHash || '',
-    passwordSalt: existing?.passwordSalt || '',
-    credentialsReady: Boolean(existing?.passwordHash && existing?.username),
-    classId: existing?.classId || 'basic_swordsman',
-    hasChosenClass: Boolean(existing?.hasChosenClass),
-  };
-  usernameInputEl.value = pendingGoogleAccount.username;
-  passwordInputEl.value = '';
-  confirmPasswordInputEl.value = '';
-  setAuthError('');
-  setAuthOpen(true);
-}
-
-function initGoogleSignIn() {
-  const wrap = document.getElementById('google-btn-wrap');
-  if (!GOOGLE_CLIENT_ID) {
-    wrap.classList.add('hidden');
-    googleFallbackBtn.classList.remove('hidden');
-    googleFallbackBtn.addEventListener('click', () => {
-      setAuthError('Missing VITE_GOOGLE_CLIENT_ID in Vercel env vars. Add it and redeploy.');
-    });
-    return;
-  }
-
-  googleFallbackBtn.addEventListener('click', () => {
-    if (googleInitialized && window.google?.accounts?.id) {
-      window.google.accounts.id.prompt((notification) => {
-        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
-          setAuthError('Google prompt blocked. Allow third-party sign-in or use the Google button.');
-        }
-      });
-    } else {
-      setAuthError('Google Sign-In is still loading or blocked by browser shields/origins.');
+  try {
+    if (!response?.credential) {
+      setAuthError('Google did not return a sign-in credential. Please try again.');
+      return;
     }
-  });
-
-  let attempts = 0;
-  const tryRender = () => {
-    attempts += 1;
-    if (!window.google?.accounts?.id) {
-      if (attempts < 25) {
-        setTimeout(tryRender, 200);
-      } else {
-        googleFallbackBtn.classList.remove('hidden');
-        setAuthError('Google Sign-In script did not load. Check Opera shields and OAuth origins.');
-      }
+    const info = decodeJwtPayload(response.credential);
+    if (!info?.sub) {
+      setAuthError('Google token was missing your account ID. Please try again.');
       return;
     }
 
-    window.google.accounts.id.initialize({
-      client_id: GOOGLE_CLIENT_ID,
-      callback: handleGoogleCredentialResponse,
-    });
-    googleInitialized = true;
-    window.google.accounts.id.renderButton(wrap, { theme: 'outline', size: 'large', width: 320 });
-    googleFallbackBtn.classList.add('hidden');
-  };
-  tryRender();
+    const googleAccountId = `google_${info.sub}`;
+    const accounts = loadAccounts();
+    const existing = accounts[googleAccountId];
+
+    freshGoogleVerified = true;
+    const wasReverifyingForReset = needGoogleReverifyForReset;
+    needGoogleReverifyForReset = false;
+
+    pendingGoogleAccount = {
+      accountId: googleAccountId,
+      email: info.email || '',
+      picture: info.picture || '',
+      googleVerified: true,
+      username: existing?.username || info.given_name || info.name || '',
+      passwordHash: existing?.passwordHash || '',
+      passwordSalt: existing?.passwordSalt || '',
+      credentialsReady: Boolean(existing?.passwordHash && existing?.username),
+      classId: existing?.classId || 'basic_swordsman',
+      hasChosenClass: Boolean(existing?.hasChosenClass),
+    };
+
+    resetPasswordMode = Boolean(wasReverifyingForReset && pendingGoogleAccount.credentialsReady);
+    usernameInputEl.value = pendingGoogleAccount.username;
+    passwordInputEl.value = '';
+    confirmPasswordInputEl.value = '';
+    setAuthError('');
+    setAuthOpen(true);
+  } catch (err) {
+    console.error('Google sign-in callback error:', err);
+    setAuthError('Could not process Google sign-in. Try reloading the page or clearing site data.');
+  }
 }
 
-credentialsSubmitBtn.addEventListener('click', async () => {
-  const lock = getLockoutState();
-  if (lock.lockedUntil > Date.now()) {
-    setAuthError(`Too many attempts. Try again in ${formatDuration(lock.lockedUntil - Date.now())}.`);
+function ensureGoogleScriptLoaded() {
+  if (window.google?.accounts?.id) return;
+  const existing = document.getElementById('google-gsi-script');
+  if (existing && !googleScriptFailed) return;
+  if (existing) existing.remove();
+
+  googleScriptFailed = false;
+  const script = document.createElement('script');
+  script.id = 'google-gsi-script';
+  script.src = 'https://accounts.google.com/gsi/client';
+  script.async = true;
+  script.defer = true;
+  script.onerror = () => {
+    googleScriptFailed = true;
+    googleFallbackBtn.classList.remove('hidden');
+    setAuthError('Google Sign-In script was blocked or failed to load (check adblock/shields or internet).');
+  };
+  document.head.appendChild(script);
+}
+
+function attachGoogleScriptErrorListener() {
+  const existing = document.getElementById('google-gsi-script');
+  if (existing) {
+    existing.addEventListener('error', () => {
+      googleScriptFailed = true;
+      googleFallbackBtn.classList.remove('hidden');
+      setAuthError('Google Sign-In script was blocked or failed to load (check adblock/shields).');
+    });
+  }
+}
+
+function renderGoogleButton() {
+  if (!GOOGLE_CLIENT_ID) {
+    googleBtnWrapEl.classList.add('hidden');
+    googleFallbackBtn.classList.remove('hidden');
+    googleFallbackBtn.textContent = 'Google Client ID Missing';
     return;
   }
 
-  if (!pendingGoogleAccount?.googleVerified) {
+  if (!authOpen || !shouldShowGoogleButton()) return;
+
+  if (!window.google?.accounts?.id) {
+    googleFallbackBtn.classList.remove('hidden');
+    googleFallbackBtn.textContent = 'Retry Google Sign-In';
+    return;
+  }
+
+  try {
+    if (!googleInitialized) {
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: handleGoogleCredentialResponse,
+        ux_mode: 'popup',
+        auto_select: false,
+      });
+      googleInitialized = true;
+    }
+
+    const measuredW = Math.floor(googleBtnWrapEl.getBoundingClientRect().width || googleBtnWrapEl.parentElement?.clientWidth - 36 || 280);
+    const btnWidth = Math.max(200, Math.min(320, measuredW));
+
+    googleBtnWrapEl.innerHTML = '';
+    googleBtnWrapEl.classList.remove('hidden');
+    window.google.accounts.id.renderButton(googleBtnWrapEl, {
+      type: 'standard',
+      theme: 'outline',
+      size: 'large',
+      shape: 'rectangular',
+      text: 'continue_with',
+      logo_alignment: 'left',
+      width: btnWidth,
+    });
+    googleFallbackBtn.classList.add('hidden');
+  } catch (err) {
+    console.error('Google renderButton error:', err);
+    googleFallbackBtn.classList.remove('hidden');
+    googleFallbackBtn.textContent = 'Retry Google Sign-In';
+    setAuthError('Could not render Google Sign-In button. Check Authorized JavaScript origins in Google Cloud.');
+  }
+}
+
+function initGoogleSignIn(attempts = 0) {
+  if (googleRenderRetryTimer) {
+    clearTimeout(googleRenderRetryTimer);
+    googleRenderRetryTimer = null;
+  }
+
+  if (!GOOGLE_CLIENT_ID) {
+    googleBtnWrapEl.classList.add('hidden');
+    googleFallbackBtn.classList.remove('hidden');
+    googleFallbackBtn.textContent = 'Google Client ID Missing';
+    setAuthError('Missing VITE_GOOGLE_CLIENT_ID in Vercel env vars. Add it and redeploy.');
+    return;
+  }
+
+  attachGoogleScriptErrorListener();
+
+  if (!window.google?.accounts?.id) {
+    if (attempts < 60 && !googleScriptFailed) {
+      googleRenderRetryTimer = setTimeout(() => initGoogleSignIn(attempts + 1), 200);
+    } else {
+      googleFallbackBtn.classList.remove('hidden');
+      googleFallbackBtn.textContent = 'Retry Google Sign-In';
+      setAuthError('Google Sign-In did not load. Disable adblock/Opera shields for this site and tap Retry.');
+    }
+    return;
+  }
+
+  renderGoogleButton();
+}
+
+googleFallbackBtn.addEventListener('click', () => {
+  if (!GOOGLE_CLIENT_ID) {
+    setAuthError('Missing VITE_GOOGLE_CLIENT_ID in Vercel env vars. Add it and redeploy.');
+    return;
+  }
+  setAuthError('Reloading Google Sign-In...');
+  ensureGoogleScriptLoaded();
+  initGoogleSignIn(0);
+});
+
+window.addEventListener('resize', () => {
+  if (!authOpen || !shouldShowGoogleButton() || !googleInitialized) return;
+  clearTimeout(googleResizeDebounceTimer);
+  googleResizeDebounceTimer = setTimeout(renderGoogleButton, 150);
+});
+
+credentialsSubmitBtn.addEventListener('click', async () => {
+  const accounts = loadAccounts();
+  const existing = pendingGoogleAccount ? accounts[pendingGoogleAccount.accountId] : null;
+  const isReturningAccount = Boolean(existing?.passwordHash && existing?.username);
+
+  if (!pendingGoogleAccount?.googleVerified || needGoogleReverifyForReset) {
     setAuthError('Sign in with Google first before entering your credentials.');
     return;
   }
 
-  const accounts = loadAccounts();
-  const existing = accounts[pendingGoogleAccount.accountId];
-  const isReturningAccount = Boolean(existing?.passwordHash && existing?.username);
+  // Fresh Google-verified password reset (allowed even if the password lockout was active)
+  if (isReturningAccount && resetPasswordMode) {
+    if (!freshGoogleVerified) {
+      needGoogleReverifyForReset = true;
+      resetPasswordMode = false;
+      syncAuthStageUI();
+      requestAnimationFrame(() => renderGoogleButton());
+      return;
+    }
+
+    const newPassword = passwordInputEl.value;
+    const confirmNewPassword = confirmPasswordInputEl.value;
+    if (newPassword.length < 6 || newPassword !== confirmNewPassword) {
+      setAuthError('New passwords must match and be at least 6 characters.');
+      return;
+    }
+
+    const newSalt = crypto.randomUUID().slice(0, 12);
+    const newHash = await hashPassword(newPassword, newSalt);
+    const updatedAcct = {
+      ...existing,
+      email: pendingGoogleAccount.email || existing.email || '',
+      picture: pendingGoogleAccount.picture || existing.picture || '',
+      googleVerified: true,
+      credentialsReady: true,
+      passwordSalt: newSalt,
+      passwordHash: newHash,
+    };
+    persistAccount(updatedAcct);
+    enterArenaAfterAuth(updatedAcct, 'PASSWORD UPDATED · SHIELD 3s');
+    return;
+  }
+
+  const lock = getLockoutState();
+  if (lock.lockedUntil > Date.now()) {
+    setAuthError(`Too many attempts. Try again in ${formatDuration(lock.lockedUntil - Date.now())}. (Or click Forgot password? to reset via Google.)`);
+    return;
+  }
+
   const password = passwordInputEl.value;
 
   if (isReturningAccount) {
@@ -854,7 +1074,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
       const nextLock = recordFailedAttempt();
       setAuthError(
         nextLock.lockedUntil
-          ? `Locked for ${formatDuration(nextLock.lockedUntil - Date.now())} after ${MAX_LOGIN_ATTEMPTS} failed attempts.`
+          ? `Locked for ${formatDuration(nextLock.lockedUntil - Date.now())} after ${MAX_LOGIN_ATTEMPTS} failed attempts. Use Forgot password? to reset via Google.`
           : `Incorrect password (${MAX_LOGIN_ATTEMPTS - nextLock.attempts} attempts left).`
       );
       return;
@@ -925,10 +1145,14 @@ credentialsSubmitBtn.addEventListener('click', async () => {
 
 switchAccountBtn.addEventListener('click', () => {
   disconnectArenaSocket();
+  window.google?.accounts?.id?.disableAutoSelect?.();
   wsKicked = false;
   isLoggedIn = false;
   profile = null;
   pendingGoogleAccount = null;
+  freshGoogleVerified = false;
+  resetPasswordMode = false;
+  needGoogleReverifyForReset = false;
   remotePlayers.clear();
   localStorage.removeItem(ACTIVE_SESSION_KEY);
   updateLobbyStatus();
@@ -972,7 +1196,6 @@ openAuthBtn.addEventListener('click', () => setAuthOpen(true));
 if (hasChosenClass) closeMenuBtn.classList.remove('hidden');
 syncHudClassInfo();
 syncAuthStageUI();
-initGoogleSignIn();
 if (isLoggedIn) {
   setAuthOpen(false);
   setClassMenuOpen(!hasChosenClass);
@@ -984,6 +1207,7 @@ if (isLoggedIn) {
   setAuthOpen(true);
   updateLobbyStatus();
 }
+initGoogleSignIn(0);
 
 // --- Dual-Stick Touch Controls ---
 function setupTouchJoystick(el, knobEl, onMove, onEnd) {
@@ -1055,7 +1279,6 @@ setupTouchJoystick(
       player.aimAngle = angle;
       hasTouchAimed = true;
       touchAimActive = true;
-      // Keep facing aligned to aim direction while aiming on mobile
       if (Math.abs(Math.cos(angle)) >= Math.abs(Math.sin(angle))) {
         player.facing = Math.cos(angle) < 0 ? 'left' : 'right';
       } else {
@@ -1888,7 +2111,6 @@ function update(dt) {
   player.vy = 0;
 
   if (dx !== 0 || dy !== 0) {
-    // Only overwrite facing from movement when not actively aiming with the touch stick
     if (!(touchMode && touchAimActive)) {
       player.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
     }
@@ -1925,7 +2147,6 @@ function update(dt) {
     if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
   }
 
-  // Heartbeat keeps idle players visible on other devices without disappearing
   mpSendTimer += dt;
   mpHeartbeatTimer += dt;
   if (mpHeartbeatTimer >= HEARTBEAT_INTERVAL_SEC) {
