@@ -7,7 +7,7 @@ const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const FIREBASE_DB_URL = (import.meta.env.VITE_FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, '');
 
 const NAME_CHANGE_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
-const STALE_PLAYER_MS = 6000;
+const STALE_PLAYER_MS = 30000;
 
 const CLASSES = {
   basic_swordsman: {
@@ -343,7 +343,7 @@ const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
 
-// --- General Multiplayer (Firebase Realtime Database SSE + Polling Fallback) ---
+// --- General Multiplayer (Firebase Realtime Database REST + Keepalive Heartbeat) ---
 const remotePlayers = new Map();
 const seenProjIds = new Set();
 const seenHitIds = new Set();
@@ -351,6 +351,7 @@ const clientId = createTabId();
 let mpSendTimer = 0;
 let mpPollTimer = 0;
 let mpLastError = '';
+let heartbeatIntervalId = null;
 
 function pruneStaleRemotePlayers() {
   const now = Date.now();
@@ -424,9 +425,14 @@ async function pollArenaSnapshot() {
     mpLastError = '';
     const snap = await res.json();
     const playersMap = snap?.players || {};
-    remotePlayers.clear();
+    const activeIds = new Set();
     for (const [id, rp] of Object.entries(playersMap)) {
-      if (id !== clientId && rp) remotePlayers.set(id, rp);
+      if (id === clientId || !rp) continue;
+      activeIds.add(id);
+      remotePlayers.set(id, rp);
+    }
+    for (const id of [...remotePlayers.keys()]) {
+      if (!activeIds.has(id)) remotePlayers.delete(id);
     }
 
     const projMap = snap?.projectiles || {};
@@ -511,7 +517,14 @@ function startGlobalArenaSync() {
   publishPlayerState();
   pollArenaSnapshot();
 
+  if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
+  heartbeatIntervalId = setInterval(() => {
+    publishPlayerState();
+    pollArenaSnapshot();
+  }, 2000);
+
   const cleanup = () => {
+    if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
     removePlayerState();
     if (navigator.sendBeacon) {
       navigator.sendBeacon(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json?x-http-method-override=DELETE`);
