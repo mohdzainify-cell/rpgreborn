@@ -7,7 +7,8 @@ const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const FIREBASE_DB_URL = (import.meta.env.VITE_FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, '');
 
 const NAME_CHANGE_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
-const STALE_PLAYER_MS = 30000;
+const STALE_PLAYER_MS = 15000;
+const ACCOUNT_LEASE_TTL_MS = 12000;
 
 const CLASSES = {
   basic_swordsman: {
@@ -246,22 +247,22 @@ window.addEventListener('keyup', (e) => {
 const app = document.querySelector('#app');
 app.innerHTML = `
   <div style="position:relative; width:100%; height:100%;">
-    <div style="position:fixed; top:16px; right:20px; z-index:900; width:268px; background:rgba(10,16,28,0.92); border:2px solid #cbd5e1; border-radius:6px; padding:8px 10px; box-shadow:0 6px 18px rgba(0,0,0,0.45);">
-      <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+    <div class="hud-top-right">
+      <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
         <span id="class-label" style="color:#38bdf8; font-weight:700;">${activeClass.name}</span>
         <span id="hp-text">100 / 100</span>
       </div>
-      <div style="width:100%; height:11px; background:#1e293b; border:1px solid #64748b; border-radius:3px; overflow:hidden; margin-bottom:6px;">
+      <div style="width:100%; height:10px; background:#1e293b; border:1px solid #64748b; border-radius:3px; overflow:hidden; margin-bottom:5px;">
         <div id="hp-fill" style="width:100%; height:100%; background:linear-gradient(90deg,#16a34a,#4ade80);"></div>
       </div>
-      <div style="display:flex; justify-content:space-between; font-size:11px; color:#facc15; margin-bottom:3px;">
+      <div style="display:flex; justify-content:space-between; font-size:10px; color:#facc15; margin-bottom:3px;">
         <span id="level-text">LVL 1</span>
         <span id="xp-text">XP 0 / 25</span>
       </div>
-      <div style="width:100%; height:8px; background:#1e293b; border:1px solid #64748b; border-radius:3px; overflow:hidden; margin-bottom:6px;">
+      <div style="width:100%; height:7px; background:#1e293b; border:1px solid #64748b; border-radius:3px; overflow:hidden; margin-bottom:5px;">
         <div id="xp-fill" style="width:0%; height:100%; background:linear-gradient(90deg,#eab308,#fde047);"></div>
       </div>
-      <div style="font-size:11px; color:#cbd5e1; line-height:1.35;">
+      <div style="font-size:10px; color:#cbd5e1; line-height:1.3;">
         <span id="weapon-label"></span><br/>
         <span id="cd-label" style="color:#4ade80;">Ready</span>
       </div>
@@ -271,13 +272,13 @@ app.innerHTML = `
       </div>
     </div>
 
-    <div style="position:fixed; top:16px; left:20px; z-index:900; background:rgba(10,16,28,0.92); border:2px solid #cbd5e1; border-radius:6px; padding:8px 12px; font-size:12px;">
-      <div class="profile-badge" style="margin-bottom:4px;">
+    <div class="hud-top-left">
+      <div class="profile-badge" style="margin-bottom:2px;">
         <img id="hud-avatar" class="profile-avatar hidden" alt="avatar" />
         <strong id="hud-username" style="color:#4ade80;">Guest</strong>
-        <span id="hud-provider" style="color:#94a3b8; font-size:11px;"></span>
+        <span id="hud-provider" style="color:#94a3b8; font-size:10px;"></span>
       </div>
-      <div style="color:#cbd5e1; font-size:11px;">
+      <div class="hud-controls-hint">
         ${touchMode ? 'PAD (LEFT) · ATTACK/BLOCK (RIGHT)' : 'WASD · L-CLICK ATTACK · R-CLICK BLOCK · C CLASS · H HITBOX'}
       </div>
     </div>
@@ -343,7 +344,7 @@ const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
 
-// --- General Multiplayer (Firebase Realtime Database REST + Keepalive Heartbeat) ---
+// --- General Multiplayer (Fast Sync + Account Presence Lock) ---
 const remotePlayers = new Map();
 const seenProjIds = new Set();
 const seenHitIds = new Set();
@@ -352,6 +353,7 @@ let mpSendTimer = 0;
 let mpPollTimer = 0;
 let mpLastError = '';
 let heartbeatIntervalId = null;
+let accountLockedByOtherDevice = false;
 
 function pruneStaleRemotePlayers() {
   const now = Date.now();
@@ -386,6 +388,10 @@ function updateLobbyStatus() {
     mpStatusEl.textContent = 'Solo (missing VITE_FIREBASE_DATABASE_URL)';
     return;
   }
+  if (accountLockedByOtherDevice) {
+    mpStatusEl.textContent = 'Account active on another device';
+    return;
+  }
   pruneStaleRemotePlayers();
   if (mpLastError) {
     mpStatusEl.textContent = `Global Arena · ${mpLastError}`;
@@ -394,8 +400,37 @@ function updateLobbyStatus() {
   mpStatusEl.textContent = `Global Arena · ${remotePlayers.size + 1} online`;
 }
 
+async function claimAccountLease() {
+  if (!FIREBASE_DB_URL || !profile.username) return true;
+  const lockKey = encodeURIComponent(profile.accountId);
+  const url = `${FIREBASE_DB_URL}/arena/accountLocks/${lockKey}.json`;
+  const now = Date.now();
+  try {
+    const res = await fetch(`${url}?t=${now}`, { cache: 'no-store' });
+    if (!res.ok) return true;
+    const current = await res.json();
+    if (current && current.holderId !== clientId && now - (current.updatedAt || 0) < ACCOUNT_LEASE_TTL_MS) {
+      accountLockedByOtherDevice = true;
+      setAuthError('This account is already logged in on another device. Switch accounts or wait 15s.');
+      setAuthOpen(true);
+      updateLobbyStatus();
+      return false;
+    }
+    accountLockedByOtherDevice = false;
+    await fetch(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ holderId: clientId, updatedAt: now }),
+      keepalive: true,
+    });
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 async function publishPlayerState() {
-  if (!FIREBASE_DB_URL) return;
+  if (!FIREBASE_DB_URL || !profile.username || accountLockedByOtherDevice) return;
   try {
     const res = await fetch(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json`, {
       method: 'PUT',
@@ -403,11 +438,7 @@ async function publishPlayerState() {
       body: JSON.stringify(buildPlayerPayload()),
       keepalive: true,
     });
-    if (!res.ok) {
-      mpLastError = `DB HTTP ${res.status}`;
-    } else {
-      mpLastError = '';
-    }
+    mpLastError = res.ok ? '' : `DB HTTP ${res.status}`;
   } catch {
     mpLastError = 'DB network error';
   }
@@ -425,10 +456,19 @@ async function pollArenaSnapshot() {
     mpLastError = '';
     const snap = await res.json();
     const playersMap = snap?.players || {};
+    const now = Date.now();
     const activeIds = new Set();
     for (const [id, rp] of Object.entries(playersMap)) {
-      if (id === clientId || !rp) continue;
+      if (id === clientId || !rp || now - (rp.updatedAt || 0) > STALE_PLAYER_MS) continue;
       activeIds.add(id);
+      const prev = remotePlayers.get(id);
+      if (prev) {
+        rp.renderX = prev.renderX ?? prev.x;
+        rp.renderY = prev.renderY ?? prev.y;
+      } else {
+        rp.renderX = rp.x;
+        rp.renderY = rp.y;
+      }
       remotePlayers.set(id, rp);
     }
     for (const id of [...remotePlayers.keys()]) {
@@ -436,7 +476,7 @@ async function pollArenaSnapshot() {
     }
 
     const projMap = snap?.projectiles || {};
-    const cutoff = Date.now() - 4000;
+    const cutoff = now - 3500;
     for (const [id, pr] of Object.entries(projMap)) {
       if (!pr || pr.ownerId === clientId || seenProjIds.has(id) || (pr.createdAt || 0) < cutoff) continue;
       seenProjIds.add(id);
@@ -444,7 +484,7 @@ async function pollArenaSnapshot() {
     }
 
     const hitsMap = snap?.hits || {};
-    const hitCutoff = Date.now() - 5000;
+    const hitCutoff = now - 4000;
     for (const [id, hit] of Object.entries(hitsMap)) {
       if (!hit || seenHitIds.has(id) || (hit.createdAt || 0) < hitCutoff) continue;
       seenHitIds.add(id);
@@ -467,13 +507,19 @@ async function removePlayerState() {
       method: 'DELETE',
       keepalive: true,
     });
+    if (profile.accountId) {
+      await fetch(`${FIREBASE_DB_URL}/arena/accountLocks/${encodeURIComponent(profile.accountId)}.json`, {
+        method: 'DELETE',
+        keepalive: true,
+      });
+    }
   } catch {
     // Ignore
   }
 }
 
 async function publishProjectile(proj) {
-  if (!FIREBASE_DB_URL) return;
+  if (!FIREBASE_DB_URL || accountLockedByOtherDevice) return;
   const projId = `${clientId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   seenProjIds.add(projId);
   try {
@@ -488,7 +534,7 @@ async function publishProjectile(proj) {
 }
 
 async function publishHitToPlayer(targetId, amount, damageType) {
-  if (!FIREBASE_DB_URL || !targetId || targetId === clientId) return;
+  if (!FIREBASE_DB_URL || !targetId || targetId === clientId || accountLockedByOtherDevice) return;
   const hitId = `${clientId}_${targetId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   seenHitIds.add(hitId);
   try {
@@ -514,14 +560,21 @@ function startGlobalArenaSync() {
     return;
   }
 
-  publishPlayerState();
-  pollArenaSnapshot();
+  claimAccountLease().then((ok) => {
+    if (ok) {
+      publishPlayerState();
+      pollArenaSnapshot();
+    }
+  });
 
   if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
-  heartbeatIntervalId = setInterval(() => {
-    publishPlayerState();
-    pollArenaSnapshot();
-  }, 2000);
+  heartbeatIntervalId = setInterval(async () => {
+    const ok = await claimAccountLease();
+    if (ok) {
+      publishPlayerState();
+      pollArenaSnapshot();
+    }
+  }, 1500);
 
   const cleanup = () => {
     if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
@@ -537,8 +590,12 @@ function startGlobalArenaSync() {
     if (document.visibilityState === 'visible') {
       projectiles.length = 0;
       lastTime = performance.now();
-      publishPlayerState();
-      pollArenaSnapshot();
+      claimAccountLease().then((ok) => {
+        if (ok) {
+          publishPlayerState();
+          pollArenaSnapshot();
+        }
+      });
     }
   });
 }
@@ -572,7 +629,7 @@ function syncHudClassInfo() {
 }
 
 function refreshCursorState() {
-  document.body.classList.toggle('playing', !isAnyMenuOpen());
+  document.body.classList.toggle('playing', !isAnyMenuOpen() && !touchMode);
   if (isAnyMenuOpen()) {
     input.up = input.down = input.left = input.right = false;
     input.attack = input.block = false;
@@ -585,7 +642,9 @@ function setAuthOpen(open) {
   authMenuEl.classList.toggle('hidden', !open);
   if (open) {
     usernameInputEl.value = profile.username || '';
-    if (profile.username && profile.lastUsernameChangeAt) {
+    if (accountLockedByOtherDevice) {
+      setAuthError('This account is already logged in on another device.');
+    } else if (profile.username && profile.lastUsernameChangeAt) {
       const elapsed = Date.now() - profile.lastUsernameChangeAt;
       if (elapsed < NAME_CHANGE_COOLDOWN_MS) {
         const rem = formatRemainingCooldown(NAME_CHANGE_COOLDOWN_MS - elapsed);
@@ -626,7 +685,7 @@ function initGoogleSignIn() {
     if (!window.google?.accounts?.id) { setTimeout(tryRender, 200); return; }
     window.google.accounts.id.initialize({
       client_id: GOOGLE_CLIENT_ID,
-      callback: (response) => {
+      callback: async (response) => {
         const info = decodeJwtPayload(response.credential);
         const googleAccountId = `google_${info.sub}`;
         const accounts = loadAccounts();
@@ -655,17 +714,19 @@ function initGoogleSignIn() {
         persistAccount(profile);
         syncProfileHud();
         syncHudClassInfo();
+        const ok = await claimAccountLease();
+        if (!ok) return;
         publishPlayerState();
         setAuthOpen(false);
         if (!hasChosenClass) setClassMenuOpen(true);
       },
     });
-    window.google.accounts.id.renderButton(wrap, { theme: 'outline', size: 'large', width: 340 });
+    window.google.accounts.id.renderButton(wrap, { theme: 'outline', size: 'large', width: 320 });
   };
   tryRender();
 }
 
-localSigninBtn.addEventListener('click', () => {
+localSigninBtn.addEventListener('click', async () => {
   const existing = loadAccounts()[profile.accountId] || profile;
   const claim = claimUsername(usernameInputEl.value, profile.accountId, existing);
   if (!claim.ok) {
@@ -680,12 +741,16 @@ localSigninBtn.addEventListener('click', () => {
   };
   persistAccount(profile);
   syncProfileHud();
+  const ok = await claimAccountLease();
+  if (!ok) return;
   publishPlayerState();
   setAuthOpen(false);
   if (!hasChosenClass) setClassMenuOpen(true);
 });
 
-switchAccountBtn.addEventListener('click', () => {
+switchAccountBtn.addEventListener('click', async () => {
+  await removePlayerState();
+  accountLockedByOtherDevice = false;
   const freshId = createLocalAccountId();
   writeJson(ACTIVE_SESSION_KEY, { accountId: freshId });
   profile = {
@@ -703,11 +768,12 @@ switchAccountBtn.addEventListener('click', () => {
   usernameInputEl.value = '';
   syncProfileHud();
   syncHudClassInfo();
+  updateLobbyStatus();
   setAuthError('Logged out. Sign in with Google or pick a new unused username.');
 });
 
 closeAuthBtn.addEventListener('click', () => {
-  if (profile.username) setAuthOpen(false);
+  if (profile.username && !accountLockedByOtherDevice) setAuthOpen(false);
 });
 
 document.querySelectorAll('.class-card').forEach((card) => {
@@ -746,7 +812,7 @@ window.addEventListener('mousemove', (e) => {
 
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (e) => {
-  if (isAnyMenuOpen()) return;
+  if (isAnyMenuOpen() || accountLockedByOtherDevice) return;
   if (e.button === 0) input.attack = true;
   if (e.button === 2) input.block = true;
 });
@@ -1033,9 +1099,11 @@ function drawPlayer(p, opts = {}) {
 
 function drawRemotePlayer(rp) {
   const cls = CLASSES[rp.classId] || CLASSES.basic_swordsman;
+  const rx = rp.renderX ?? rp.x;
+  const ry = rp.renderY ?? rp.y;
   drawPlayer(
     {
-      x: rp.x, y: rp.y, w: player.w, h: player.h,
+      x: rx, y: ry, w: player.w, h: player.h,
       facing: rp.facing, aimAngle: rp.aimAngle,
       walkPhase: rp.walkPhase, swingTimer: rp.swingTimer,
       chargeSec: 0, cooldownTimer: 0,
@@ -1050,8 +1118,8 @@ function drawRemotePlayer(rp) {
   const maxHp = rp.maxHp || 100;
   const hp = Math.max(0, Math.min(maxHp, rp.hp ?? maxHp));
   const barW = 36, barH = 5;
-  const bx = rp.x + player.w / 2 - barW / 2;
-  const by = rp.y - 28;
+  const bx = rx + player.w / 2 - barW / 2;
+  const by = ry - 28;
   ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
   ctx.fillRect(bx, by, barW, barH);
   ctx.fillStyle = '#f87171';
@@ -1104,7 +1172,7 @@ function drawHitboxes(solids) {
 }
 
 function update(dt) {
-  if (isAnyMenuOpen()) return;
+  if (isAnyMenuOpen() || accountLockedByOtherDevice) return;
   if (player.cooldownTimer > 0) player.cooldownTimer = Math.max(0, player.cooldownTimer - dt);
   if (dummy.hurtTimer > 0) dummy.hurtTimer = Math.max(0, dummy.hurtTimer - dt);
 
@@ -1210,6 +1278,7 @@ function update(dt) {
   if (input.left) dx -= 1; if (input.right) dx += 1; if (input.up) dy -= 1; if (input.down) dy += 1;
   const solids = getSolidBoxes();
   const moveSpeed = input.block ? activeClass.speed * 0.55 : activeClass.speed;
+  let moved = false;
 
   if (dx !== 0 || dy !== 0) {
     player.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
@@ -1218,25 +1287,38 @@ function update(dt) {
 
     const testX = { ...player, x: player.x + vx };
     const hitX = getHitbox(testX);
-    if (hitX.x >= BORDER.x + 2 && hitX.x + hitX.w <= BORDER.x + BORDER.w - 2 && !solids.some((s) => rectsOverlap(hitX, s))) player.x = testX.x;
+    if (hitX.x >= BORDER.x + 2 && hitX.x + hitX.w <= BORDER.x + BORDER.w - 2 && !solids.some((s) => rectsOverlap(hitX, s))) {
+      player.x = testX.x;
+      moved = true;
+    }
 
     const testY = { ...player, y: player.y + vy };
     const hitY = getHitbox(testY);
-    if (hitY.y >= BORDER.y + 2 && hitY.y + hitY.h <= BORDER.y + BORDER.h - 2 && !solids.some((s) => rectsOverlap(hitY, s))) player.y = testY.y;
+    if (hitY.y >= BORDER.y + 2 && hitY.y + hitY.h <= BORDER.y + BORDER.h - 2 && !solids.some((s) => rectsOverlap(hitY, s))) {
+      player.y = testY.y;
+      moved = true;
+    }
 
     player.walkPhase += 12 * dt;
   } else {
     player.walkPhase = 0;
   }
 
+  // Smoothly interpolate remote players between network ticks
+  const lerpAlpha = Math.min(1, dt * 14);
+  for (const rp of remotePlayers.values()) {
+    rp.renderX = (rp.renderX ?? rp.x) + (rp.x - (rp.renderX ?? rp.x)) * lerpAlpha;
+    rp.renderY = (rp.renderY ?? rp.y) + (rp.y - (rp.renderY ?? rp.y)) * lerpAlpha;
+  }
+
   if (FIREBASE_DB_URL) {
     mpSendTimer += dt;
     mpPollTimer += dt;
-    if (mpSendTimer >= 0.25) {
+    if (mpSendTimer >= (moved ? 0.1 : 0.4)) {
       mpSendTimer = 0;
       publishPlayerState();
     }
-    if (mpPollTimer >= 1.2) {
+    if (mpPollTimer >= 0.35) {
       mpPollTimer = 0;
       pollArenaSnapshot();
     }
@@ -1247,8 +1329,16 @@ function render(nowMs) {
   const timeSec = nowMs / 1000;
   ctx.fillStyle = '#070d16'; ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  const scale = Math.min(canvas.width / VIEW_W, canvas.height / VIEW_H);
-  const offsetX = (canvas.width - VIEW_W * scale) / 2, offsetY = (canvas.height - VIEW_H * scale) / 2;
+  // Mobile/small screens zoom into the player; desktop shows full arena scaled cleanly
+  const isCompact = canvas.width < 760 || canvas.height < 520;
+  const zoomBoost = isCompact ? 1.55 : 1.0;
+  const baseScale = Math.min(canvas.width / VIEW_W, canvas.height / VIEW_H);
+  const scale = baseScale * zoomBoost;
+
+  const camTargetX = isCompact ? (player.x + player.w / 2) : (VIEW_W / 2);
+  const camTargetY = isCompact ? (player.y + player.h / 2) : (VIEW_H / 2);
+  const offsetX = canvas.width / 2 - camTargetX * scale;
+  const offsetY = canvas.height / 2 - camTargetY * scale;
   viewTransform = { scale, offsetX, offsetY };
 
   ctx.save(); ctx.translate(offsetX, offsetY); ctx.scale(scale, scale);
@@ -1259,7 +1349,7 @@ function render(nowMs) {
     ...trees.map((t, i) => ({ kind: 'tree', sortY: t.hit.oy + t.hit.h + t.y, data: t, idx: i })),
     ...rocks.map((r) => ({ kind: 'rock', sortY: r.hit.oy + r.hit.h + r.y, data: r })),
     { kind: 'dummy', sortY: dummy.hit.oy + dummy.hit.h + dummy.y, data: dummy },
-    ...[...remotePlayers.values()].map((rp) => ({ kind: 'remote', sortY: rp.y + 37, data: rp })),
+    ...[...remotePlayers.values()].map((rp) => ({ kind: 'remote', sortY: (rp.renderY ?? rp.y) + 37, data: rp })),
     { kind: 'player', sortY: player.hit.oy + player.hit.h + player.y, data: player },
   ].sort((a, b) => a.sortY - b.sortY);
 
