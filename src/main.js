@@ -301,8 +301,8 @@ function bindControls() {
 
   const blockBtn = document.getElementById('btn-block');
   if (blockBtn) {
-    const press = (e) => { e.preventDefault(); input.block = true; blockBtn.classList.add('active'); };
-    const release = (e) => { e.preventDefault(); input.block = false; blockBtn.classList.remove('active'); };
+    const press = (e) => { e.preventDefault(); input.block = true; blockBtn.classList.add('active'); publishPlayerState(); };
+    const release = (e) => { e.preventDefault(); input.block = false; blockBtn.classList.remove('active'); publishPlayerState(); };
     blockBtn.addEventListener('pointerdown', press);
     blockBtn.addEventListener('pointerup', release);
     blockBtn.addEventListener('pointercancel', release);
@@ -354,8 +354,11 @@ app.innerHTML = `
       <div style="width:100%; height:7px; background:#1e293b; border:1px solid #64748b; border-radius:3px; overflow:hidden; margin-bottom:5px;">
         <div id="xp-fill" style="width:0%; height:100%; background:linear-gradient(90deg,#eab308,#fde047);"></div>
       </div>
-      <div style="font-size:10px; color:#cbd5e1; line-height:1.3;">
-        <span id="weapon-label"></span><br/>
+      <div style="display:flex; justify-content:space-between; font-size:10px; color:#cbd5e1; line-height:1.3;">
+        <span id="weapon-label"></span>
+        <span id="ping-label" style="color:#38bdf8; font-weight:700;">PING --ms</span>
+      </div>
+      <div style="font-size:10px; line-height:1.3;">
         <span id="cd-label" style="color:#4ade80;">Ready</span>
       </div>
       <div class="hud-row">
@@ -370,6 +373,7 @@ app.innerHTML = `
 
 const classLabelEl = document.getElementById('class-label');
 const weaponLabelEl = document.getElementById('weapon-label');
+const pingLabelEl = document.getElementById('ping-label');
 const cdLabelEl = document.getElementById('cd-label');
 const hpTextEl = document.getElementById('hp-text');
 const hpFillEl = document.getElementById('hp-fill');
@@ -421,18 +425,32 @@ const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
 
-// --- General Multiplayer (Low-Latency Sync + Resilient Account Lease) ---
+// --- Real-Time Multiplayer (Firebase SSE + Fast Publish + Ping) ---
 const remotePlayers = new Map();
 const seenProjIds = new Set();
 const seenHitIds = new Set();
 const clientId = getOrCreateTabId();
 let mpSendTimer = 0;
-let mpPollTimer = 0;
-let mpPollInFlight = false;
+let mpPublishInFlight = false;
 let mpLastError = '';
-let heartbeatIntervalId = null;
+let mpPingMs = null;
+let leaseIntervalId = null;
+let playersStream = null;
+let projStream = null;
+let hitsStream = null;
 let accountLockedByOtherDevice = false;
 let foreignLockFirstSeenAt = 0;
+
+function setPingDisplay(ms) {
+  mpPingMs = ms;
+  if (ms == null) {
+    pingLabelEl.textContent = 'PING --ms';
+    pingLabelEl.style.color = '#94a3b8';
+    return;
+  }
+  pingLabelEl.textContent = `PING ${Math.round(ms)}ms`;
+  pingLabelEl.style.color = ms < 120 ? '#4ade80' : ms < 300 ? '#facc15' : '#f87171';
+}
 
 function pruneStaleRemotePlayers() {
   const now = Date.now();
@@ -455,7 +473,7 @@ function buildPlayerPayload() {
     classId: activeClass.id,
     username: profile.username || 'Guest',
     walkPhase: Number(player.walkPhase.toFixed(2)),
-    aimAngle: Number(player.aimAngle.toFixed(2)),
+    aimAngle: Number(player.aimAngle.toFixed(3)),
     swingTimer: Number(player.swingTimer.toFixed(2)),
     block: Boolean(input.block),
     updatedAt: Date.now(),
@@ -476,7 +494,22 @@ function updateLobbyStatus() {
     mpStatusEl.textContent = `Global Arena · ${mpLastError}`;
     return;
   }
-  mpStatusEl.textContent = `Global Arena · ${remotePlayers.size + 1} online`;
+  const pingTxt = mpPingMs != null ? ` · ${Math.round(mpPingMs)}ms` : '';
+  mpStatusEl.textContent = `Global Arena · ${remotePlayers.size + 1} online${pingTxt}`;
+}
+
+function upsertRemotePlayer(id, rp) {
+  if (!id || id === clientId || !rp) return;
+  const prev = remotePlayers.get(id);
+  remotePlayers.set(id, {
+    ...prev,
+    ...rp,
+    renderX: prev?.renderX ?? rp.x,
+    renderY: prev?.renderY ?? rp.y,
+    renderAim: prev?.renderAim ?? rp.aimAngle ?? 0,
+    renderWalk: prev?.renderWalk ?? rp.walkPhase ?? 0,
+    updatedAt: rp.updatedAt || Date.now(),
+  });
 }
 
 async function claimAccountLease(forceTakeover = false) {
@@ -501,7 +534,7 @@ async function claimAccountLease(forceTakeover = false) {
       if (!foreignLockFirstSeenAt) foreignLockFirstSeenAt = now;
       if (now - foreignLockFirstSeenAt >= LOCK_MODAL_GRACE_MS) {
         accountLockedByOtherDevice = true;
-        setAuthError('Another active session holds this account. Click Save & Continue to take over or Switch Account.');
+        setAuthError('Another active session holds this account. Click Save & Continue to take over.');
         if (!authOpen) setAuthOpen(true);
         updateLobbyStatus();
       }
@@ -523,7 +556,9 @@ async function claimAccountLease(forceTakeover = false) {
 }
 
 async function publishPlayerState() {
-  if (!FIREBASE_DB_URL || !profile.username || accountLockedByOtherDevice) return;
+  if (!FIREBASE_DB_URL || !profile.username || accountLockedByOtherDevice || mpPublishInFlight) return;
+  mpPublishInFlight = true;
+  const t0 = performance.now();
   try {
     const res = await fetch(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json`, {
       method: 'PUT',
@@ -531,68 +566,18 @@ async function publishPlayerState() {
       body: JSON.stringify(buildPlayerPayload()),
       keepalive: true,
     });
-    mpLastError = res.ok ? '' : `DB HTTP ${res.status}`;
+    if (res.ok) {
+      mpLastError = '';
+      setPingDisplay(performance.now() - t0);
+    } else {
+      mpLastError = `DB HTTP ${res.status}`;
+    }
   } catch {
     mpLastError = 'DB network error';
-  }
-}
-
-async function pollArenaSnapshot() {
-  if (!FIREBASE_DB_URL || mpPollInFlight) return;
-  mpPollInFlight = true;
-  try {
-    const res = await fetch(`${FIREBASE_DB_URL}/arena.json?t=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) {
-      mpLastError = `DB HTTP ${res.status}`;
-      updateLobbyStatus();
-      return;
-    }
-    mpLastError = '';
-    const snap = await res.json();
-    const playersMap = snap?.players || {};
-    const now = Date.now();
-    const activeIds = new Set();
-    for (const [id, rp] of Object.entries(playersMap)) {
-      if (id === clientId || !rp || now - (rp.updatedAt || 0) > STALE_PLAYER_MS) continue;
-      activeIds.add(id);
-      const prev = remotePlayers.get(id);
-      if (prev) {
-        rp.renderX = prev.renderX ?? prev.x;
-        rp.renderY = prev.renderY ?? prev.y;
-      } else {
-        rp.renderX = rp.x;
-        rp.renderY = rp.y;
-      }
-      remotePlayers.set(id, rp);
-    }
-    for (const id of [...remotePlayers.keys()]) {
-      if (!activeIds.has(id)) remotePlayers.delete(id);
-    }
-
-    const projMap = snap?.projectiles || {};
-    const cutoff = now - 3500;
-    for (const [id, pr] of Object.entries(projMap)) {
-      if (!pr || pr.ownerId === clientId || seenProjIds.has(id) || (pr.createdAt || 0) < cutoff) continue;
-      seenProjIds.add(id);
-      projectiles.push(pr);
-    }
-
-    const hitsMap = snap?.hits || {};
-    const hitCutoff = now - 4000;
-    for (const [id, hit] of Object.entries(hitsMap)) {
-      if (!hit || seenHitIds.has(id) || (hit.createdAt || 0) < hitCutoff) continue;
-      seenHitIds.add(id);
-      if (hit.targetId === clientId) {
-        applyDamageToPlayer(hit.amount, hit.damageType);
-        publishPlayerState();
-      }
-    }
-    updateLobbyStatus();
-  } catch {
-    mpLastError = 'DB poll error';
-    updateLobbyStatus();
+    setPingDisplay(null);
   } finally {
-    mpPollInFlight = false;
+    mpPublishInFlight = false;
+    updateLobbyStatus();
   }
 }
 
@@ -652,30 +637,99 @@ async function publishHitToPlayer(targetId, amount, damageType) {
   }
 }
 
+function closeStreams() {
+  playersStream?.close();
+  projStream?.close();
+  hitsStream?.close();
+  playersStream = null;
+  projStream = null;
+  hitsStream = null;
+}
+
+function openStreams() {
+  if (!FIREBASE_DB_URL) return;
+  closeStreams();
+
+  playersStream = new EventSource(`${FIREBASE_DB_URL}/arena/players.json`);
+  const handlePlayerStream = (event) => {
+    const payload = JSON.parse(event.data || 'null');
+    if (!payload) return;
+    if (payload.path === '/') {
+      remotePlayers.clear();
+      const map = payload.data || {};
+      for (const [id, rp] of Object.entries(map)) upsertRemotePlayer(id, rp);
+    } else {
+      const id = payload.path.replace(/^\/+/, '');
+      if (!id || id === clientId) return;
+      if (payload.data) upsertRemotePlayer(id, payload.data);
+      else remotePlayers.delete(id);
+    }
+    mpLastError = '';
+    updateLobbyStatus();
+  };
+  playersStream.addEventListener('put', handlePlayerStream);
+  playersStream.addEventListener('patch', handlePlayerStream);
+
+  projStream = new EventSource(`${FIREBASE_DB_URL}/arena/projectiles.json`);
+  const handleProjStream = (event) => {
+    if (document.visibilityState !== 'visible') return;
+    const payload = JSON.parse(event.data || 'null');
+    const data = payload?.data;
+    if (!data) return;
+    const entries = payload.path === '/' ? Object.entries(data) : [[payload.path.replace(/^\/+/, ''), data]];
+    const cutoff = Date.now() - 3500;
+    for (const [id, pr] of entries) {
+      if (!pr || pr.ownerId === clientId || seenProjIds.has(id) || (pr.createdAt || 0) < cutoff) continue;
+      seenProjIds.add(id);
+      projectiles.push(pr);
+    }
+  };
+  projStream.addEventListener('put', handleProjStream);
+  projStream.addEventListener('patch', handleProjStream);
+
+  hitsStream = new EventSource(`${FIREBASE_DB_URL}/arena/hits.json`);
+  const handleHitStream = (event) => {
+    const payload = JSON.parse(event.data || 'null');
+    const data = payload?.data;
+    if (!data) return;
+    const entries = payload.path === '/' ? Object.entries(data) : [[payload.path.replace(/^\/+/, ''), data]];
+    const cutoff = Date.now() - 4000;
+    for (const [id, hit] of entries) {
+      if (!hit || seenHitIds.has(id) || (hit.createdAt || 0) < cutoff) continue;
+      seenHitIds.add(id);
+      if (hit.targetId === clientId) {
+        applyDamageToPlayer(hit.amount, hit.damageType);
+        publishPlayerState();
+      }
+    }
+  };
+  hitsStream.addEventListener('put', handleHitStream);
+  hitsStream.addEventListener('patch', handleHitStream);
+}
+
 function startGlobalArenaSync() {
   if (!FIREBASE_DB_URL) {
     updateLobbyStatus();
     return;
   }
 
+  openStreams();
   claimAccountLease(true).then((ok) => {
-    if (ok) {
-      publishPlayerState();
-      pollArenaSnapshot();
-    }
+    if (ok) publishPlayerState();
   });
 
-  if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
-  heartbeatIntervalId = setInterval(async () => {
+  if (leaseIntervalId) clearInterval(leaseIntervalId);
+  leaseIntervalId = setInterval(async () => {
     const ok = await claimAccountLease(false);
-    if (ok) {
+    if (ok && document.visibilityState === 'visible') {
       publishPlayerState();
-      pollArenaSnapshot();
     }
-  }, 1500);
+    updateLobbyStatus();
+  }, 2000);
 
   const cleanup = () => {
-    if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
+    if (leaseIntervalId) clearInterval(leaseIntervalId);
+    closeStreams();
     removePlayerState();
     if (navigator.sendBeacon) {
       navigator.sendBeacon(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json?x-http-method-override=DELETE`);
@@ -688,12 +742,12 @@ function startGlobalArenaSync() {
     if (document.visibilityState === 'visible') {
       projectiles.length = 0;
       lastTime = performance.now();
+      openStreams();
       claimAccountLease(false).then((ok) => {
-        if (ok) {
-          publishPlayerState();
-          pollArenaSnapshot();
-        }
+        if (ok) publishPlayerState();
       });
+    } else {
+      closeStreams();
     }
   });
 }
@@ -907,11 +961,11 @@ canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (e) => {
   if (isAnyMenuOpen() || accountLockedByOtherDevice) return;
   if (e.button === 0) input.attack = true;
-  if (e.button === 2) input.block = true;
+  if (e.button === 2) { input.block = true; publishPlayerState(); }
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) input.attack = false;
-  if (e.button === 2) input.block = false;
+  if (e.button === 2) { input.block = false; publishPlayerState(); }
 });
 
 function spawnPopup(x, y, text, color) { damagePopups.push({ x, y, text, color, life: 0.85, maxLife: 0.85 }); }
@@ -1205,8 +1259,8 @@ function drawRemotePlayer(rp) {
   drawPlayer(
     {
       x: rx, y: ry, w: player.w, h: player.h,
-      facing: rp.facing, aimAngle: rp.aimAngle,
-      walkPhase: rp.walkPhase, swingTimer: rp.swingTimer,
+      facing: rp.facing, aimAngle: rp.renderAim ?? rp.aimAngle,
+      walkPhase: rp.renderWalk ?? rp.walkPhase, swingTimer: rp.swingTimer,
       chargeSec: 0, cooldownTimer: 0,
     },
     {
@@ -1297,6 +1351,7 @@ function update(dt) {
   if (activeClass.id === 'basic_swordsman') {
     if (input.attack && !input.block && player.swingTimer <= 0 && player.cooldownTimer <= 0) {
       player.swingTimer = 0.2; player.cooldownTimer = activeClass.weapon.cooldown; player.hitAppliedThisSwing = false;
+      publishPlayerState();
     }
     if (player.swingTimer > 0) {
       if (!player.hitAppliedThisSwing) {
@@ -1407,22 +1462,21 @@ function update(dt) {
     player.walkPhase = 0;
   }
 
-  const lerpAlpha = Math.min(1, dt * 22);
+  const posAlpha = Math.min(1, dt * 32);
+  const animAlpha = Math.min(1, dt * 28);
   for (const rp of remotePlayers.values()) {
-    rp.renderX = (rp.renderX ?? rp.x) + (rp.x - (rp.renderX ?? rp.x)) * lerpAlpha;
-    rp.renderY = (rp.renderY ?? rp.y) + (rp.y - (rp.renderY ?? rp.y)) * lerpAlpha;
+    rp.renderX = (rp.renderX ?? rp.x) + (rp.x - (rp.renderX ?? rp.x)) * posAlpha;
+    rp.renderY = (rp.renderY ?? rp.y) + (rp.y - (rp.renderY ?? rp.y)) * posAlpha;
+    rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * animAlpha;
+    rp.renderWalk = (rp.renderWalk ?? rp.walkPhase ?? 0) + ((rp.walkPhase ?? 0) - (rp.renderWalk ?? rp.walkPhase ?? 0)) * animAlpha;
+    if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
   }
 
   if (FIREBASE_DB_URL) {
     mpSendTimer += dt;
-    mpPollTimer += dt;
-    if (mpSendTimer >= (moved ? 0.06 : 0.25)) {
+    if (mpSendTimer >= (moved || player.swingTimer > 0 ? 0.05 : 0.35)) {
       mpSendTimer = 0;
       publishPlayerState();
-    }
-    if (mpPollTimer >= 0.12) {
-      mpPollTimer = 0;
-      pollArenaSnapshot();
     }
   }
 }
