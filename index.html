@@ -10,7 +10,6 @@
   <body>
     <div id="app"></div>
 
-    <!-- Top-Left Minimap + Status + Inventory Button + Quest Tracker -->
     <div class="top-left-hud">
       <div class="minimap-frame">
         <canvas id="minimap-canvas" width="144" height="94"></canvas>
@@ -26,36 +25,29 @@
       <div id="combat-badge" class="combat-badge hidden">PvP/Combat: 30s</div>
     </div>
 
-    <!-- Contextual Shop / Quest Master Interaction Prompt -->
     <button type="button" id="interact-prompt" class="interact-prompt hidden">
       Press <strong>E</strong> to interact
     </button>
 
-    <!-- 5-Slot Quick Access Hotbar (1-5 on PC, tappable on mobile) -->
     <div id="hotbar" class="hotbar hidden"></div>
 
     <div id="auth-menu" class="modal-backdrop auth-backdrop">
       <div class="modal-card auth-card">
         <h2 id="auth-title">Player Sign In</h2>
         <p id="auth-subtitle">Sign in with Google first to continue.</p>
-
         <div id="google-btn-wrap" class="google-btn-wrap"></div>
         <button type="button" id="google-fallback-btn" class="hud-btn hidden">Retry Google Sign-In</button>
-
         <div id="credentials-section" class="credentials-section hidden">
           <div id="username-field">
             <label for="username-input">Username</label>
             <input id="username-input" type="text" maxlength="20" placeholder="Enter username" />
           </div>
-
           <label id="password-label" for="password-input">Password</label>
           <div class="password-row">
             <input id="password-input" type="password" autocomplete="current-password" placeholder="Enter password" />
             <button type="button" id="toggle-password-btn" class="eye-btn" aria-label="Show password"></button>
           </div>
-
           <button type="button" id="forgot-password-btn" class="text-link-btn hidden">Forgot password?</button>
-
           <div id="confirm-password-group">
             <label id="confirm-password-label" for="confirm-password-input">Confirm Password</label>
             <div class="password-row">
@@ -63,11 +55,9 @@
               <button type="button" id="toggle-confirm-password-btn" class="eye-btn" aria-label="Show confirm password"></button>
             </div>
           </div>
-
           <button type="button" id="credentials-submit-btn" class="hud-btn primary">Log In &amp; Enter Town</button>
           <button type="button" id="cancel-reset-btn" class="text-link-btn hidden">Back to Log In</button>
         </div>
-
         <div class="hud-row">
           <button type="button" id="switch-account-btn" class="hud-btn hidden">Switch Account</button>
           <button type="button" id="close-auth-btn" class="hud-btn hidden">Close</button>
@@ -94,16 +84,13 @@
           </div>
           <span id="inv-bag-count" class="inv-count-pill">0 / 24</span>
         </div>
-
         <div class="inv-section-label">Equipped Gear</div>
         <div class="inv-equipped-row">
           <button type="button" id="inv-equipped-weapon" class="inv-equip-slot"></button>
           <button type="button" id="inv-equipped-armor" class="inv-equip-slot"></button>
         </div>
-
         <div class="inv-section-label">Bag</div>
         <div id="inv-bag-grid" class="inv-bag-grid"></div>
-
         <div id="inv-detail" class="inv-detail">
           <p id="inv-detail-empty" class="inv-detail-empty">Select an item or coin stack above to view actions.</p>
           <div id="inv-detail-content" class="inv-detail-content hidden">
@@ -118,7 +105,6 @@
             </div>
           </div>
         </div>
-
         <p id="inv-msg" class="inv-msg"></p>
         <button type="button" id="close-inv-btn" class="hud-btn">Close</button>
       </div>
@@ -133,7 +119,6 @@
           </div>
           <span id="store-coins" class="inv-count-pill coin-pill">Coins: 0</span>
         </div>
-
         <div id="store-items-list" class="store-items-list"></div>
         <p id="store-msg" class="inv-msg"></p>
         <button type="button" id="close-store-btn" class="hud-btn">Close</button>
@@ -149,7 +134,6 @@
           </div>
           <span id="quest-status-pill" class="inv-count-pill quest-pill">No Active Quest</span>
         </div>
-
         <div id="quest-active-box" class="quest-active-box hidden"></div>
         <div class="inv-section-label">Daily Quests</div>
         <div id="quest-list" class="quest-list"></div>
@@ -195,8 +179,12 @@
             </div>
           </button>
 
-          <button type="button" class="class-card" data-class="archer">
+          <button type="button" id="archer-class-card" class="class-card" data-class="archer">
             <span class="selected-badge">SELECTED</span>
+            <div id="archer-lock-overlay" class="wizard-lock-overlay hidden">
+              <span class="wizard-lock-title">LOCKED</span>
+              <span id="archer-req-text" class="wizard-req-text">Requires LVL 2 &amp; 25 Coins</span>
+            </div>
             <div class="class-icon archer-icon">
               <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
                 <circle cx="30" cy="19" r="9" fill="#f1c27d" />
@@ -217,7 +205,7 @@
             <div class="class-specs">
               <div><strong>Weapon:</strong> Wooden Bow (3.5 dmg · 2.2s CD)</div>
               <div><strong>Armor:</strong> Ranger Leather (2% Phys)</div>
-              <div><strong>Shield:</strong> 10% all dmg (+1%/lvl, max 35%)</div>
+              <div><strong>Unlock:</strong> LVL 2 &amp; 25 Coins</div>
             </div>
             <div class="stat-bars">
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:84%;"></div></div></div>
