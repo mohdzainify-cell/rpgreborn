@@ -177,6 +177,8 @@ let showHitboxes = false;
 let mouseWorldX = 480;
 let mouseWorldY = 270;
 let viewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
+let touchAimAngle = 0;
+let touchAimActive = false;
 
 function isAnyMenuOpen() {
   return authOpen || classMenuOpen;
@@ -192,29 +194,107 @@ const tabletControls = document.getElementById('tablet-controls');
 const touchMode = isTabletOrTouchDevice();
 
 function bindControls() {
-  if (touchMode && tabletControls) {
-    tabletControls.classList.remove('hidden');
-    document.querySelectorAll('.pad-btn').forEach((btn) => {
-      const dir = btn.dataset.dir;
-      const press = (e) => { e.preventDefault(); input[dir] = true; btn.classList.add('active'); };
-      const release = (e) => { e.preventDefault(); input[dir] = false; btn.classList.remove('active'); };
-      btn.addEventListener('pointerdown', press);
-      btn.addEventListener('pointerup', release);
-      btn.addEventListener('pointercancel', release);
-      btn.addEventListener('pointerleave', release);
-    });
-    const bindActionBtn = (id, key) => {
-      const btn = document.getElementById(id);
-      if (!btn) return;
-      const press = (e) => { e.preventDefault(); input[key] = true; btn.classList.add('active'); };
-      const release = (e) => { e.preventDefault(); input[key] = false; btn.classList.remove('active'); };
-      btn.addEventListener('pointerdown', press);
-      btn.addEventListener('pointerup', release);
-      btn.addEventListener('pointercancel', release);
-      btn.addEventListener('pointerleave', release);
-    };
-    bindActionBtn('btn-attack', 'attack');
-    bindActionBtn('btn-block', 'block');
+  if (!touchMode || !tabletControls) return;
+  tabletControls.classList.remove('hidden');
+
+  const moveBase = document.getElementById('move-joystick');
+  const moveKnob = document.getElementById('move-joystick-knob');
+  let movePointerId = null;
+
+  const resetMoveStick = () => {
+    movePointerId = null;
+    input.up = input.down = input.left = input.right = false;
+    if (moveKnob) moveKnob.style.transform = 'translate(0px, 0px)';
+  };
+
+  moveBase?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    movePointerId = e.pointerId;
+    moveBase.setPointerCapture(e.pointerId);
+    updateMoveStick(e.clientX, e.clientY);
+  });
+
+  function updateMoveStick(clientX, clientY) {
+    if (!moveBase || !moveKnob) return;
+    const rect = moveBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.36;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clampedDist = Math.min(maxR, dist);
+    const angle = Math.atan2(dy, dx);
+    const kx = Math.cos(angle) * clampedDist;
+    const ky = Math.sin(angle) * clampedDist;
+    moveKnob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
+
+    const deadzone = 10;
+    input.left = dist > deadzone && Math.cos(angle) < -0.35;
+    input.right = dist > deadzone && Math.cos(angle) > 0.35;
+    input.up = dist > deadzone && Math.sin(angle) < -0.35;
+    input.down = dist > deadzone && Math.sin(angle) > 0.35;
+  }
+
+  moveBase?.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== movePointerId) return;
+    e.preventDefault();
+    updateMoveStick(e.clientX, e.clientY);
+  });
+  moveBase?.addEventListener('pointerup', (e) => { if (e.pointerId === movePointerId) resetMoveStick(); });
+  moveBase?.addEventListener('pointercancel', (e) => { if (e.pointerId === movePointerId) resetMoveStick(); });
+
+  const aimBase = document.getElementById('aim-joystick');
+  const aimKnob = document.getElementById('aim-joystick-knob');
+  let aimPointerId = null;
+
+  const resetAimStick = () => {
+    aimPointerId = null;
+    touchAimActive = false;
+    input.attack = false;
+    if (aimKnob) aimKnob.style.transform = 'translate(0px, 0px)';
+  };
+
+  aimBase?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    aimPointerId = e.pointerId;
+    aimBase.setPointerCapture(e.pointerId);
+    touchAimActive = true;
+    input.attack = true;
+    updateAimStick(e.clientX, e.clientY);
+  });
+
+  function updateAimStick(clientX, clientY) {
+    if (!aimBase || !aimKnob) return;
+    const rect = aimBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.36;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const clampedDist = Math.min(maxR, dist);
+    const angle = Math.atan2(dy, dx);
+    aimKnob.style.transform = `translate(${(Math.cos(angle) * clampedDist).toFixed(1)}px, ${(Math.sin(angle) * clampedDist).toFixed(1)}px)`;
+    if (dist > 6) touchAimAngle = angle;
+  }
+
+  aimBase?.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== aimPointerId) return;
+    e.preventDefault();
+    updateAimStick(e.clientX, e.clientY);
+  });
+  aimBase?.addEventListener('pointerup', (e) => { if (e.pointerId === aimPointerId) resetAimStick(); });
+  aimBase?.addEventListener('pointercancel', (e) => { if (e.pointerId === aimPointerId) resetAimStick(); });
+
+  const blockBtn = document.getElementById('btn-block');
+  if (blockBtn) {
+    const press = (e) => { e.preventDefault(); input.block = true; blockBtn.classList.add('active'); };
+    const release = (e) => { e.preventDefault(); input.block = false; blockBtn.classList.remove('active'); };
+    blockBtn.addEventListener('pointerdown', press);
+    blockBtn.addEventListener('pointerup', release);
+    blockBtn.addEventListener('pointercancel', release);
+    blockBtn.addEventListener('pointerleave', release);
   }
 }
 bindControls();
@@ -279,7 +359,7 @@ app.innerHTML = `
         <span id="hud-provider" style="color:#94a3b8; font-size:10px;"></span>
       </div>
       <div class="hud-controls-hint">
-        ${touchMode ? 'PAD (LEFT) · ATTACK/BLOCK (RIGHT)' : 'WASD · L-CLICK ATTACK · R-CLICK BLOCK · C CLASS · H HITBOX'}
+        ${touchMode ? 'L-STICK MOVE · R-STICK AIM/ATTACK · BLOCK' : 'WASD · L-CLICK ATTACK · R-CLICK BLOCK · C CLASS · H HITBOX'}
       </div>
     </div>
 
@@ -1177,9 +1257,14 @@ function update(dt) {
   if (dummy.hurtTimer > 0) dummy.hurtTimer = Math.max(0, dummy.hurtTimer - dt);
 
   const pcx = player.x + player.w / 2, pcy = player.y + 20;
-  player.aimAngle = !touchMode
-    ? Math.atan2(mouseWorldY - pcy, mouseWorldX - pcx)
-    : { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[player.facing];
+  if (touchMode) {
+    if (touchAimActive) player.aimAngle = touchAimAngle;
+    else if (input.left || input.right || input.up || input.down) {
+      player.aimAngle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[player.facing];
+    }
+  } else {
+    player.aimAngle = Math.atan2(mouseWorldY - pcy, mouseWorldX - pcx);
+  }
 
   if (player.cooldownTimer > 0) {
     cdLabelEl.textContent = `Cooldown: ${player.cooldownTimer.toFixed(1)}s`; cdLabelEl.style.color = '#fb7185';
@@ -1304,7 +1389,6 @@ function update(dt) {
     player.walkPhase = 0;
   }
 
-  // Smoothly interpolate remote players between network ticks
   const lerpAlpha = Math.min(1, dt * 14);
   for (const rp of remotePlayers.values()) {
     rp.renderX = (rp.renderX ?? rp.x) + (rp.x - (rp.renderX ?? rp.x)) * lerpAlpha;
@@ -1329,7 +1413,6 @@ function render(nowMs) {
   const timeSec = nowMs / 1000;
   ctx.fillStyle = '#070d16'; ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Mobile/small screens zoom into the player; desktop shows full arena scaled cleanly
   const isCompact = canvas.width < 760 || canvas.height < 520;
   const zoomBoost = isCompact ? 1.55 : 1.0;
   const baseScale = Math.min(canvas.width / VIEW_W, canvas.height / VIEW_H);

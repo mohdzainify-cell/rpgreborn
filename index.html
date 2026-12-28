@@ -81,20 +81,15 @@
 
     <!-- Mobile / Tablet Controls -->
     <div id="tablet-controls" class="hidden" aria-label="Touch controls">
-      <div class="dpad-cluster">
-        <div class="dpad-row">
-          <button type="button" class="pad-btn" data-dir="up">UP</button>
-        </div>
-        <div class="dpad-row">
-          <button type="button" class="pad-btn" data-dir="left">LEFT</button>
-          <button type="button" class="pad-btn" data-dir="down">DOWN</button>
-          <button type="button" class="pad-btn" data-dir="right">RIGHT</button>
-        </div>
+      <div id="move-joystick" class="joystick-base" aria-label="Move joystick">
+        <div id="move-joystick-knob" class="joystick-knob"></div>
       </div>
 
       <div class="action-cluster">
         <button type="button" class="action-btn" id="btn-block">BLOCK</button>
-        <button type="button" class="action-btn" id="btn-attack">ATTACK</button>
+        <div id="aim-joystick" class="joystick-base aim-base" aria-label="Aim and attack joystick">
+          <div id="aim-joystick-knob" class="joystick-knob aim-knob">AIM</div>
+        </div>
       </div>
     </div>
 
