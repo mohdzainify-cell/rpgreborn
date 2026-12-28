@@ -3,12 +3,14 @@ import './style.css';
 const ACTIVE_SESSION_KEY = 'pj0_active_session_v1';
 const ACCOUNTS_KEY = 'pj0_accounts_v1';
 const TAKEN_USERNAMES_KEY = 'pj0_taken_usernames_v1';
+const TAB_ID_KEY = 'pj0_tab_id_v1';
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const FIREBASE_DB_URL = (import.meta.env.VITE_FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, '');
 
 const NAME_CHANGE_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
 const STALE_PLAYER_MS = 15000;
-const ACCOUNT_LEASE_TTL_MS = 12000;
+const ACCOUNT_LEASE_TTL_MS = 5000;
+const LOCK_MODAL_GRACE_MS = 2500;
 
 const CLASSES = {
   basic_swordsman: {
@@ -67,9 +69,18 @@ function createLocalAccountId() {
   return `local_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function createTabId() {
-  if (window.crypto?.randomUUID) return `tab_${window.crypto.randomUUID().slice(0, 12)}`;
-  return `tab_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
+function getOrCreateTabId() {
+  try {
+    const existing = sessionStorage.getItem(TAB_ID_KEY);
+    if (existing) return existing;
+    const fresh = window.crypto?.randomUUID
+      ? `tab_${window.crypto.randomUUID().slice(0, 12)}`
+      : `tab_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
+    sessionStorage.setItem(TAB_ID_KEY, fresh);
+    return fresh;
+  } catch {
+    return `tab_${Math.random().toString(36).slice(2, 12)}_${Date.now().toString(36)}`;
+  }
 }
 
 function normalizeUsername(name) {
@@ -410,17 +421,18 @@ const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
 
-// --- General Multiplayer (Low-Latency Sync + Account Presence Lock) ---
+// --- General Multiplayer (Low-Latency Sync + Resilient Account Lease) ---
 const remotePlayers = new Map();
 const seenProjIds = new Set();
 const seenHitIds = new Set();
-const clientId = createTabId();
+const clientId = getOrCreateTabId();
 let mpSendTimer = 0;
 let mpPollTimer = 0;
 let mpPollInFlight = false;
 let mpLastError = '';
 let heartbeatIntervalId = null;
 let accountLockedByOtherDevice = false;
+let foreignLockFirstSeenAt = 0;
 
 function pruneStaleRemotePlayers() {
   const now = Date.now();
@@ -467,8 +479,10 @@ function updateLobbyStatus() {
   mpStatusEl.textContent = `Global Arena · ${remotePlayers.size + 1} online`;
 }
 
-async function claimAccountLease() {
+async function claimAccountLease(forceTakeover = false) {
   if (!FIREBASE_DB_URL || !profile.username) return true;
+  if (document.visibilityState === 'hidden' && !forceTakeover) return !accountLockedByOtherDevice;
+
   const lockKey = encodeURIComponent(profile.accountId);
   const url = `${FIREBASE_DB_URL}/arena/accountLocks/${lockKey}.json`;
   const now = Date.now();
@@ -476,13 +490,25 @@ async function claimAccountLease() {
     const res = await fetch(`${url}?t=${now}`, { cache: 'no-store' });
     if (!res.ok) return true;
     const current = await res.json();
-    if (current && current.holderId !== clientId && now - (current.updatedAt || 0) < ACCOUNT_LEASE_TTL_MS) {
-      accountLockedByOtherDevice = true;
-      setAuthError('This account is already logged in on another device. Switch accounts or wait 15s.');
-      setAuthOpen(true);
-      updateLobbyStatus();
+    const hasForeignHolder =
+      !forceTakeover &&
+      current &&
+      current.holderId &&
+      current.holderId !== clientId &&
+      now - (current.updatedAt || 0) < ACCOUNT_LEASE_TTL_MS;
+
+    if (hasForeignHolder) {
+      if (!foreignLockFirstSeenAt) foreignLockFirstSeenAt = now;
+      if (now - foreignLockFirstSeenAt >= LOCK_MODAL_GRACE_MS) {
+        accountLockedByOtherDevice = true;
+        setAuthError('Another active session holds this account. Click Save & Continue to take over or Switch Account.');
+        if (!authOpen) setAuthOpen(true);
+        updateLobbyStatus();
+      }
       return false;
     }
+
+    foreignLockFirstSeenAt = 0;
     accountLockedByOtherDevice = false;
     await fetch(url, {
       method: 'PUT',
@@ -578,10 +604,12 @@ async function removePlayerState() {
       keepalive: true,
     });
     if (profile.accountId) {
-      await fetch(`${FIREBASE_DB_URL}/arena/accountLocks/${encodeURIComponent(profile.accountId)}.json`, {
-        method: 'DELETE',
-        keepalive: true,
-      });
+      const lockUrl = `${FIREBASE_DB_URL}/arena/accountLocks/${encodeURIComponent(profile.accountId)}.json`;
+      const res = await fetch(`${lockUrl}?t=${Date.now()}`, { cache: 'no-store' });
+      const current = res.ok ? await res.json() : null;
+      if (!current || current.holderId === clientId) {
+        await fetch(lockUrl, { method: 'DELETE', keepalive: true });
+      }
     }
   } catch {
     // Ignore
@@ -630,7 +658,7 @@ function startGlobalArenaSync() {
     return;
   }
 
-  claimAccountLease().then((ok) => {
+  claimAccountLease(true).then((ok) => {
     if (ok) {
       publishPlayerState();
       pollArenaSnapshot();
@@ -639,12 +667,12 @@ function startGlobalArenaSync() {
 
   if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
   heartbeatIntervalId = setInterval(async () => {
-    const ok = await claimAccountLease();
+    const ok = await claimAccountLease(false);
     if (ok) {
       publishPlayerState();
       pollArenaSnapshot();
     }
-  }, 1000);
+  }, 1500);
 
   const cleanup = () => {
     if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
@@ -660,7 +688,7 @@ function startGlobalArenaSync() {
     if (document.visibilityState === 'visible') {
       projectiles.length = 0;
       lastTime = performance.now();
-      claimAccountLease().then((ok) => {
+      claimAccountLease(false).then((ok) => {
         if (ok) {
           publishPlayerState();
           pollArenaSnapshot();
@@ -705,7 +733,7 @@ function setAuthOpen(open) {
   if (open) {
     usernameInputEl.value = profile.username || '';
     if (accountLockedByOtherDevice) {
-      setAuthError('This account is already logged in on another device.');
+      setAuthError('Another active session holds this account. Click Save & Continue to take over.');
     } else if (profile.username && profile.lastUsernameChangeAt) {
       const elapsed = Date.now() - profile.lastUsernameChangeAt;
       if (elapsed < NAME_CHANGE_COOLDOWN_MS) {
@@ -776,8 +804,7 @@ function initGoogleSignIn() {
         persistAccount(profile);
         syncProfileHud();
         syncHudClassInfo();
-        const ok = await claimAccountLease();
-        if (!ok) return;
+        await claimAccountLease(true);
         publishPlayerState();
         setAuthOpen(false);
         if (!hasChosenClass) setClassMenuOpen(true);
@@ -803,8 +830,7 @@ localSigninBtn.addEventListener('click', async () => {
   };
   persistAccount(profile);
   syncProfileHud();
-  const ok = await claimAccountLease();
-  if (!ok) return;
+  await claimAccountLease(true);
   publishPlayerState();
   setAuthOpen(false);
   if (!hasChosenClass) setClassMenuOpen(true);
@@ -813,6 +839,7 @@ localSigninBtn.addEventListener('click', async () => {
 switchAccountBtn.addEventListener('click', async () => {
   await removePlayerState();
   accountLockedByOtherDevice = false;
+  foreignLockFirstSeenAt = 0;
   const freshId = createLocalAccountId();
   writeJson(ACTIVE_SESSION_KEY, { accountId: freshId });
   profile = {
@@ -835,7 +862,11 @@ switchAccountBtn.addEventListener('click', async () => {
 });
 
 closeAuthBtn.addEventListener('click', () => {
-  if (profile.username && !accountLockedByOtherDevice) setAuthOpen(false);
+  if (profile.username) {
+    accountLockedByOtherDevice = false;
+    foreignLockFirstSeenAt = 0;
+    setAuthOpen(false);
+  }
 });
 
 document.querySelectorAll('.class-card').forEach((card) => {
