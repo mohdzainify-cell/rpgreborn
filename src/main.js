@@ -6,6 +6,9 @@ const TAKEN_USERNAMES_KEY = 'pj0_taken_usernames_v1';
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const FIREBASE_DB_URL = (import.meta.env.VITE_FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, '');
 
+const NAME_CHANGE_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
+const STALE_PLAYER_MS = 3500;
+
 const CLASSES = {
   basic_swordsman: {
     id: 'basic_swordsman',
@@ -88,17 +91,41 @@ function saveTakenUsernames(registry) {
   writeJson(TAKEN_USERNAMES_KEY, registry);
 }
 
-function claimUsername(rawName, ownerId) {
+function formatRemainingCooldown(ms) {
+  const totalHours = Math.ceil(ms / (60 * 60 * 1000));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+  if (days > 0) return `${days}d ${hours}h`;
+  return `${hours}h`;
+}
+
+function claimUsername(rawName, ownerId, currentAcct = null) {
   const cleaned = rawName.trim().replace(/\s+/g, ' ');
   if (cleaned.length < 2) {
-    return { ok: false, error: 'Username must be at least 2 characters.' };
+    return { ok: false, error: 'Username must be at least 2 characters.', changed: false };
   }
+
   const key = normalizeUsername(cleaned);
+  const existingName = currentAcct?.username || '';
+  const isSameName = existingName && normalizeUsername(existingName) === key;
+
+  if (!isSameName && existingName && currentAcct?.lastUsernameChangeAt) {
+    const elapsed = Date.now() - currentAcct.lastUsernameChangeAt;
+    if (elapsed < NAME_CHANGE_COOLDOWN_MS) {
+      const rem = formatRemainingCooldown(NAME_CHANGE_COOLDOWN_MS - elapsed);
+      return {
+        ok: false,
+        error: `You can change your username again in ${rem} (14-day cooldown).`,
+        changed: false,
+      };
+    }
+  }
+
   const registry = loadTakenUsernames();
   const existingOwner = registry[key];
 
   if (existingOwner && existingOwner !== ownerId) {
-    return { ok: false, error: `"${cleaned}" is already bound to another account.` };
+    return { ok: false, error: `"${cleaned}" is already bound to another account.`, changed: false };
   }
 
   for (const [k, owner] of Object.entries(registry)) {
@@ -109,7 +136,7 @@ function claimUsername(rawName, ownerId) {
 
   registry[key] = ownerId;
   saveTakenUsernames(registry);
-  return { ok: true, username: cleaned };
+  return { ok: true, username: cleaned, changed: !isSameName };
 }
 
 function loadActiveProfile() {
@@ -121,6 +148,7 @@ function loadActiveProfile() {
   return {
     accountId: session?.accountId || createLocalAccountId(),
     username: '',
+    lastUsernameChangeAt: 0,
     provider: null,
     email: '',
     picture: '',
@@ -306,6 +334,7 @@ const rocks = [
 const dummy = { x: 520, y: 256, w: 32, h: 42, hit: { ox: 8, oy: 24, w: 16, h: 16 }, hurt: { ox: 5, oy: 2, w: 22, h: 38 }, hurtTimer: 0 };
 const player = {
   x: 200, y: 256, w: 32, h: 40, hit: { ox: 8, oy: 26, w: 16, h: 11 },
+  hurt: { ox: 6, oy: 4, w: 20, h: 34 },
   facing: 'right', aimAngle: 0, hp: 100, maxHp: 100, level: 1, xp: 0, xpToNext: 25,
   walkPhase: 0, swingTimer: 0, cooldownTimer: 0, chargeSec: 0, wasAttackHeld: false, hitAppliedThisSwing: false,
 };
@@ -317,14 +346,27 @@ const damagePopups = [];
 // --- General Multiplayer (Firebase Realtime Database SSE + REST) ---
 const remotePlayers = new Map();
 const seenProjIds = new Set();
-const clientId = createTabId(); // Unique per tab so 2 tabs in the same browser never collide
+const seenHitIds = new Set();
+const clientId = createTabId();
 let mpSendTimer = 0;
+
+function pruneStaleRemotePlayers() {
+  const now = Date.now();
+  for (const [id, rp] of remotePlayers.entries()) {
+    if (id === clientId || !rp || now - (rp.updatedAt || 0) > STALE_PLAYER_MS) {
+      remotePlayers.delete(id);
+    }
+  }
+}
 
 function buildPlayerPayload() {
   return {
     id: clientId,
+    accountId: profile.accountId,
     x: Math.round(player.x),
     y: Math.round(player.y),
+    hp: Number(player.hp.toFixed(1)),
+    maxHp: player.maxHp,
     facing: player.facing,
     classId: activeClass.id,
     username: profile.username || 'Guest',
@@ -341,16 +383,8 @@ function updateLobbyStatus() {
     mpStatusEl.textContent = 'Solo (set VITE_FIREBASE_DATABASE_URL for global multiplayer)';
     return;
   }
-  const now = Date.now();
-  let activeCount = 1;
-  for (const [id, rp] of remotePlayers.entries()) {
-    if (id === clientId || now - (rp.updatedAt || 0) > 12000) {
-      remotePlayers.delete(id);
-    } else {
-      activeCount += 1;
-    }
-  }
-  mpStatusEl.textContent = `Global Arena · ${activeCount} online`;
+  pruneStaleRemotePlayers();
+  mpStatusEl.textContent = `Global Arena · ${remotePlayers.size + 1} online`;
 }
 
 async function publishPlayerState() {
@@ -367,6 +401,18 @@ async function publishPlayerState() {
   }
 }
 
+async function removePlayerState() {
+  if (!FIREBASE_DB_URL) return;
+  try {
+    await fetch(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json`, {
+      method: 'DELETE',
+      keepalive: true,
+    });
+  } catch {
+    // Ignore
+  }
+}
+
 async function publishProjectile(proj) {
   if (!FIREBASE_DB_URL) return;
   const projId = `${clientId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -376,6 +422,27 @@ async function publishProjectile(proj) {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...proj, ownerId: clientId, createdAt: Date.now() }),
+    });
+  } catch {
+    // Ignore transient network hiccups
+  }
+}
+
+async function publishHitToPlayer(targetId, amount, damageType) {
+  if (!FIREBASE_DB_URL || !targetId || targetId === clientId) return;
+  const hitId = `${clientId}_${targetId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  seenHitIds.add(hitId);
+  try {
+    await fetch(`${FIREBASE_DB_URL}/arena/hits/${encodeURIComponent(hitId)}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        attackerId: clientId,
+        targetId,
+        amount,
+        damageType,
+        createdAt: Date.now(),
+      }),
     });
   } catch {
     // Ignore transient network hiccups
@@ -421,6 +488,7 @@ function startGlobalArenaSync() {
 
   const projSource = new EventSource(`${FIREBASE_DB_URL}/arena/projectiles.json`);
   const handleProjEvent = (event) => {
+    if (document.visibilityState !== 'visible') return;
     const payload = JSON.parse(event.data || 'null');
     const data = payload?.data;
     if (!data) return;
@@ -435,9 +503,41 @@ function startGlobalArenaSync() {
   projSource.addEventListener('put', handleProjEvent);
   projSource.addEventListener('patch', handleProjEvent);
 
-  window.addEventListener('beforeunload', () => {
+  const hitsSource = new EventSource(`${FIREBASE_DB_URL}/arena/hits.json`);
+  const handleHitEvent = (event) => {
+    const payload = JSON.parse(event.data || 'null');
+    const data = payload?.data;
+    if (!data) return;
+    const entries = payload.path === '/' ? Object.entries(data) : [[payload.path.replace(/^\/+/, ''), data]];
+    const cutoff = Date.now() - 5000;
+    for (const [id, hit] of entries) {
+      if (!hit || seenHitIds.has(id) || (hit.createdAt || 0) < cutoff) continue;
+      seenHitIds.add(id);
+      if (hit.targetId === clientId) {
+        applyDamageToPlayer(hit.amount, hit.damageType);
+        publishPlayerState();
+      }
+    }
+  };
+  hitsSource.addEventListener('put', handleHitEvent);
+  hitsSource.addEventListener('patch', handleHitEvent);
+
+  const cleanup = () => {
+    removePlayerState();
     if (navigator.sendBeacon) {
       navigator.sendBeacon(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json?x-http-method-override=DELETE`);
+    }
+  };
+  window.addEventListener('beforeunload', cleanup);
+  window.addEventListener('pagehide', cleanup);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      projectiles.length = 0;
+      lastTime = performance.now();
+      pruneStaleRemotePlayers();
+      updateLobbyStatus();
+      publishPlayerState();
     }
   });
 }
@@ -484,7 +584,17 @@ function setAuthOpen(open) {
   authMenuEl.classList.toggle('hidden', !open);
   if (open) {
     usernameInputEl.value = profile.username || '';
-    setAuthError('');
+    if (profile.username && profile.lastUsernameChangeAt) {
+      const elapsed = Date.now() - profile.lastUsernameChangeAt;
+      if (elapsed < NAME_CHANGE_COOLDOWN_MS) {
+        const rem = formatRemainingCooldown(NAME_CHANGE_COOLDOWN_MS - elapsed);
+        setAuthError(`Name lock active: next change in ${rem}.`);
+      } else {
+        setAuthError('');
+      }
+    } else {
+      setAuthError('');
+    }
   }
   refreshCursorState();
 }
@@ -523,7 +633,7 @@ function initGoogleSignIn() {
 
         const typedName = usernameInputEl.value.trim();
         const candidateName = typedName || existing?.username || info.given_name || info.name || 'GooglePlayer';
-        const claim = claimUsername(candidateName, googleAccountId);
+        const claim = claimUsername(candidateName, googleAccountId, existing);
         if (!claim.ok) {
           setAuthError(claim.error);
           return;
@@ -532,6 +642,7 @@ function initGoogleSignIn() {
         profile = {
           accountId: googleAccountId,
           username: claim.username,
+          lastUsernameChangeAt: claim.changed ? Date.now() : (existing?.lastUsernameChangeAt || Date.now()),
           provider: 'google',
           email: info.email || '',
           picture: info.picture || '',
@@ -543,6 +654,7 @@ function initGoogleSignIn() {
         persistAccount(profile);
         syncProfileHud();
         syncHudClassInfo();
+        publishPlayerState();
         setAuthOpen(false);
         if (!hasChosenClass) setClassMenuOpen(true);
       },
@@ -553,7 +665,8 @@ function initGoogleSignIn() {
 }
 
 localSigninBtn.addEventListener('click', () => {
-  const claim = claimUsername(usernameInputEl.value, profile.accountId);
+  const existing = loadAccounts()[profile.accountId] || profile;
+  const claim = claimUsername(usernameInputEl.value, profile.accountId, existing);
   if (!claim.ok) {
     setAuthError(claim.error);
     return;
@@ -561,10 +674,12 @@ localSigninBtn.addEventListener('click', () => {
   profile = {
     ...profile,
     username: claim.username,
+    lastUsernameChangeAt: claim.changed ? Date.now() : (existing?.lastUsernameChangeAt || Date.now()),
     provider: profile.provider === 'google' ? 'google' : 'local',
   };
   persistAccount(profile);
   syncProfileHud();
+  publishPlayerState();
   setAuthOpen(false);
   if (!hasChosenClass) setClassMenuOpen(true);
 });
@@ -575,6 +690,7 @@ switchAccountBtn.addEventListener('click', () => {
   profile = {
     accountId: freshId,
     username: '',
+    lastUsernameChangeAt: 0,
     provider: null,
     email: '',
     picture: '',
@@ -606,6 +722,7 @@ document.querySelectorAll('.class-card').forEach((card) => {
     player.swingTimer = 0;
     closeMenuBtn.classList.remove('hidden');
     syncHudClassInfo();
+    publishPlayerState();
     setClassMenuOpen(false);
   });
 });
@@ -671,6 +788,12 @@ function applyDamageToPlayer(rawAmount, damageType = 'physical') {
   }
   finalDamage = Math.round(finalDamage * 10) / 10;
   player.hp = Math.max(0, Math.round((player.hp - finalDamage) * 10) / 10);
+  if (player.hp <= 0) {
+    player.hp = player.maxHp;
+    player.x = 200;
+    player.y = 256;
+    spawnPopup(player.x + player.w / 2, player.y - 16, 'RESPAWNED', '#38bdf8');
+  }
   updateHpUI();
   const label = blocked ? `-${finalDamage} BLK` : `-${finalDamage}`;
   const color = damageType === 'magical' ? '#c084fc' : blocked ? '#60a5fa' : '#fb7185';
@@ -844,14 +967,18 @@ function drawReticle() {
   ctx.restore();
 }
 
-function drawPlayer(p) {
+function drawPlayer(p, opts = {}) {
+  const cls = opts.classObj || activeClass;
+  const isBlocking = opts.blocking ?? input.block;
+  const labelName = opts.username ?? profile.username;
+
   const bob = Math.abs(Math.sin(p.walkPhase)) * 2.2;
   const x = p.x, y = p.y - bob;
   ctx.fillStyle = 'rgba(0,0,0,0.36)'; ctx.beginPath(); ctx.ellipse(x + p.w / 2, p.y + p.h - 5, 12, 4.5, 0, 0, Math.PI * 2); ctx.fill();
   const stride = Math.sin(p.walkPhase) * 4;
   ctx.fillStyle = '#3f2a1d'; ctx.fillRect(x + 9, y + 29 + stride * 0.5, 5, 9); ctx.fillRect(x + 18, y + 29 - stride * 0.5, 5, 9);
 
-  if (activeClass.id === 'wizard') {
+  if (cls.id === 'wizard') {
     ctx.fillStyle = '#4c1d95'; ctx.beginPath(); ctx.roundRect(x + 6, y + 14, 20, 19, 4); ctx.fill();
     ctx.fillStyle = '#facc15'; ctx.fillRect(x + 14.5, y + 15, 3, 17);
   } else {
@@ -860,29 +987,29 @@ function drawPlayer(p) {
   }
 
   ctx.fillStyle = '#f1c27d'; ctx.beginPath(); ctx.arc(x + 16, y + 10, 7.5, 0, Math.PI * 2); ctx.fill();
-  if (activeClass.id === 'wizard') {
+  if (cls.id === 'wizard') {
     ctx.fillStyle = '#3b0764'; ctx.beginPath(); ctx.ellipse(x + 16, y + 5, 12, 3.5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x + 8, y + 5); ctx.lineTo(x + 16, y - 10); ctx.lineTo(x + 24, y + 5); ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#facc15'; ctx.fillRect(x + 10, y + 2.5, 12, 2);
   } else {
-    ctx.fillStyle = activeClass.id === 'archer' ? '#166534' : '#3b2416';
+    ctx.fillStyle = cls.id === 'archer' ? '#166534' : '#3b2416';
     ctx.beginPath(); ctx.arc(x + 16, y + 7.5, 7.5, Math.PI, 0); ctx.fill();
   }
 
-  if (input.block) {
-    ctx.save(); ctx.strokeStyle = activeClass.blockColor; ctx.lineWidth = 3;
+  if (isBlocking) {
+    ctx.save(); ctx.strokeStyle = cls.blockColor; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(x + p.w / 2, y + p.h / 2, 24, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
   }
 
   ctx.save();
   ctx.translate(x + p.w / 2, y + 20);
-  if (activeClass.id === 'basic_swordsman') {
+  if (cls.id === 'basic_swordsman') {
     const baseAngle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[p.facing];
     const swingOffset = p.swingTimer > 0 ? Math.sin((1 - p.swingTimer / 0.2) * Math.PI) * 1.45 : 0;
     ctx.rotate(baseAngle + swingOffset - 0.35);
     ctx.fillStyle = '#4a2e14'; ctx.fillRect(10, -4.5, 3, 9);
     ctx.fillStyle = '#b8844c'; ctx.fillRect(13, -1.8, 17, 3.6);
-  } else if (activeClass.id === 'archer') {
+  } else if (cls.id === 'archer') {
     ctx.rotate(p.aimAngle); ctx.strokeStyle = '#92400e'; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(10, 0, 12, -Math.PI / 2.3, Math.PI / 2.3); ctx.stroke();
     const pull = (Math.min(3, p.chargeSec) / 3) * 8;
@@ -896,29 +1023,38 @@ function drawPlayer(p) {
   }
   ctx.restore();
 
-  if (profile.username) {
+  if (labelName) {
     ctx.save(); ctx.font = 'bold 11px "Courier New", monospace'; ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.fillText(profile.username, x + p.w / 2 + 1, y - 13);
-    ctx.fillStyle = '#f8fafc'; ctx.fillText(profile.username, x + p.w / 2, y - 14); ctx.restore();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)'; ctx.fillText(labelName, x + p.w / 2 + 1, y - 13);
+    ctx.fillStyle = '#f8fafc'; ctx.fillText(labelName, x + p.w / 2, y - 14); ctx.restore();
   }
 }
 
 function drawRemotePlayer(rp) {
-  const savedClass = activeClass;
-  const savedBlock = input.block;
-  const savedName = profile.username;
-  activeClass = CLASSES[rp.classId] || CLASSES.basic_swordsman;
-  input.block = Boolean(rp.block);
-  profile = { ...profile, username: rp.username || 'Player' };
-  drawPlayer({
-    x: rp.x, y: rp.y, w: player.w, h: player.h,
-    facing: rp.facing, aimAngle: rp.aimAngle,
-    walkPhase: rp.walkPhase, swingTimer: rp.swingTimer,
-    chargeSec: 0, cooldownTimer: 0,
-  });
-  activeClass = savedClass;
-  input.block = savedBlock;
-  profile = { ...profile, username: savedName };
+  const cls = CLASSES[rp.classId] || CLASSES.basic_swordsman;
+  drawPlayer(
+    {
+      x: rp.x, y: rp.y, w: player.w, h: player.h,
+      facing: rp.facing, aimAngle: rp.aimAngle,
+      walkPhase: rp.walkPhase, swingTimer: rp.swingTimer,
+      chargeSec: 0, cooldownTimer: 0,
+    },
+    {
+      classObj: cls,
+      blocking: Boolean(rp.block),
+      username: rp.username || 'Player',
+    }
+  );
+
+  const maxHp = rp.maxHp || 100;
+  const hp = Math.max(0, Math.min(maxHp, rp.hp ?? maxHp));
+  const barW = 36, barH = 5;
+  const bx = rp.x + player.w / 2 - barW / 2;
+  const by = rp.y - 28;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(bx, by, barW, barH);
+  ctx.fillStyle = '#f87171';
+  ctx.fillRect(bx, by, barW * (hp / maxHp), barH);
 }
 
 function drawProjectiles() {
@@ -991,9 +1127,26 @@ function update(dt) {
       player.swingTimer = 0.2; player.cooldownTimer = activeClass.weapon.cooldown; player.hitAppliedThisSwing = false;
     }
     if (player.swingTimer > 0) {
-      if (!player.hitAppliedThisSwing && rectsOverlap(getAttackBox(), getHurtbox(dummy))) {
-        player.hitAppliedThisSwing = true; dummy.hurtTimer = 0.14;
-        spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${activeClass.weapon.damage}`, '#facc15'); gainXP(5);
+      if (!player.hitAppliedThisSwing) {
+        const atkBox = getAttackBox();
+        let didHit = false;
+        if (rectsOverlap(atkBox, getHurtbox(dummy))) {
+          didHit = true;
+          dummy.hurtTimer = 0.14;
+          spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${activeClass.weapon.damage}`, '#facc15');
+        }
+        for (const [rpId, rp] of remotePlayers.entries()) {
+          const rpBox = { x: rp.x + 6, y: rp.y + 4, w: 20, h: 34 };
+          if (rectsOverlap(atkBox, rpBox)) {
+            didHit = true;
+            publishHitToPlayer(rpId, activeClass.weapon.damage, activeClass.weapon.damageType);
+            spawnPopup(rp.x + player.w / 2, rp.y - 8, `-${activeClass.weapon.damage}`, '#facc15');
+          }
+        }
+        if (didHit) {
+          player.hitAppliedThisSwing = true;
+          gainXP(5);
+        }
       }
       player.swingTimer = Math.max(0, player.swingTimer - dt);
     }
@@ -1014,13 +1167,31 @@ function update(dt) {
     const prevX = pr.x, prevY = pr.y;
     const stepX = pr.vx * dt, stepY = pr.vy * dt;
     pr.x += stepX; pr.y += stepY; pr.traveled += Math.hypot(stepX, stepY);
+    const isOwnProj = !pr.ownerId || pr.ownerId === clientId;
 
-    if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
+    if (isOwnProj && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
       dummy.hurtTimer = 0.14;
       spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${pr.damage}`, pr.damageType === 'magical' ? '#c084fc' : '#facc15');
       if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
       gainXP(5); projectiles.splice(i, 1); continue;
     }
+
+    if (isOwnProj) {
+      let hitRemote = false;
+      for (const [rpId, rp] of remotePlayers.entries()) {
+        const rpBox = { x: rp.x + 6, y: rp.y + 4, w: 20, h: 34 };
+        if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(rpBox, pr.radius))) {
+          publishHitToPlayer(rpId, pr.damage, pr.damageType);
+          spawnPopup(rp.x + player.w / 2, rp.y - 8, `-${pr.damage}`, pr.damageType === 'magical' ? '#c084fc' : '#facc15');
+          if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
+          gainXP(5);
+          hitRemote = true;
+          break;
+        }
+      }
+      if (hitRemote) { projectiles.splice(i, 1); continue; }
+    }
+
     if (obstacles.some((obs) => segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(obs, pr.radius * 0.5)))) {
       if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
       projectiles.splice(i, 1); continue;
