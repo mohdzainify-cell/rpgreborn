@@ -25,6 +25,8 @@ const STALE_PLAYER_MS = 45000;
 const HEARTBEAT_INTERVAL_SEC = 2.5;
 const KILL_CREDIT_WINDOW_MS = 30000;
 const MAX_BAG_ITEMS = 24;
+const WIZARD_UNLOCK_LEVEL = 10;
+const WIZARD_UNLOCK_COINS = 100;
 
 const EYE_OPEN_SVG =
   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">' +
@@ -53,7 +55,7 @@ const CLASSES = {
     id: 'archer',
     name: 'Archer',
     shortName: 'Archer',
-    speed: 195,
+    speed: 205,
     starterWeapon: 'wooden_bow',
     starterArmor: 'archer_leather',
     blockColor: 'rgba(96, 165, 250, 0.92)',
@@ -73,7 +75,7 @@ const ITEM_DEFS = {
   wooden_sword: {
     id: 'wooden_sword',
     name: 'Wooden Sword',
-    shortName: 'Sword',
+    shortName: 'W.Sword',
     type: 'weapon',
     classReq: 'basic_swordsman',
     damage: 3,
@@ -81,22 +83,54 @@ const ITEM_DEFS = {
     cooldown: 1.0,
     range: 46,
     color: '#38bdf8',
-    desc: 'Close-range wooden blade. 3 physical dmg · 1.0s CD.',
+    desc: 'Starter blade. 3 physical dmg · 1.0s CD.',
+  },
+  stone_sword: {
+    id: 'stone_sword',
+    name: 'Stone Sword',
+    shortName: 'S.Sword',
+    type: 'weapon',
+    classReq: 'basic_swordsman',
+    damage: 5,
+    damageType: 'physical',
+    cooldown: 0.95,
+    range: 50,
+    price: 35,
+    shop: true,
+    color: '#93c5fd',
+    desc: 'Upgraded heavy stone blade. 5 physical dmg · 0.95s CD · wider slash.',
   },
   wooden_bow: {
     id: 'wooden_bow',
     name: 'Wooden Bow',
-    shortName: 'Bow',
+    shortName: 'W.Bow',
     type: 'weapon',
     classReq: 'archer',
-    damage: 3,
+    damage: 3.5,
     damageType: 'physical',
-    cooldown: 3.0,
-    maxChargeSec: 3.0,
-    minRange: 110,
-    maxRange: 275,
+    cooldown: 2.2,
+    maxChargeSec: 2.5,
+    minRange: 130,
+    maxRange: 305,
     color: '#4ade80',
-    desc: 'Chargeable bow. 3 physical dmg (+5%/s charge) · 3.0s CD.',
+    desc: 'Agile starter bow. 3.5 physical dmg (+20% max charge) · 2.2s CD.',
+  },
+  reinforced_bow: {
+    id: 'reinforced_bow',
+    name: 'Reinforced Bow',
+    shortName: 'R.Bow',
+    type: 'weapon',
+    classReq: 'archer',
+    damage: 5.5,
+    damageType: 'physical',
+    cooldown: 2.0,
+    maxChargeSec: 2.5,
+    minRange: 150,
+    maxRange: 340,
+    price: 35,
+    shop: true,
+    color: '#86efac',
+    desc: 'Upgraded iron-limb bow. 5.5 physical dmg (6.6 max charge) · 2.0s CD.',
   },
   oak_staff: {
     id: 'oak_staff',
@@ -179,6 +213,21 @@ const SLIME_TIERS = {
   },
 };
 
+function isMeleeWeapon(w) {
+  return Boolean(w.isUnarmed || w.id === 'wooden_sword' || w.id === 'stone_sword');
+}
+
+function isBowWeapon(w) {
+  return w.id === 'wooden_bow' || w.id === 'reinforced_bow';
+}
+
+// Always round up coins ONLY if decimal; never allow negative or fractional values
+function ceilCoins(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.ceil(num);
+}
+
 function getItemSvg(itemId, size = 28) {
   if (itemId === 'coin') {
     return (
@@ -198,6 +247,15 @@ function getItemSvg(itemId, size = 28) {
       '</svg>'
     );
   }
+  if (itemId === 'stone_sword') {
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      '<polygon points="16,2 19,7 18.5,20 13.5,20 13,7" fill="#cbd5e1" stroke="#64748b" stroke-width="1" transform="rotate(35 16 16)"/>' +
+      '<rect x="9.5" y="19" width="13" height="3.5" rx="1" fill="#334155" transform="rotate(35 16 16)"/>' +
+      '<rect x="14.5" y="22.5" width="3" height="6" rx="1" fill="#78350f" transform="rotate(35 16 16)"/>' +
+      '</svg>'
+    );
+  }
   if (itemId === 'wooden_bow') {
     return (
       `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
@@ -205,6 +263,17 @@ function getItemSvg(itemId, size = 28) {
       '<line x1="12" y1="6" x2="12" y2="26" stroke="#e2e8f0" stroke-width="1.3"/>' +
       '<line x1="7" y1="16" x2="24" y2="16" stroke="#d4a373" stroke-width="2"/>' +
       '<polygon points="27,16 21,12.5 21,19.5" fill="#e2e8f0"/>' +
+      '</svg>'
+    );
+  }
+  if (itemId === 'reinforced_bow') {
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      '<path d="M11 4 C25 9, 25 23, 11 28" fill="none" stroke="#475569" stroke-width="4" stroke-linecap="round"/>' +
+      '<path d="M11 4 C24 9, 24 23, 11 28" fill="none" stroke="#86efac" stroke-width="1.6" stroke-linecap="round"/>' +
+      '<line x1="11" y1="5" x2="11" y2="27" stroke="#f8fafc" stroke-width="1.4"/>' +
+      '<line x1="6" y1="16" x2="25" y2="16" stroke="#cbd5e1" stroke-width="2.2"/>' +
+      '<polygon points="28,16 22,12 22,20" fill="#4ade80"/>' +
       '</svg>'
     );
   }
@@ -275,6 +344,28 @@ function createStarterInventory(classId) {
   };
 }
 
+function stripOldStarterGear(inventory, prevClassId) {
+  const prevCls = CLASSES[prevClassId];
+  let removedLegacyW = false;
+  let removedLegacyA = false;
+  const hadExplicitStarter = inventory.some((it) => it.starter);
+
+  return inventory.filter((it) => {
+    if (it.starter) return false;
+    if (!hadExplicitStarter && prevCls) {
+      if (!removedLegacyW && it.itemId === prevCls.starterWeapon) {
+        removedLegacyW = true;
+        return false;
+      }
+      if (!removedLegacyA && it.itemId === prevCls.starterArmor) {
+        removedLegacyA = true;
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
 // Harder XP curve: Lv 1->2 = 100, 2->3 = 283, 3->4 = 520, 4->5 = 800, 5->6 = 1118
 function getXpToNext(level) {
   const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
@@ -288,6 +379,18 @@ function getTotalXp(level, xp) {
     total += getXpToNext(l);
   }
   return total + Math.max(0, Math.floor(Number(xp) || 0));
+}
+
+function xpToLevelProgress(totalXp) {
+  let rem = Math.max(0, Math.floor(Number(totalXp) || 0));
+  let level = 1;
+  while (level < 999) {
+    const req = getXpToNext(level);
+    if (rem < req) break;
+    rem -= req;
+    level += 1;
+  }
+  return { level, xp: rem, xpToNext: getXpToNext(level) };
 }
 
 function getShieldReductionPct(level) {
@@ -400,22 +503,28 @@ function persistAccount(acct) {
   writeJson(ACTIVE_SESSION_KEY, { accountId: acct.accountId });
 }
 
-// --- Session & Game State ---
+// --- Session & UI State ---
 let profile = loadAuthenticatedProfile();
 let pendingGoogleAccount = profile ? { ...profile } : null;
+let wizardUnlocked = Boolean(profile?.wizardUnlocked);
 let activeClass = CLASSES[profile?.classId] || CLASSES.basic_swordsman;
+if (activeClass.id === 'wizard' && !wizardUnlocked) {
+  activeClass = CLASSES.basic_swordsman;
+}
 let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClass);
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
 let classMenuOpen = false;
 let invMenuOpen = false;
+let storeMenuOpen = false;
 let selectedInvKey = null;
 
 let isDying = false;
 let isDead = false;
 let deathAnimElapsed = 0;
 let pendingDeathSummary = null;
+let needStarterPickOnRespawn = false;
 
 let spawnProtectedUntil = 0;
 let wasSpawnProtected = false;
@@ -489,6 +598,7 @@ app.innerHTML = `
 
 const mpStatusEl = document.getElementById('mp-status');
 const openInvBtn = document.getElementById('open-inv-btn');
+const openStoreBtn = document.getElementById('open-store-btn');
 const combatBadgeEl = document.getElementById('combat-badge');
 
 const classLabelEl = document.getElementById('class-label');
@@ -544,10 +654,23 @@ const invDetailDescEl = document.getElementById('inv-detail-desc');
 const invDetailActionsEl = document.getElementById('inv-detail-actions');
 const invMsgEl = document.getElementById('inv-msg');
 
+const storeMenuEl = document.getElementById('store-menu');
+const storeCoinsEl = document.getElementById('store-coins');
+const storeItemsListEl = document.getElementById('store-items-list');
+const storeMsgEl = document.getElementById('store-msg');
+const closeStoreBtn = document.getElementById('close-store-btn');
+
 const classMenuEl = document.getElementById('class-menu');
+const classModalDescEl = document.getElementById('class-modal-desc');
+const classGridEl = document.getElementById('class-grid');
+const wizardClassCardEl = document.getElementById('wizard-class-card');
+const wizardLockOverlayEl = document.getElementById('wizard-lock-overlay');
+const wizardReqTextEl = document.getElementById('wizard-req-text');
+const classMsgEl = document.getElementById('class-msg');
 const closeMenuBtn = document.getElementById('close-menu-btn');
 const openClassBtn = document.getElementById('open-class-btn');
 const openAuthBtn = document.getElementById('open-auth-btn');
+
 const tabletControls = document.getElementById('tablet-controls');
 const btnBlock = document.getElementById('btn-block');
 
@@ -639,6 +762,8 @@ let googleScriptFailed = false;
 let googleRenderRetryTimer = null;
 let googleResizeDebounceTimer = null;
 let invMsgTimer = null;
+let storeMsgTimer = null;
+let classMsgTimer = null;
 
 function isTabletOrTouchDevice() {
   const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
@@ -692,7 +817,7 @@ function isBlockingNow() {
 }
 
 function isAnyMenuOpen() {
-  return !isLoggedIn || authOpen || classMenuOpen || invMenuOpen || isDead || isDying;
+  return !isLoggedIn || authOpen || classMenuOpen || invMenuOpen || storeMenuOpen || isDead || isDying;
 }
 
 function getSwordsmanAngle(p) {
@@ -720,16 +845,38 @@ function clearTransientCombatState() {
   lastAttackerAt = 0;
 }
 
-function setInvMsg(text, isError = false) {
-  invMsgEl.textContent = text;
-  invMsgEl.classList.toggle('error', isError);
-  if (invMsgTimer) clearTimeout(invMsgTimer);
+function showTimedMsg(el, text, isError, currentTimer, setTimer) {
+  el.textContent = text;
+  el.classList.toggle('error', isError);
+  if (currentTimer) clearTimeout(currentTimer);
   if (text) {
-    invMsgTimer = setTimeout(() => {
-      invMsgEl.textContent = '';
-      invMsgEl.classList.remove('error');
-    }, 2800);
+    setTimer(
+      setTimeout(() => {
+        el.textContent = '';
+        el.classList.remove('error');
+      }, 3000)
+    );
+  } else {
+    setTimer(null);
   }
+}
+
+function setInvMsg(text, isError = false) {
+  showTimedMsg(invMsgEl, text, isError, invMsgTimer, (t) => {
+    invMsgTimer = t;
+  });
+}
+
+function setStoreMsg(text, isError = false) {
+  showTimedMsg(storeMsgEl, text, isError, storeMsgTimer, (t) => {
+    storeMsgTimer = t;
+  });
+}
+
+function setClassMsg(text, isError = false) {
+  showTimedMsg(classMsgEl, text, isError, classMsgTimer, (t) => {
+    classMsgTimer = t;
+  });
 }
 
 function sendInventoryAction(payload) {
@@ -756,14 +903,21 @@ function setPingDisplay(ms) {
 }
 
 function ensureInventoryShape(acct) {
-  const clsId = acct.classId || 'basic_swordsman';
+  const wizOk = Boolean(acct.wizardUnlocked);
+  let clsId = CLASSES[acct.classId] ? acct.classId : 'basic_swordsman';
+  if (clsId === 'wizard' && !wizOk) {
+    clsId = 'basic_swordsman';
+  }
+
   if (!Array.isArray(acct.inventory)) {
     const starter = createStarterInventory(clsId);
     return {
       ...acct,
+      classId: clsId,
+      wizardUnlocked: wizOk,
       inventory: starter.inventory,
       equipped: starter.equipped,
-      coins: Math.max(0, Math.floor(Number(acct.coins) || 0)),
+      coins: ceilCoins(acct.coins),
     };
   }
 
@@ -788,18 +942,20 @@ function ensureInventoryShape(acct) {
 
   return {
     ...acct,
+    classId: clsId,
+    wizardUnlocked: wizOk,
     inventory: cleanInv,
     equipped: {
       weapon: validEq(rawEq.weapon, 'weapon'),
       armor: validEq(rawEq.armor, 'armor'),
     },
-    coins: Math.max(0, Math.floor(Number(acct.coins) || 0)),
+    coins: ceilCoins(acct.coins),
   };
 }
 
-function swapStarterGearLocally(classId) {
-  const kept = player.inventory.filter((item) => !item.starter);
-  const fresh = createStarterInventory(classId);
+function swapStarterGearLocally(prevClassId, nextClassId) {
+  const kept = stripOldStarterGear(player.inventory, prevClassId);
+  const fresh = createStarterInventory(nextClassId);
   for (const item of fresh.inventory) {
     if (kept.length < MAX_BAG_ITEMS) {
       kept.push(item);
@@ -820,17 +976,18 @@ function saveProgressToProfile() {
     ...profile,
     classId: activeClass.id,
     hasChosenClass,
+    wizardUnlocked,
     level: player.level,
     xp: player.xp,
     xpToNext: player.xpToNext,
-    coins: player.coins,
+    coins: ceilCoins(player.coins),
     inventory: player.inventory,
     equipped: player.equipped,
   };
   persistAccount(profile);
 }
 
-// --- HUD Updates ---
+// --- HUD, Class Picker, Inventory & Store UI ---
 function updateHpUI() {
   const displayHp = Number.isInteger(player.hp) ? player.hp : player.hp.toFixed(1);
   hpTextEl.textContent = `${displayHp} / ${player.maxHp}`;
@@ -844,7 +1001,10 @@ function updateXpUI() {
 }
 
 function updateCoinsUI() {
+  player.coins = ceilCoins(player.coins);
   coinsLabelEl.textContent = `Coins: ${player.coins}`;
+  if (storeMenuOpen) renderStoreUI();
+  if (classMenuOpen) syncClassModalUI();
 }
 
 function updateCombatBadgeUI() {
@@ -884,12 +1044,90 @@ function syncBlockButtonUI() {
   }
 }
 
-// --- Inventory UI ---
-function renderInventoryUI() {
-  invBagCountEl.textContent = `${player.inventory.length} / ${MAX_BAG_ITEMS}`;
+function syncClassModalUI() {
+  const isStarterPick = !hasChosenClass;
 
+  // On initial pick, show ONLY Swordsman and Archer; in-game, show Wizard with lock/unlock requirements
+  wizardClassCardEl.classList.toggle('hidden', isStarterPick);
+  classGridEl.classList.toggle('starter-two', isStarterPick);
+  closeMenuBtn.classList.toggle('hidden', isStarterPick);
+  classModalDescEl.textContent = isStarterPick
+    ? 'Pick your starting class to enter the arena.'
+    : 'Switching classes resets level, XP & starter gear. Wizard unlocks at LVL 10 & 100 Coins.';
+
+  if (!isStarterPick) {
+    const canUnlock = player.level >= WIZARD_UNLOCK_LEVEL && player.coins >= WIZARD_UNLOCK_COINS;
+    wizardLockOverlayEl.classList.toggle('hidden', wizardUnlocked);
+    wizardLockOverlayEl.classList.toggle('can-unlock', !wizardUnlocked && canUnlock);
+    if (!wizardUnlocked) {
+      const titleEl = wizardLockOverlayEl.querySelector('.wizard-lock-title');
+      if (titleEl) {
+        titleEl.textContent = canUnlock ? 'CLICK TO UNLOCK' : 'LOCKED';
+      }
+      wizardReqTextEl.textContent = canUnlock
+        ? `Spend ${WIZARD_UNLOCK_COINS} Coins to unlock Wizard`
+        : `Requires LVL ${WIZARD_UNLOCK_LEVEL} (${player.level}/${WIZARD_UNLOCK_LEVEL}) & ${WIZARD_UNLOCK_COINS} Coins (${player.coins}/${WIZARD_UNLOCK_COINS})`;
+    }
+  }
+
+  document.querySelectorAll('.class-card').forEach((card) => {
+    card.classList.toggle('selected', hasChosenClass && card.dataset.class === activeClass.id);
+  });
+}
+
+function renderStoreUI() {
+  storeCoinsEl.textContent = `Coins: ${player.coins}`;
+  storeItemsListEl.innerHTML = '';
+
+  const stock = Object.values(ITEM_DEFS).filter((def) => def.shop && def.classReq === activeClass.id);
+  if (stock.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'inv-detail-empty';
+    empty.textContent = `No store upgrades available for ${activeClass.name} yet.`;
+    storeItemsListEl.appendChild(empty);
+    return;
+  }
+
+  for (const def of stock) {
+    const canAfford = player.coins >= def.price;
+    const bagFull = player.inventory.length >= MAX_BAG_ITEMS;
+
+    const row = document.createElement('div');
+    row.className = 'store-item-row';
+    row.innerHTML =
+      `<div class="inv-detail-icon">${getItemSvg(def.id, 34)}</div>` +
+      '<div class="store-item-info">' +
+      `<span class="store-item-name">${def.name}</span>` +
+      `<p class="store-item-desc">${def.desc}</p>` +
+      '</div>';
+
+    const buyBtn = document.createElement('button');
+    buyBtn.type = 'button';
+    buyBtn.className = 'store-buy-btn';
+    buyBtn.disabled = !canAfford || bagFull;
+    buyBtn.textContent = bagFull ? 'Bag Full' : `Buy · ${def.price} Coins`;
+    buyBtn.onclick = () => {
+      if (!wsConnected) {
+        setStoreMsg('Not connected to server yet.', true);
+        return;
+      }
+      sendWs({ type: 'buy_item', itemId: def.id });
+    };
+
+    row.appendChild(buyBtn);
+    storeItemsListEl.appendChild(row);
+  }
+}
+
+function renderInventoryUI() {
   const eqW = getEquippedItem('weapon');
   const eqA = getEquippedItem('armor');
+
+  // Bag excludes currently equipped weapon & armor so they don't appear duplicated
+  const unequippedItems = player.inventory.filter(
+    (item) => item.uid !== player.equipped.weapon && item.uid !== player.equipped.armor
+  );
+  invBagCountEl.textContent = `${player.inventory.length} / ${MAX_BAG_ITEMS}`;
 
   invEquippedWeaponEl.classList.toggle('selected', Boolean(eqW && selectedInvKey === eqW.uid));
   if (eqW) {
@@ -935,15 +1173,13 @@ function renderInventoryUI() {
 
   invBagGridEl.innerHTML = '';
   const hasCoins = player.coins > 0;
-  const hasAnyItem = player.inventory.length > 0;
 
-  if (!hasCoins && !hasAnyItem) {
+  if (!hasCoins && unequippedItems.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'inv-empty-bag';
-    empty.textContent = 'Your inventory is empty.';
+    empty.textContent = 'Bag is empty. Equipped gear is shown above.';
     invBagGridEl.appendChild(empty);
   } else {
-    // Only display coins in the inventory when player has > 0
     if (hasCoins) {
       const coinBtn = document.createElement('button');
       coinBtn.type = 'button';
@@ -960,11 +1196,10 @@ function renderInventoryUI() {
       invBagGridEl.appendChild(coinBtn);
     }
 
-    for (const item of player.inventory) {
+    for (const item of unequippedItems) {
       const def = ITEM_DEFS[item.itemId];
       if (!def) continue;
 
-      const isEquipped = player.equipped.weapon === item.uid || player.equipped.armor === item.uid;
       const wrongClass = def.classReq !== activeClass.id;
       const reqName = CLASSES[def.classReq]?.shortName || def.classReq;
 
@@ -972,19 +1207,11 @@ function renderInventoryUI() {
       btn.type = 'button';
       btn.className =
         `inv-item-card${selectedInvKey === item.uid ? ' selected' : ''}${wrongClass ? ' locked' : ''}`;
-
-      const badgeHtml = isEquipped
-        ? '<span class="inv-item-badge">EQ</span>'
-        : wrongClass
-          ? '<span class="inv-item-badge locked">LOCK</span>'
-          : '';
-
       btn.innerHTML =
-        `${badgeHtml}` +
+        `${wrongClass ? '<span class="inv-item-badge locked">LOCK</span>' : ''}` +
         `${getItemSvg(item.itemId, 30)}` +
         `<span class="inv-item-name">${def.name}</span>` +
         `<span class="inv-item-class">${reqName}</span>`;
-
       btn.onclick = () => {
         selectedInvKey = item.uid;
         renderInventoryUI();
@@ -1009,7 +1236,7 @@ function renderInventoryDetail() {
       invDetailNameEl.textContent = `Gold Coins (x${player.coins})`;
       invDetailMetaEl.textContent = 'CURRENCY';
       invDetailMetaEl.className = 'inv-detail-meta';
-      invDetailDescEl.textContent = 'Dropped by slimes and defeated players. All coins drop on death.';
+      invDetailDescEl.textContent = 'You keep 75% of coins on death (rounded up) and drop 25%.';
 
       const drop1Btn = document.createElement('button');
       drop1Btn.type = 'button';
@@ -1162,6 +1389,7 @@ function upsertCoin(c) {
   droppedCoins.set(c.id, {
     ...prev,
     ...c,
+    value: ceilCoins(c.value),
     bobPhase: prev?.bobPhase ?? Math.random() * Math.PI * 2,
   });
 }
@@ -1205,7 +1433,7 @@ function publishPlayerState(force = false) {
     maxHp: player.maxHp,
     level: player.level,
     xp: player.xp,
-    coins: player.coins,
+    coins: ceilCoins(player.coins),
     dead: isDead || isDying,
     facing: player.facing,
     classId: activeClass.id,
@@ -1374,9 +1602,10 @@ function connectArenaSocket() {
     sendWs({
       type: 'sync_profile',
       classId: activeClass.id,
+      wizardUnlocked,
       level: player.level,
       xp: player.xp,
-      coins: player.coins,
+      coins: ceilCoins(player.coins),
       inventory: player.inventory,
       equipped: player.equipped,
     });
@@ -1439,21 +1668,78 @@ function connectArenaSocket() {
     }
 
     if (msg.type === 'inventory_sync') {
+      if (msg.classId && CLASSES[msg.classId]) {
+        activeClass = CLASSES[msg.classId];
+      }
+      if (typeof msg.wizardUnlocked === 'boolean') {
+        wizardUnlocked = msg.wizardUnlocked;
+      }
+      if (Number.isFinite(Number(msg.level))) {
+        player.level = Math.max(1, Math.floor(Number(msg.level)));
+        player.xpToNext = getXpToNext(player.level);
+      }
+      if (Number.isFinite(Number(msg.xp))) {
+        player.xp = Math.max(0, Math.floor(Number(msg.xp)));
+      }
+      if (Number.isFinite(Number(msg.coins))) {
+        player.coins = ceilCoins(msg.coins);
+      }
       player.inventory = Array.isArray(msg.inventory) ? msg.inventory : [];
       player.equipped = msg.equipped || { weapon: null, armor: null };
-      if (Number.isFinite(Number(msg.coins))) {
-        player.coins = Math.max(0, Math.floor(Number(msg.coins)));
-      }
+
       saveProgressToProfile();
+      updateXpUI();
       updateCoinsUI();
       syncHudClassInfo();
       if (invMenuOpen) renderInventoryUI();
+      if (storeMenuOpen) renderStoreUI();
+      if (classMenuOpen) syncClassModalUI();
       publishPlayerState(true);
       return;
     }
 
     if (msg.type === 'inv_error') {
       setInvMsg(msg.message || 'Inventory action failed.', true);
+      return;
+    }
+
+    if (msg.type === 'class_error') {
+      setClassMsg(msg.message || 'Cannot switch class.', true);
+      return;
+    }
+
+    if (msg.type === 'store_result') {
+      setStoreMsg(msg.message || (msg.ok ? 'Purchased!' : 'Purchase failed.'), !msg.ok);
+      if (msg.ok && storeMenuOpen) renderStoreUI();
+      return;
+    }
+
+    if (msg.type === 'death_resolved') {
+      const keptLvl = Math.max(1, Math.floor(Number(msg.keptLevel) || 1));
+      const keptXp = Math.max(0, Math.floor(Number(msg.keptXp) || 0));
+      const keptCoins = ceilCoins(msg.keptCoins);
+      const droppedCoinsCount = ceilCoins(msg.droppedCoins);
+
+      player.level = keptLvl;
+      player.xp = keptXp;
+      player.xpToNext = getXpToNext(keptLvl);
+      player.coins = keptCoins;
+      wizardUnlocked = false;
+
+      if (msg.resetToStarterPick) {
+        needStarterPickOnRespawn = true;
+        activeClass = CLASSES.basic_swordsman;
+      }
+
+      saveProgressToProfile();
+      updateXpUI();
+      updateCoinsUI();
+      syncHudClassInfo();
+
+      const lossLine =
+        `Kept 25% XP (LVL ${keptLvl}) & ${keptCoins} coins · Dropped ${droppedCoinsCount} coins & all items`;
+      if (pendingDeathSummary) pendingDeathSummary.lossText = lossLine;
+      if (isDead) deathLossEl.textContent = lossLine;
       return;
     }
 
@@ -1591,7 +1877,7 @@ function connectArenaSocket() {
     if (msg.type === 'coin_picked') {
       const c = droppedCoins.get(msg.coinId);
       droppedCoins.delete(msg.coinId);
-      const val = Math.max(1, Math.floor(Number(msg.value) || 1));
+      const val = ceilCoins(msg.value);
       if (msg.pickerId === clientId) {
         spawnPopup(player.x + player.w / 2, player.y - 44, `+${val} COIN${val > 1 ? 'S' : ''}`, '#fbbf24');
       } else {
@@ -1635,36 +1921,45 @@ function connectArenaSocket() {
     if (msg.type === 'kill_reward') {
       if (isDead || isDying) return;
       const xpGained = Math.max(0, Math.floor(Number(msg.xpGained) || 0));
-      const victimName = String(msg.victimName || 'Opponent');
+      const sharePct = Math.max(0, Math.min(100, Math.round(Number(msg.sharePct) || 100)));
+      const tag = msg.isAssist
+        ? `ASSIST (${sharePct}%)`
+        : sharePct < 100
+          ? `KILL (${sharePct}%)`
+          : 'KILL!';
       if (xpGained > 0) {
         gainXP(xpGained);
-        spawnPopup(player.x + player.w / 2, player.y - 44, `KILL! +${xpGained} XP`, '#4ade80');
+        spawnPopup(player.x + player.w / 2, player.y - 44, `${tag} +${xpGained} XP`, '#4ade80');
       } else {
-        spawnPopup(player.x + player.w / 2, player.y - 44, `KO ${victimName}`, '#4ade80');
+        spawnPopup(player.x + player.w / 2, player.y - 44, `KO ${String(msg.victimName || 'Opponent')}`, '#4ade80');
       }
       return;
     }
 
     if (msg.type === 'combat_log_death') {
-      const lostLevel = Math.max(1, Math.floor(Number(msg.lostLevel) || 1));
-      const lostTotalXp = Math.max(0, Math.floor(Number(msg.lostTotalXp) || 0));
-      const lostCoins = Math.max(0, Math.floor(Number(msg.lostCoins) || 0));
+      const keptLvl = Math.max(1, Math.floor(Number(msg.keptLevel) || 1));
+      const keptXp = Math.max(0, Math.floor(Number(msg.keptXp) || 0));
+      const keptCoins = ceilCoins(msg.keptCoins);
+      const droppedCoinsCount = ceilCoins(msg.droppedCoins);
       const killerName = String(msg.killerName || 'Combat');
 
       isDying = false;
       isDead = true;
-      invMenuOpen = false;
-      invMenuEl.classList.add('hidden');
-      classMenuOpen = false;
-      classMenuEl.classList.add('hidden');
+      closeSubMenus();
       selectedInvKey = null;
       combatUntil = 0;
+      wizardUnlocked = false;
+
+      if (msg.resetToStarterPick) {
+        needStarterPickOnRespawn = true;
+        activeClass = CLASSES.basic_swordsman;
+      }
 
       player.hp = 0;
-      player.level = 1;
-      player.xp = 0;
-      player.xpToNext = getXpToNext(1);
-      player.coins = 0;
+      player.level = keptLvl;
+      player.xp = keptXp;
+      player.xpToNext = getXpToNext(keptLvl);
+      player.coins = keptCoins;
       player.inventory = [];
       player.equipped = { weapon: null, armor: null };
 
@@ -1677,7 +1972,7 @@ function connectArenaSocket() {
 
       deathKillerEl.textContent = `Combat-Log Death (last hit by ${killerName})`;
       deathLossEl.textContent =
-        `Lost Level ${lostLevel} · ${lostTotalXp} XP · Dropped all items & ${lostCoins} coins`;
+        `Kept 25% XP (LVL ${keptLvl}) & ${keptCoins} coins · Dropped ${droppedCoinsCount} coins & all items`;
       deathMenuEl.classList.remove('hidden');
       refreshCursorState();
       updateLobbyStatus();
@@ -1718,7 +2013,7 @@ function connectArenaSocket() {
   };
 }
 
-// Warn on tab close/refresh during combat, without closing WS if the user cancels
+// Warn on tab close/refresh during combat, without closing WS if user cancels
 window.addEventListener('beforeunload', (e) => {
   if (isInCombat()) {
     e.preventDefault();
@@ -1739,7 +2034,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// --- Auth, Class & Modal Controllers ---
+// --- Auth & Modal Controllers ---
 function setAuthError(msg) {
   authStatusEl.textContent = msg;
   authStatusEl.classList.toggle('error', Boolean(msg));
@@ -1770,8 +2065,7 @@ function syncAuthStageUI() {
     }
   } else if (isReturningAccount && resetPasswordMode) {
     authTitleEl.textContent = 'Reset Password';
-    authSubtitleEl.textContent =
-      `Google verified. Set a new password for ${pendingGoogleAccount.username}.`;
+    authSubtitleEl.textContent = `Google verified. Set a new password for ${pendingGoogleAccount.username}.`;
     usernameInputEl.value = pendingGoogleAccount.username || '';
     usernameInputEl.readOnly = true;
     passwordLabelEl.textContent = 'New Password';
@@ -1827,18 +2121,14 @@ function syncHudClassInfo() {
     ? 'Fists (1 dmg · Equip a weapon!)'
     : `${w.name} (${w.damage} ${dmgTag} · ${w.cooldown}s CD)`;
 
-  document.querySelectorAll('.class-card').forEach((card) => {
-    card.classList.toggle('selected', card.dataset.class === activeClass.id);
-  });
-
+  syncClassModalUI();
   syncBlockButtonUI();
   refreshCursorState();
 }
 
 function refreshCursorState() {
   const w = getActiveWeapon();
-  const hideForRanged =
-    !isAnyMenuOpen() && !touchMode && !w.isUnarmed && activeClass.id !== 'basic_swordsman';
+  const hideForRanged = !isAnyMenuOpen() && !touchMode && !isMeleeWeapon(w);
   document.body.classList.toggle('playing-ranged', hideForRanged);
   tabletControls.classList.toggle('hidden', !touchMode || isAnyMenuOpen());
 
@@ -1854,14 +2144,20 @@ function refreshCursorState() {
   }
 }
 
+function closeSubMenus() {
+  classMenuOpen = false;
+  classMenuEl.classList.add('hidden');
+  invMenuOpen = false;
+  invMenuEl.classList.add('hidden');
+  storeMenuOpen = false;
+  storeMenuEl.classList.add('hidden');
+}
+
 function setAuthOpen(open) {
   authOpen = Boolean(open || !isLoggedIn);
   authMenuEl.classList.toggle('hidden', !authOpen);
   if (authOpen) {
-    classMenuOpen = false;
-    classMenuEl.classList.add('hidden');
-    invMenuOpen = false;
-    invMenuEl.classList.add('hidden');
+    closeSubMenus();
     syncAuthStageUI();
     usernameInputEl.value = pendingGoogleAccount?.username || profile?.username || '';
     passwordInputEl.value = '';
@@ -1888,7 +2184,7 @@ function setAuthOpen(open) {
 }
 
 function setInventoryOpen(open) {
-  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying) {
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
     invMenuOpen = false;
     invMenuEl.classList.add('hidden');
     refreshCursorState();
@@ -1898,6 +2194,8 @@ function setInventoryOpen(open) {
   if (invMenuOpen) {
     classMenuOpen = false;
     classMenuEl.classList.add('hidden');
+    storeMenuOpen = false;
+    storeMenuEl.classList.add('hidden');
     setInvMsg('');
     renderInventoryUI();
   }
@@ -1905,8 +2203,28 @@ function setInventoryOpen(open) {
   refreshCursorState();
 }
 
+function setStoreOpen(open) {
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
+    storeMenuOpen = false;
+    storeMenuEl.classList.add('hidden');
+    refreshCursorState();
+    return;
+  }
+  storeMenuOpen = Boolean(open);
+  if (storeMenuOpen) {
+    classMenuOpen = false;
+    classMenuEl.classList.add('hidden');
+    invMenuOpen = false;
+    invMenuEl.classList.add('hidden');
+    setStoreMsg('');
+    renderStoreUI();
+  }
+  storeMenuEl.classList.toggle('hidden', !storeMenuOpen);
+  refreshCursorState();
+}
+
 function setClassMenuOpen(open) {
-  if (open && isInCombat()) {
+  if (open && hasChosenClass && isInCombat()) {
     spawnPopup(player.x + player.w / 2, player.y - 38, `LOCKED (${getCombatRemainingSec()}s)`, '#f87171');
     return;
   }
@@ -1920,6 +2238,10 @@ function setClassMenuOpen(open) {
   if (classMenuOpen) {
     invMenuOpen = false;
     invMenuEl.classList.add('hidden');
+    storeMenuOpen = false;
+    storeMenuEl.classList.add('hidden');
+    setClassMsg('');
+    syncClassModalUI();
   }
   classMenuEl.classList.toggle('hidden', !classMenuOpen);
   refreshCursorState();
@@ -1991,13 +2313,14 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'SHIELD 3s') {
   clearTransientCombatState();
   const acct = ensureInventoryShape(rawAcct);
   profile = acct;
+  wizardUnlocked = Boolean(acct.wizardUnlocked);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman;
   hasChosenClass = Boolean(acct.hasChosenClass);
 
   player.level = Math.max(1, Math.floor(Number(acct.level) || 1));
   player.xp = Math.max(0, Math.floor(Number(acct.xp) || 0));
   player.xpToNext = getXpToNext(player.level);
-  player.coins = Math.max(0, Math.floor(Number(acct.coins) || 0));
+  player.coins = ceilCoins(acct.coins);
   player.inventory = acct.inventory;
   player.equipped = acct.equipped;
   player.hp = player.maxHp;
@@ -2012,6 +2335,7 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'SHIELD 3s') {
   isDead = false;
   deathAnimElapsed = 0;
   pendingDeathSummary = null;
+  needStarterPickOnRespawn = false;
   combatUntil = 0;
   deathMenuEl.classList.add('hidden');
   isLoggedIn = true;
@@ -2061,10 +2385,11 @@ function handleGoogleCredentialResponse(response) {
       credentialsReady: Boolean(existing?.passwordHash && existing?.username),
       classId: existing?.classId || 'basic_swordsman',
       hasChosenClass: Boolean(existing?.hasChosenClass),
+      wizardUnlocked: Boolean(existing?.wizardUnlocked),
       level: existing?.level || 1,
       xp: existing?.xp || 0,
       xpToNext: getXpToNext(existing?.level || 1),
-      coins: existing?.coins || 0,
+      coins: ceilCoins(existing?.coins),
       inventory: Array.isArray(existing?.inventory) ? existing.inventory : starter.inventory,
       equipped: existing?.equipped || starter.equipped,
     };
@@ -2314,20 +2639,20 @@ credentialsSubmitBtn.addEventListener('click', async () => {
   registry[key] = pendingGoogleAccount.accountId;
   saveTakenUsernames(registry);
 
-  const defaultClass = existing?.classId || 'basic_swordsman';
-  const starter = createStarterInventory(defaultClass);
+  const starter = createStarterInventory('basic_swordsman');
   const finalAcct = ensureInventoryShape({
     ...pendingGoogleAccount,
     username: cleanedName,
     passwordSalt: salt,
     passwordHash: await hashPassword(password, salt),
     credentialsReady: true,
-    classId: defaultClass,
-    hasChosenClass: Boolean(existing?.hasChosenClass),
+    classId: 'basic_swordsman',
+    hasChosenClass: false,
+    wizardUnlocked: false,
     level: 1,
     xp: 0,
     xpToNext: getXpToNext(1),
-    coins: existing?.coins || 0,
+    coins: 0,
     inventory: starter.inventory,
     equipped: starter.equipped,
   });
@@ -2349,8 +2674,7 @@ switchAccountBtn.addEventListener('click', () => {
   isLoggedIn = false;
   isDying = false;
   isDead = false;
-  invMenuOpen = false;
-  invMenuEl.classList.add('hidden');
+  closeSubMenus();
   combatUntil = 0;
   deathMenuEl.classList.add('hidden');
   profile = null;
@@ -2379,11 +2703,11 @@ closeAuthBtn.addEventListener('click', () => {
   }
 });
 
-// Class selection: any class change (including first-time pick away from default) swaps starter gear
+// Class selection: starter pick, normal switch (deletes old starter gear), and Wizard unlock
 document.querySelectorAll('.class-card').forEach((card) => {
   card.addEventListener('click', () => {
     if (!isLoggedIn || authOpen || isDead || isDying || !profile) return;
-    if (isInCombat()) {
+    if (hasChosenClass && isInCombat()) {
       setClassMenuOpen(false);
       spawnPopup(player.x + player.w / 2, player.y - 38, `LOCKED (${getCombatRemainingSec()}s)`, '#f87171');
       return;
@@ -2392,8 +2716,24 @@ document.querySelectorAll('.class-card').forEach((card) => {
     const id = card.dataset.class;
     if (!CLASSES[id]) return;
 
-    const isClassChange = id !== activeClass.id;
-    const isSwitchingAfterPick = hasChosenClass && isClassChange;
+    const isInitialPick = !hasChosenClass;
+    if (id === 'wizard') {
+      if (isInitialPick) return;
+      if (!wizardUnlocked) {
+        if (player.level < WIZARD_UNLOCK_LEVEL || player.coins < WIZARD_UNLOCK_COINS) {
+          setClassMsg(
+            `Wizard requires LVL ${WIZARD_UNLOCK_LEVEL} and ${WIZARD_UNLOCK_COINS} coins to unlock.`,
+            true
+          );
+          return;
+        }
+        player.coins = ceilCoins(player.coins - WIZARD_UNLOCK_COINS);
+        wizardUnlocked = true;
+      }
+    }
+
+    const prevClassId = activeClass.id;
+    const isClassChange = id !== prevClassId;
 
     activeClass = CLASSES[id];
     hasChosenClass = true;
@@ -2401,7 +2741,7 @@ document.querySelectorAll('.class-card').forEach((card) => {
     player.chargeSec = 0;
     player.swingTimer = 0;
 
-    if (isClassChange) {
+    if (!isInitialPick && isClassChange) {
       player.level = 1;
       player.xp = 0;
       player.xpToNext = getXpToNext(1);
@@ -2420,20 +2760,23 @@ document.querySelectorAll('.class-card').forEach((card) => {
         }
       }
 
-      swapStarterGearLocally(id);
-      sendWs({ type: 'change_class', classId: id, keepProgress: false });
-
-      if (isSwitchingAfterPick) {
-        spawnPopup(player.x + player.w / 2, player.y - 38, 'CLASS RESET · LVL 1', '#facc15');
-      }
-    } else {
-      sendWs({ type: 'change_class', classId: id, keepProgress: true });
+      spawnPopup(
+        player.x + player.w / 2,
+        player.y - 38,
+        id === 'wizard' ? 'WIZARD UNLOCKED!' : 'CLASS RESET · LVL 1',
+        id === 'wizard' ? '#c084fc' : '#facc15'
+      );
     }
 
+    if (isClassChange || isInitialPick || player.inventory.length === 0) {
+      swapStarterGearLocally(prevClassId, id);
+    }
+
+    sendWs({ type: 'change_class', classId: id, initialPick: isInitialPick });
     saveProgressToProfile();
     updateHpUI();
     updateXpUI();
-    closeMenuBtn.classList.remove('hidden');
+    updateCoinsUI();
     syncHudClassInfo();
     publishPlayerState(true);
     setClassMenuOpen(false);
@@ -2442,6 +2785,8 @@ document.querySelectorAll('.class-card').forEach((card) => {
 
 openInvBtn.addEventListener('click', () => setInventoryOpen(!invMenuOpen));
 closeInvBtn.addEventListener('click', () => setInventoryOpen(false));
+openStoreBtn.addEventListener('click', () => setStoreOpen(!storeMenuOpen));
+closeStoreBtn.addEventListener('click', () => setStoreOpen(false));
 closeMenuBtn.addEventListener('click', () => {
   if (hasChosenClass) setClassMenuOpen(false);
 });
@@ -2476,13 +2821,25 @@ respawnBtn.addEventListener('click', () => {
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
   wasSpawnProtected = true;
 
+  sendWs({ type: 'respawn' });
+
+  if (needStarterPickOnRespawn) {
+    needStarterPickOnRespawn = false;
+    hasChosenClass = false;
+    saveProgressToProfile();
+    setClassMenuOpen(true);
+  } else {
+    swapStarterGearLocally(activeClass.id, activeClass.id);
+    sendWs({ type: 'change_class', classId: activeClass.id, initialPick: true });
+    saveProgressToProfile();
+  }
+
   updateHpUI();
   updateXpUI();
   updateCoinsUI();
   updateCombatBadgeUI();
   syncHudClassInfo();
   refreshCursorState();
-  sendWs({ type: 'respawn' });
   publishPlayerState(true);
   updateLobbyStatus();
   spawnPopup(player.x + player.w / 2, player.y - 38, 'RESPAWNED · SHIELD 3s', '#38bdf8');
@@ -2599,7 +2956,7 @@ setupTouchJoystick(
       aimStickPulled = true;
       const w = getActiveWeapon();
       // Melee swings immediately; bow charges and releases on lift; staff aims and casts on lift
-      input.attack = w.isUnarmed || w.id === 'wooden_sword' || w.id === 'wooden_bow';
+      input.attack = isMeleeWeapon(w) || isBowWeapon(w);
     }
   },
   () => {
@@ -2613,7 +2970,7 @@ setupTouchJoystick(
 
     if (canShootOnRelease) {
       const w = getActiveWeapon();
-      if (w.id === 'wooden_bow' && player.cooldownTimer <= 0 && player.chargeSec > 0) {
+      if (isBowWeapon(w) && player.cooldownTimer <= 0 && player.chargeSec > 0) {
         fireArrow(player.chargeSec);
       } else if (w.id === 'oak_staff' && player.cooldownTimer <= 0) {
         castArcaneBolt();
@@ -2688,7 +3045,6 @@ function spawnBurst(x, y, radius, color) {
   spellBursts.push({ x, y, radius, color, life: 0.28, maxLife: 0.28 });
 }
 
-// Only called on kills (and quests later)
 function gainXP(amount) {
   const whole = Math.floor(amount);
   if (whole <= 0) return;
@@ -2702,15 +3058,18 @@ function gainXP(amount) {
   saveProgressToProfile();
   updateXpUI();
   syncBlockButtonUI();
+  if (classMenuOpen) syncClassModalUI();
   publishPlayerState(true);
 }
 
 function startPlayerDeath(killerId, killerName) {
   if (isDead || isDying) return;
 
-  const lostLevel = player.level;
-  const lostTotalXp = getTotalXp(player.level, player.xp);
-  const lostCoins = player.coins;
+  const prevTotalXp = getTotalXp(player.level, player.xp);
+  const keptProg = xpToLevelProgress(Math.floor(prevTotalXp * 0.25));
+  const prevCoins = ceilCoins(player.coins);
+  const keptCoins = ceilCoins(prevCoins * 0.75);
+  const droppedCoinsCount = Math.max(0, prevCoins - keptCoins);
   const isPlayerKill = Boolean(
     killerId &&
       !killerId.startsWith('mob:') &&
@@ -2722,10 +3081,7 @@ function startPlayerDeath(killerId, killerName) {
   isDying = true;
   deathAnimElapsed = 0;
   combatUntil = 0;
-  classMenuOpen = false;
-  classMenuEl.classList.add('hidden');
-  invMenuOpen = false;
-  invMenuEl.classList.add('hidden');
+  closeSubMenus();
   selectedInvKey = null;
 
   player.hp = 0;
@@ -2739,11 +3095,16 @@ function startPlayerDeath(killerId, killerName) {
   input.attack = false;
   aimStickPulled = false;
 
-  // Lose levels, XP, coins, and all inventory items on death
-  player.level = 1;
-  player.xp = 0;
-  player.xpToNext = getXpToNext(1);
-  player.coins = 0;
+  if (activeClass.id === 'wizard') {
+    needStarterPickOnRespawn = true;
+    activeClass = CLASSES.basic_swordsman;
+  }
+  wizardUnlocked = false;
+
+  player.level = keptProg.level;
+  player.xp = keptProg.xp;
+  player.xpToNext = keptProg.xpToNext;
+  player.coins = keptCoins;
   player.inventory = [];
   player.equipped = { weapon: null, armor: null };
 
@@ -2756,13 +3117,12 @@ function startPlayerDeath(killerId, killerName) {
 
   pendingDeathSummary = {
     killerText: isPlayerKill ? `Slain by ${displayKiller}` : `Defeated by ${displayKiller}`,
-    lossText: `Lost Level ${lostLevel} · ${lostTotalXp} XP · Dropped all items & ${lostCoins} coins`,
+    lossText: `Kept 25% XP (LVL ${keptProg.level}) & ${keptCoins} coins · Dropped ${droppedCoinsCount} coins & all items`,
   };
 
   sendWs({
     type: 'died',
     killerId: isPlayerKill ? killerId : '',
-    totalXp: lostTotalXp,
     victimName: profile?.username || 'Player',
   });
 
@@ -2829,14 +3189,19 @@ const keyMap = {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (invMenuOpen) setInventoryOpen(false);
+    else if (storeMenuOpen) setStoreOpen(false);
     else if (classMenuOpen && hasChosenClass) setClassMenuOpen(false);
     return;
   }
-  if (e.code === 'KeyI' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying) {
+  if (e.code === 'KeyI' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) {
     setInventoryOpen(!invMenuOpen);
     return;
   }
-  if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying) {
+  if (e.code === 'KeyB' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) {
+    setStoreOpen(!storeMenuOpen);
+    return;
+  }
+  if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) {
     setClassMenuOpen(!classMenuOpen);
     return;
   }
@@ -3032,14 +3397,10 @@ function getSolidBoxes() {
   return [...getObstacleBoxes(), getHitbox(dummy)];
 }
 
-function getChargeBonusMultiplier(chargeSec) {
-  return 1 + Math.min(3, Math.floor(chargeSec)) * 0.05;
-}
-
-function getArrowRange(chargeSec) {
-  const clamped = Math.min(3, Math.max(0, chargeSec));
-  const { minRange, maxRange } = ITEM_DEFS.wooden_bow;
-  return minRange + (clamped / 3) * (maxRange - minRange);
+function getBowRange(w, chargeSec) {
+  const maxC = w.maxChargeSec || 2.5;
+  const ratio = Math.min(maxC, Math.max(0, chargeSec)) / maxC;
+  return w.minRange + ratio * (w.maxRange - w.minRange);
 }
 
 function getShotAngle() {
@@ -3049,11 +3410,13 @@ function getShotAngle() {
 
 function fireArrow(chargeSec) {
   const w = getActiveWeapon();
-  if (w.id !== 'wooden_bow' || isDead || isDying || isSpawnProtected() || isBlockingNow()) return;
+  if (!isBowWeapon(w) || isDead || isDying || isSpawnProtected() || isBlockingNow()) return;
 
+  const maxC = w.maxChargeSec || 2.5;
+  const clamped = Math.min(maxC, Math.max(0, chargeSec));
   const shotAngle = getShotAngle();
-  const dmg = Math.round(w.damage * getChargeBonusMultiplier(chargeSec) * 100) / 100;
-  const speed = 320 + (Math.min(3, chargeSec) / 3) * 240;
+  const dmg = Math.round(w.damage * (1 + clamped * 0.08) * 100) / 100;
+  const speed = 360 + (clamped / maxC) * 260;
 
   const proj = {
     kind: 'arrow',
@@ -3066,7 +3429,7 @@ function fireArrow(chargeSec) {
     damageType: 'physical',
     radius: 5,
     traveled: 0,
-    maxDist: getArrowRange(chargeSec),
+    maxDist: getBowRange(w, clamped),
   };
 
   projectiles.push(proj);
@@ -3244,21 +3607,21 @@ function drawDroppedItem(drop, timeSec) {
   ctx.fill();
   ctx.stroke();
 
-  if (drop.itemId === 'wooden_sword') {
-    ctx.strokeStyle = '#d4a373';
-    ctx.lineWidth = 2.5;
+  if (drop.itemId === 'wooden_sword' || drop.itemId === 'stone_sword') {
+    ctx.strokeStyle = drop.itemId === 'stone_sword' ? '#cbd5e1' : '#d4a373';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.moveTo(x - 4, y + 4);
     ctx.lineTo(x + 4, y - 4);
     ctx.stroke();
-    ctx.strokeStyle = '#5c3a1a';
+    ctx.strokeStyle = drop.itemId === 'stone_sword' ? '#475569' : '#5c3a1a';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(x - 4, y + 1);
     ctx.lineTo(x - 1, y + 4);
     ctx.stroke();
-  } else if (drop.itemId === 'wooden_bow') {
-    ctx.strokeStyle = '#b45309';
+  } else if (drop.itemId === 'wooden_bow' || drop.itemId === 'reinforced_bow') {
+    ctx.strokeStyle = drop.itemId === 'reinforced_bow' ? '#86efac' : '#b45309';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.arc(x - 1, y, 5, -Math.PI / 2, Math.PI / 2);
@@ -3385,9 +3748,10 @@ function drawAimLine() {
   const startY = player.y + 20;
   const angle = getShotAngle();
 
-  if (w.id === 'wooden_bow' && player.chargeSec > 0) {
-    const isFullyCharged = player.chargeSec >= 3.0;
-    const length = getArrowRange(player.chargeSec);
+  if (isBowWeapon(w) && player.chargeSec > 0) {
+    const maxC = w.maxChargeSec || 2.5;
+    const isFullyCharged = player.chargeSec >= maxC;
+    const length = getBowRange(w, player.chargeSec);
     ctx.save();
     ctx.strokeStyle = isFullyCharged ? 'rgba(239, 68, 68, 0.72)' : 'rgba(74, 222, 128, 0.65)';
     ctx.lineWidth = isFullyCharged ? 3.5 : 2.5;
@@ -3418,7 +3782,7 @@ function drawAimLine() {
 
 function drawReticle() {
   const w = getActiveWeapon();
-  if (touchMode || isAnyMenuOpen() || w.isUnarmed || activeClass.id === 'basic_swordsman') return;
+  if (touchMode || isAnyMenuOpen() || isMeleeWeapon(w)) return;
   ctx.save();
   ctx.strokeStyle = w.id === 'oak_staff' ? 'rgba(192, 132, 252, 0.9)' : 'rgba(248, 250, 252, 0.85)';
   ctx.lineWidth = 1.6;
@@ -3572,36 +3936,47 @@ function drawPlayer(p, opts = {}) {
         ctx.arc(17, 0, 4.5, 0, Math.PI * 2);
         ctx.fill();
       }
-    } else if (weaponId === 'wooden_sword') {
+    } else if (weaponId === 'wooden_sword' || weaponId === 'stone_sword') {
+      const isStone = weaponId === 'stone_sword';
       const baseAngle = getSwordsmanAngle(p);
       const swing = p.swingTimer || 0;
       const swingOffset = swing > 0 ? Math.sin((1 - swing / 0.2) * Math.PI) * 1.45 : 0;
 
       if (swing > 0) {
         ctx.save();
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.65)';
+        ctx.strokeStyle = isStone ? 'rgba(186, 230, 253, 0.75)' : 'rgba(254, 240, 138, 0.65)';
         ctx.lineWidth = 5;
         ctx.beginPath();
-        ctx.arc(0, 0, 29, baseAngle - 0.85, baseAngle + 0.85);
+        ctx.arc(0, 0, isStone ? 32 : 29, baseAngle - 0.85, baseAngle + 0.85);
         ctx.stroke();
         ctx.restore();
       }
 
       ctx.rotate(baseAngle + swingOffset - 0.35);
-      ctx.fillStyle = '#4a2e14';
-      ctx.fillRect(10, -4.5, 3, 9);
-      ctx.fillStyle = '#b8844c';
-      ctx.fillRect(13, -1.8, 17, 3.6);
-      ctx.fillStyle = '#e6c294';
-      ctx.fillRect(14, -1.2, 14, 1.3);
-    } else if (weaponId === 'wooden_bow') {
+      ctx.fillStyle = isStone ? '#334155' : '#4a2e14';
+      ctx.fillRect(10, -5, 3, 10);
+      ctx.fillStyle = isStone ? '#94a3b8' : '#b8844c';
+      ctx.fillRect(13, -2.1, isStone ? 19 : 17, isStone ? 4.2 : 3.6);
+      ctx.fillStyle = isStone ? '#e2e8f0' : '#e6c294';
+      ctx.fillRect(14, -1.3, isStone ? 16 : 14, 1.4);
+    } else if (weaponId === 'wooden_bow' || weaponId === 'reinforced_bow') {
+      const isReinf = weaponId === 'reinforced_bow';
       ctx.rotate(p.aimAngle || 0);
-      ctx.strokeStyle = '#92400e';
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = isReinf ? '#475569' : '#92400e';
+      ctx.lineWidth = isReinf ? 4 : 3;
       ctx.beginPath();
       ctx.arc(10, 0, 12, -Math.PI / 2.3, Math.PI / 2.3);
       ctx.stroke();
-      const pull = (Math.min(3, p.chargeSec || 0) / 3) * 8;
+
+      if (isReinf) {
+        ctx.strokeStyle = '#86efac';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(10, 0, 12, -Math.PI / 2.5, Math.PI / 2.5);
+        ctx.stroke();
+      }
+
+      const pull = (Math.min(2.5, p.chargeSec || 0) / 2.5) * 8;
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
@@ -3609,8 +3984,9 @@ function drawPlayer(p, opts = {}) {
       ctx.lineTo(12 - pull, 0);
       ctx.lineTo(12, 11);
       ctx.stroke();
+
       if ((p.chargeSec || 0) > 0) {
-        ctx.strokeStyle = '#b8844c';
+        ctx.strokeStyle = isReinf ? '#cbd5e1' : '#b8844c';
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(12 - pull, 0);
@@ -3783,13 +4159,10 @@ function drawHitboxes(solids) {
     ctx.strokeRect((s.renderX ?? s.x) - r, (s.renderY ?? s.y) - r, r * 2, r * 2);
   }
 
-  if (player.swingTimer > 0) {
-    const activeW = getActiveWeapon();
-    if (activeW.isUnarmed || activeW.id === 'wooden_sword') {
-      const ab = getAttackBox();
-      ctx.strokeStyle = '#facc15';
-      ctx.strokeRect(ab.x, ab.y, ab.w, ab.h);
-    }
+  if (player.swingTimer > 0 && isMeleeWeapon(getActiveWeapon())) {
+    const ab = getAttackBox();
+    ctx.strokeStyle = '#facc15';
+    ctx.strokeRect(ab.x, ab.y, ab.w, ab.h);
   }
   ctx.restore();
 }
@@ -3820,7 +4193,7 @@ function update(dt) {
       isDead = true;
       deathKillerEl.textContent = pendingDeathSummary?.killerText || 'Defeated in the arena.';
       deathLossEl.textContent =
-        pendingDeathSummary?.lossText || 'Lost Level 1 · 0 XP · Dropped all items & coins';
+        pendingDeathSummary?.lossText || 'Kept 25% XP & 75% coins · Dropped all items';
       deathMenuEl.classList.remove('hidden');
       refreshCursorState();
       updateLobbyStatus();
@@ -3906,11 +4279,12 @@ function update(dt) {
   } else if (player.cooldownTimer > 0) {
     cdLabelEl.textContent = `Cooldown: ${player.cooldownTimer.toFixed(1)}s`;
     cdLabelEl.style.color = '#fb7185';
-  } else if (w.id === 'wooden_bow' && player.chargeSec > 0) {
-    const bonus = Math.min(3, Math.floor(player.chargeSec)) * 5;
+  } else if (isBowWeapon(w) && player.chargeSec > 0) {
+    const maxC = w.maxChargeSec || 2.5;
+    const bonusPct = Math.round(player.chargeSec * 8);
     cdLabelEl.textContent =
-      player.chargeSec >= 3 ? 'MAX CHARGE (+15%)' : `Charging: ${player.chargeSec.toFixed(1)}s (+${bonus}%)`;
-    cdLabelEl.style.color = player.chargeSec >= 3 ? '#f87171' : '#4ade80';
+      player.chargeSec >= maxC ? 'MAX CHARGE (+20%)' : `Charging: ${player.chargeSec.toFixed(1)}s (+${bonusPct}%)`;
+    cdLabelEl.style.color = player.chargeSec >= maxC ? '#f87171' : '#4ade80';
   } else {
     cdLabelEl.textContent = 'Ready';
     cdLabelEl.style.color = '#4ade80';
@@ -3919,7 +4293,7 @@ function update(dt) {
   const canAttack = !shieldedNow && !isBlockingNow() && !isDead && !isDying;
 
   if (canAttack) {
-    if (w.isUnarmed || w.id === 'wooden_sword') {
+    if (isMeleeWeapon(w)) {
       if (input.attack && player.swingTimer <= 0 && player.cooldownTimer <= 0) {
         player.swingTimer = 0.2;
         player.cooldownTimer = w.cooldown;
@@ -3962,9 +4336,10 @@ function update(dt) {
         }
         player.swingTimer = Math.max(0, player.swingTimer - dt);
       }
-    } else if (w.id === 'wooden_bow') {
+    } else if (isBowWeapon(w)) {
+      const maxC = w.maxChargeSec || 2.5;
       if (input.attack && player.cooldownTimer <= 0) {
-        player.chargeSec = Math.min(3.0, player.chargeSec + dt);
+        player.chargeSec = Math.min(maxC, player.chargeSec + dt);
       } else if (
         !touchMode &&
         player.wasAttackHeld &&
@@ -4213,16 +4588,14 @@ function render(nowMs) {
 }
 
 // --- Startup Initialization ---
-if (hasChosenClass) {
-  closeMenuBtn.classList.remove('hidden');
-}
-
 if (profile) {
   profile = ensureInventoryShape(profile);
+  wizardUnlocked = Boolean(profile.wizardUnlocked);
+  activeClass = CLASSES[profile.classId] || CLASSES.basic_swordsman;
   player.level = Math.max(1, Math.floor(Number(profile.level) || 1));
   player.xp = Math.max(0, Math.floor(Number(profile.xp) || 0));
   player.xpToNext = getXpToNext(player.level);
-  player.coins = Math.max(0, Math.floor(Number(profile.coins) || 0));
+  player.coins = ceilCoins(profile.coins);
   player.inventory = profile.inventory;
   player.equipped = profile.equipped;
 }

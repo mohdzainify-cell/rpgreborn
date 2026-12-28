@@ -12,9 +12,14 @@
 
     <div class="top-left-hud">
       <div id="mp-status" class="mp-status"></div>
-      <button type="button" id="open-inv-btn" class="hud-btn top-inv-btn">
-        Inventory <span class="key-hint">(I)</span>
-      </button>
+      <div class="top-left-btn-row">
+        <button type="button" id="open-inv-btn" class="hud-btn top-inv-btn">
+          Inventory <span class="key-hint">(I)</span>
+        </button>
+        <button type="button" id="open-store-btn" class="hud-btn top-store-btn">
+          Store <span class="key-hint">(B)</span>
+        </button>
+      </div>
       <div id="combat-badge" class="combat-badge hidden">PvP/Combat: 30s</div>
     </div>
 
@@ -64,7 +69,7 @@
       <div class="modal-card death-card">
         <h2>You Died</h2>
         <p id="death-killer" class="death-killer">Defeated in the arena.</p>
-        <p id="death-loss" class="death-loss">Lost Level 1 · 0 XP · Dropped all items &amp; coins</p>
+        <p id="death-loss" class="death-loss">Kept 25% XP &amp; 75% coins · Dropped all items</p>
         <button type="button" id="respawn-btn" class="hud-btn danger-primary">Respawn (3s Shield)</button>
       </div>
     </div>
@@ -108,14 +113,30 @@
       </div>
     </div>
 
-    <div id="class-menu" class="modal-backdrop hidden">
+    <div id="store-menu" class="modal-backdrop inv-backdrop hidden">
+      <div class="modal-card store-modal">
+        <div class="inv-header">
+          <div>
+            <h2>Class Store</h2>
+            <p class="inv-subtitle">Upgraded weapons for your current class. Press <strong>B</strong> to close.</p>
+          </div>
+          <span id="store-coins" class="inv-count-pill coin-pill">Coins: 0</span>
+        </div>
+
+        <div id="store-items-list" class="store-items-list"></div>
+        <p id="store-msg" class="inv-msg"></p>
+        <button type="button" id="close-store-btn" class="hud-btn">Close</button>
+      </div>
+    </div>
+
+    <div id="class-menu" class="modal-backdrop class-backdrop hidden">
       <div class="modal-card class-modal">
         <div class="class-modal-header">
           <h2>Choose Your Class</h2>
-          <p>Switching to a different class resets level, XP, HP, and starter gear (coins &amp; looted items are kept).</p>
+          <p id="class-modal-desc">Choose your starting class to enter the arena.</p>
         </div>
 
-        <div class="class-grid">
+        <div id="class-grid" class="class-grid">
           <button type="button" class="class-card" data-class="basic_swordsman">
             <span class="selected-badge">SELECTED</span>
             <div class="class-icon swordsman-icon">
@@ -163,21 +184,25 @@
               <h3>Archer</h3>
               <span class="role-pill ranged">RANGED</span>
             </div>
-            <p class="class-desc">Hold to charge shots for longer range and bonus damage.</p>
+            <p class="class-desc">Agile sharpshooter. Charge bow for longer range &amp; bonus damage.</p>
             <div class="class-specs">
-              <div><strong>Weapon:</strong> Wooden Bow (3 dmg · 3s CD)</div>
+              <div><strong>Weapon:</strong> Wooden Bow (3.5 dmg · 2.2s CD)</div>
               <div><strong>Armor:</strong> Ranger Leather (2% Phys)</div>
               <div><strong>Shield:</strong> 10% all dmg (+1%/lvl, max 35%)</div>
             </div>
             <div class="stat-bars">
-              <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:76%;"></div></div></div>
-              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:82%;"></div></div></div>
+              <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:84%;"></div></div></div>
+              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:88%;"></div></div></div>
               <div class="stat-row"><span>RNG</span><div class="stat-track"><div class="stat-fill" style="width:98%;"></div></div></div>
             </div>
           </button>
 
-          <button type="button" class="class-card" data-class="wizard">
+          <button type="button" id="wizard-class-card" class="class-card" data-class="wizard">
             <span class="selected-badge">SELECTED</span>
+            <div id="wizard-lock-overlay" class="wizard-lock-overlay hidden">
+              <span class="wizard-lock-title">LOCKED</span>
+              <span id="wizard-req-text" class="wizard-req-text">Requires LVL 10 &amp; 100 Coins</span>
+            </div>
             <div class="class-icon wizard-icon">
               <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
                 <circle cx="30" cy="24" r="8.5" fill="#f1c27d" />
@@ -196,11 +221,11 @@
               <h3>Wizard</h3>
               <span class="role-pill magic">MAGIC</span>
             </div>
-            <p class="class-desc">Arcane bolts with splash bursts and ranged magic.</p>
+            <p class="class-desc">Arcane bolts with splash bursts. Resets to locked on death.</p>
             <div class="class-specs">
               <div><strong>Weapon:</strong> Oak Staff (3.5 magic · 2s CD)</div>
               <div><strong>Armor:</strong> Robe (5% Magic)</div>
-              <div><strong>Shield:</strong> 10% all dmg (+1%/lvl, max 35%)</div>
+              <div><strong>Unlock:</strong> LVL 10 &amp; 100 Coins</div>
             </div>
             <div class="stat-bars">
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:58%;"></div></div></div>
@@ -210,6 +235,7 @@
           </button>
         </div>
 
+        <p id="class-msg" class="inv-msg"></p>
         <button type="button" id="close-menu-btn" class="hud-btn hidden">Close</button>
       </div>
     </div>
