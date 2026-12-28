@@ -1,98 +1,34 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>rpgreborn</title>
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
-  </head>
-  <body>
-    <div id="app"></div>
+<div id="auth-menu" class="modal-backdrop">
+  <div class="modal-card">
+    <h2>Player Sign In</h2>
+    <p id="auth-subtitle">Sign in with Google first to unlock username &amp; password setup.</p>
 
-    <!-- General Lobby Status -->
-    <div id="mp-panel" class="mp-panel">
-      <div id="mp-status" class="mp-status">Connecting to global arena...</div>
-    </div>
+    <div id="google-btn-wrap"></div>
+    <button type="button" id="google-fallback-btn" class="hud-btn">Continue with Google</button>
 
-    <!-- Account / Google Login Modal -->
-    <div id="auth-menu" class="menu-overlay">
-      <div class="menu-card auth-card">
-        <h2>Player Sign In</h2>
-        <p class="menu-sub">Sign in with Google to bind your unique username, or use local mode for offline testing.</p>
+    <div id="credentials-section" class="hidden">
+      <label for="username-input">Username</label>
+      <input id="username-input" type="text" maxlength="20" placeholder="Enter username" />
 
-        <label class="field-label" for="username-input">Username</label>
-        <input
-          id="username-input"
-          type="text"
-          maxlength="20"
-          placeholder="Enter username (e.g. Adventurer)"
-          class="text-input"
-        />
-
-        <div class="auth-actions">
-          <div id="google-btn-wrap" class="google-wrap"></div>
-          <button type="button" id="google-fallback-btn" class="secondary-btn">
-            Continue with Google (Setup Required)
-          </button>
-          <button type="button" id="local-signin-btn" class="primary-btn">
-            Save &amp; Continue (Local)
-          </button>
-          <button type="button" id="switch-account-btn" class="secondary-btn hidden">
-            Switch Account (Log Out)
-          </button>
-        </div>
-
-        <p id="auth-status" class="auth-status"></p>
-        <button type="button" id="close-auth-btn" class="close-btn hidden">Close</button>
-      </div>
-    </div>
-
-    <!-- Class Selection / Switch Menu -->
-    <div id="class-menu" class="menu-overlay hidden">
-      <div class="menu-card">
-        <h2>Choose Your Class</h2>
-        <p class="menu-sub">You can change your class anytime by pressing <strong>C</strong> or clicking the Class button.</p>
-        <div class="class-grid">
-          <button type="button" class="class-card" data-class="basic_swordsman">
-            <span class="class-title">Basic Swordsman</span>
-            <span class="class-stat">Speed: Fastest (235)</span>
-            <span class="class-stat">Weapon: Wooden Sword (3 phys · 1s CD)</span>
-            <span class="class-stat">Armor: Leather (-2% physical)</span>
-            <span class="class-stat">Block: -50% physical damage</span>
-          </button>
-          <button type="button" class="class-card" data-class="archer">
-            <span class="class-title">Archer</span>
-            <span class="class-stat">Speed: Medium (195)</span>
-            <span class="class-stat">Weapon: Bow (3 base phys · 3s CD)</span>
-            <span class="class-stat">Armor: Leather (-2% physical)</span>
-            <span class="class-stat">Hold L-Click: Charge (+5/10/15%)</span>
-          </button>
-          <button type="button" class="class-card" data-class="wizard">
-            <span class="class-title">Wizard</span>
-            <span class="class-stat">Speed: Slowest (160)</span>
-            <span class="class-stat">Weapon: Oak Staff (3.5 magic · 2s CD)</span>
-            <span class="class-stat">Armor: Apprentice Robe (-5% magic)</span>
-            <span class="class-stat">Block: Arcane Ward (-40% all dmg)</span>
-          </button>
-        </div>
-        <button type="button" id="close-menu-btn" class="close-btn hidden">Resume</button>
-      </div>
-    </div>
-
-    <!-- Mobile / Tablet Controls -->
-    <div id="tablet-controls" class="hidden" aria-label="Touch controls">
-      <div id="move-joystick" class="joystick-base" aria-label="Move joystick">
-        <div id="move-joystick-knob" class="joystick-knob"></div>
+      <label for="password-input">Password</label>
+      <div class="password-row">
+        <input id="password-input" type="password" autocomplete="new-password" placeholder="Create or enter password" />
+        <button type="button" id="toggle-password-btn" class="eye-btn" aria-label="Show password">👁</button>
       </div>
 
-      <div class="action-cluster">
-        <button type="button" class="action-btn" id="btn-block">BLOCK</button>
-        <div id="aim-joystick" class="joystick-base aim-base" aria-label="Aim and attack joystick">
-          <div id="aim-joystick-knob" class="joystick-knob aim-knob">AIM</div>
-        </div>
+      <label for="confirm-password-input">Confirm Password</label>
+      <div class="password-row">
+        <input id="confirm-password-input" type="password" autocomplete="new-password" placeholder="Confirm password" />
+        <button type="button" id="toggle-confirm-password-btn" class="eye-btn" aria-label="Show confirm password">👁</button>
       </div>
+
+      <button type="button" id="credentials-submit-btn" class="hud-btn primary">Save &amp; Enter Arena</button>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
-  </body>
-</html>
+    <div class="hud-row">
+      <button type="button" id="switch-account-btn" class="hud-btn hidden">Switch Account</button>
+      <button type="button" id="close-auth-btn" class="hud-btn hidden">Close</button>
+    </div>
+    <p id="auth-status" class="auth-status"></p>
+  </div>
+</div>
