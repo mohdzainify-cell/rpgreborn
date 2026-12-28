@@ -10,7 +10,7 @@ export const SPAWN_PROTECTION_MS = 3000;
 export const BLOCK_DURATION_SEC = 0.75;
 export const BLOCK_COOLDOWN_SEC = 1.0;
 export const SHIELD_CAP_PCT = 35;
-export const COMBAT_TAG_MS = 30000;
+export const COMBAT_TAG_MS = 15000;
 export const DEATH_ANIM_SEC = 0.85;
 export const REMOTE_DEATH_ANIM_SEC = 1.1;
 export const STALE_PLAYER_MS = 45000;
@@ -31,24 +31,24 @@ export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 export const VIEW_W = 960;
 export const VIEW_H = 540;
 export const TILE = 32;
-export const WORLD_W = 4200;
-export const WORLD_H = 2700;
+export const WORLD_W = 5200;
+export const WORLD_H = 3400;
 export const WORLD_BORDER = { x: 44, y: 44, w: WORLD_W - 88, h: WORLD_H - 88 };
-export const SAFE_ZONE = { x: 1620, y: 1080, w: 960, h: 540 };
-export const TOWN_CENTER = { x: 2100, y: 1350 };
-export const SPAWN_POS = { x: 2084, y: 1396 };
+export const SAFE_ZONE = { x: 2120, y: 1430, w: 960, h: 540 };
+export const TOWN_CENTER = { x: 2600, y: 1700 };
+export const SPAWN_POS = { x: 2584, y: 1746 };
 
 export const SHOPS = [
   {
     id: 'weapon_shop',
     name: 'Weapon Shop',
     subtitle: 'Upgraded weapons for your current class.',
-    x: 1790,
-    y: 1195,
+    x: 2290,
+    y: 1545,
     w: 96,
     h: 68,
-    doorX: 1838,
-    doorY: 1276,
+    doorX: 2338,
+    doorY: 1626,
     interactRadius: 72,
     roofColor: '#1d4ed8',
     roofTrim: '#93c5fd',
@@ -58,28 +58,43 @@ export const SHOPS = [
     id: 'potion_shop',
     name: 'Potion Shop',
     subtitle: 'Health & Speed potions (max stack 3) — bind to slots 1-5!',
-    x: 2314,
-    y: 1195,
+    x: 2814,
+    y: 1545,
     w: 96,
     h: 68,
-    doorX: 2362,
-    doorY: 1276,
+    doorX: 2862,
+    doorY: 1626,
     interactRadius: 72,
     roofColor: '#be123c',
     roofTrim: '#fda4af',
     signText: 'POTIONS',
+  },
+  {
+    id: 'armoury',
+    name: 'Armoury',
+    subtitle: 'Class armor with unique HP, defense & speed perks.',
+    x: 2714,
+    y: 1810,
+    w: 96,
+    h: 64,
+    doorX: 2762,
+    doorY: 1886,
+    interactRadius: 72,
+    roofColor: '#475569',
+    roofTrim: '#e2e8f0',
+    signText: 'ARMOURY',
   },
 ];
 
 export const QUEST_MASTER = {
   id: 'quest_master',
   name: 'Quest Master',
-  x: 1898,
-  y: 1460,
+  x: 2398,
+  y: 1810,
   w: 84,
   h: 42,
-  standX: 1940,
-  standY: 1514,
+  standX: 2440,
+  standY: 1864,
   interactRadius: 82,
   signText: 'QUESTS',
 };
@@ -135,6 +150,16 @@ export const QUEST_DEFS = {
     xpReward: 220,
     desc: 'Eliminate 4 E-Tier Spiders to make the outer roads safe.',
   },
+  ruin_golem_1: {
+    id: 'ruin_golem_1',
+    title: 'Stone Breaker',
+    targetType: 'golem_E',
+    targetLabel: '[E] Stone Golems',
+    targetCount: 2,
+    coinReward: 70,
+    xpReward: 280,
+    desc: 'Defeat 2 E-Tier Stone Golems guarding the outer Stone Ruins.',
+  },
 };
 
 export function getTodayIST(nowMs = Date.now()) {
@@ -156,45 +181,52 @@ export function formatCountdown(ms) {
   return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
 }
 
+// Matches server SOLID_OBSTACLES pixel-for-pixel
 export const TREES = [
-  { x: 1680, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2444, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1690, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2434, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 420, y: 340, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1020, y: 300, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1840, y: 260, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2440, y: 290, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3240, y: 360, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3740, y: 420, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 560, y: 980, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1180, y: 920, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3020, y: 900, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3640, y: 1160, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 480, y: 1680, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1220, y: 1760, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2980, y: 1780, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3700, y: 1820, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 640, y: 2220, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1520, y: 2280, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2660, y: 2260, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3480, y: 2240, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  // Town decorative trees
+  { x: 2180, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2944, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2190, y: 1800, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2934, y: 1800, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  // Wilderness trees
+  { x: 1020, y: 740, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1620, y: 700, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2340, y: 660, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2940, y: 690, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3740, y: 760, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4240, y: 820, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1060, y: 1380, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1680, y: 1320, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3520, y: 1300, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4140, y: 1560, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 980, y: 2080, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1720, y: 2160, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3480, y: 2180, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4200, y: 2220, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+];
+
+// Matches server Stone Ruins pillars pixel-for-pixel
+export const RUIN_PILLARS = [
+  { x: 460, y: 520, w: 32, h: 24 },
+  { x: 920, y: 380, w: 32, h: 24 },
+  { x: 4280, y: 420, w: 32, h: 24 },
+  { x: 4680, y: 640, w: 32, h: 24 },
+  { x: 420, y: 2740, w: 32, h: 24 },
+  { x: 960, y: 2920, w: 32, h: 24 },
+  { x: 4260, y: 2880, w: 32, h: 24 },
+  { x: 4640, y: 2660, w: 32, h: 24 },
 ];
 
 export const ROCKS = [
-  { x: 1360, y: 1180, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 2820, y: 1140, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
-  { x: 2180, y: 740, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 1980, y: 1960, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
-  { x: 860, y: 1580, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 3340, y: 1560, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
-  { x: 880, y: 660, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 3320, y: 680, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
+  { x: 1860, y: 1530, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
+  { x: 3320, y: 1490, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
+  { x: 2680, y: 1090, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
+  { x: 2480, y: 2310, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
 ];
 
 export const DUMMY_INIT = {
-  x: 2640,
-  y: 1330,
+  x: 3140,
+  y: 1680,
   w: 32,
   h: 42,
   hit: { ox: 8, oy: 24, w: 16, h: 16 },
@@ -391,6 +423,8 @@ export const ITEM_DEFS = {
     color: '#38bdf8',
     desc: 'Water element. 8.0 magic dmg · 1.3s CD · huge tidal splash.',
   },
+
+  // Starter Armors
   swordsman_leather: {
     id: 'swordsman_leather',
     name: 'Leather Armor',
@@ -399,6 +433,8 @@ export const ITEM_DEFS = {
     classReq: 'basic_swordsman',
     physicalReduction: 0.02,
     magicalReduction: 0.0,
+    bonusHp: 0,
+    speedMult: 1,
     color: '#38bdf8',
     desc: 'Swordsman armor. Reduces physical dmg by 2%.',
   },
@@ -410,6 +446,8 @@ export const ITEM_DEFS = {
     classReq: 'archer',
     physicalReduction: 0.02,
     magicalReduction: 0.0,
+    bonusHp: 0,
+    speedMult: 1,
     color: '#4ade80',
     desc: 'Archer armor. Reduces physical dmg by 2%.',
   },
@@ -421,9 +459,104 @@ export const ITEM_DEFS = {
     classReq: 'wizard',
     physicalReduction: 0.0,
     magicalReduction: 0.05,
+    bonusHp: 0,
+    speedMult: 1,
     color: '#c084fc',
     desc: 'Wizard robe. Reduces magical dmg by 5%.',
   },
+
+  // Armoury Upgrades (2 per class)
+  chainmail_vest: {
+    id: 'chainmail_vest',
+    name: 'Chainmail Vest',
+    shortName: 'Chainmail',
+    type: 'armor',
+    classReq: 'basic_swordsman',
+    physicalReduction: 0.1,
+    magicalReduction: 0.04,
+    bonusHp: 0,
+    speedMult: 1,
+    price: 35,
+    shop: 'armoury',
+    color: '#94a3b8',
+    desc: 'Swordsman Armoury. 10% Phys · 4% Magic reduction.',
+  },
+  knight_plate: {
+    id: 'knight_plate',
+    name: 'Knight Plate',
+    shortName: 'K.Plate',
+    type: 'armor',
+    classReq: 'basic_swordsman',
+    physicalReduction: 0.18,
+    magicalReduction: 0.06,
+    bonusHp: 20,
+    speedMult: 1,
+    price: 65,
+    shop: 'armoury',
+    color: '#e2e8f0',
+    desc: 'Swordsman Armoury. 18% Phys · 6% Magic · +20 Max HP.',
+  },
+  scout_tunic: {
+    id: 'scout_tunic',
+    name: 'Scout Tunic',
+    shortName: 'S.Tunic',
+    type: 'armor',
+    classReq: 'archer',
+    physicalReduction: 0.08,
+    magicalReduction: 0.04,
+    bonusHp: 0,
+    speedMult: 1.12,
+    price: 35,
+    shop: 'armoury',
+    color: '#4ade80',
+    desc: 'Archer Armoury. 8% Phys · 4% Magic · +12% Move Speed.',
+  },
+  windstrider_cloak: {
+    id: 'windstrider_cloak',
+    name: 'Windstrider Cloak',
+    shortName: 'W.Cloak',
+    type: 'armor',
+    classReq: 'archer',
+    physicalReduction: 0.14,
+    magicalReduction: 0.08,
+    bonusHp: 0,
+    speedMult: 1.22,
+    price: 65,
+    shop: 'armoury',
+    color: '#2dd4bf',
+    desc: 'Archer Armoury. 14% Phys · 8% Magic · +22% Move Speed.',
+  },
+  scholar_mantle: {
+    id: 'scholar_mantle',
+    name: 'Scholar Mantle',
+    shortName: 'Mantle',
+    type: 'armor',
+    classReq: 'wizard',
+    physicalReduction: 0.06,
+    magicalReduction: 0.14,
+    bonusHp: 10,
+    speedMult: 1,
+    price: 35,
+    shop: 'armoury',
+    color: '#a855f7',
+    desc: 'Wizard Armoury. 6% Phys · 14% Magic · +10 Max HP.',
+  },
+  archmage_vestment: {
+    id: 'archmage_vestment',
+    name: 'Archmage Vestment',
+    shortName: 'Archmage',
+    type: 'armor',
+    classReq: 'wizard',
+    physicalReduction: 0.1,
+    magicalReduction: 0.24,
+    bonusHp: 25,
+    speedMult: 1,
+    price: 65,
+    shop: 'armoury',
+    color: '#e879f9',
+    desc: 'Wizard Armoury. 10% Phys · 24% Magic · +25 Max HP.',
+  },
+
   health_potion: {
     id: 'health_potion',
     name: 'Health Potion',
@@ -470,6 +603,8 @@ export const NO_ARMOR = {
   name: 'No Armor',
   physicalReduction: 0,
   magicalReduction: 0,
+  bonusHp: 0,
+  speedMult: 1,
 };
 
 export const MOB_VISUALS = {
@@ -501,6 +636,20 @@ export const MOB_VISUALS = {
     glossColor: '#e0f2fe',
     minimapColor: '#38bdf8',
   },
+  slime_C: {
+    kind: 'slime',
+    tier: 'C',
+    label: '[C] Slime',
+    maxHp: 95,
+    xpReward: 65,
+    coinDrop: 8,
+    radius: 18,
+    minSafeZoneDist: 720,
+    bodyColor: '#a855f7',
+    rimColor: '#4c1d95',
+    glossColor: '#f3e8ff',
+    minimapColor: '#c084fc',
+  },
   spider_E: {
     kind: 'spider',
     tier: 'E',
@@ -514,6 +663,34 @@ export const MOB_VISUALS = {
     rimColor: '#090d16',
     accentColor: '#ef4444',
     minimapColor: '#f43f5e',
+  },
+  spider_D: {
+    kind: 'spider',
+    tier: 'D',
+    label: '[D] Spider',
+    maxHp: 85,
+    xpReward: 80,
+    coinDrop: 10,
+    radius: 17,
+    minSafeZoneDist: 740,
+    bodyColor: '#9f1239',
+    rimColor: '#0f172a',
+    accentColor: '#facc15',
+    minimapColor: '#fb7185',
+  },
+  golem_E: {
+    kind: 'golem',
+    tier: 'E',
+    label: '[E] Stone Golem',
+    maxHp: 140,
+    xpReward: 110,
+    coinDrop: 14,
+    radius: 21,
+    minSafeZoneDist: 760,
+    bodyColor: '#64748b',
+    rimColor: '#1e293b',
+    glossColor: '#cbd5e1',
+    minimapColor: '#e2e8f0',
   },
 };
 
@@ -555,7 +732,8 @@ export function getZoneInfo(x, y) {
   const dOut = distanceOutsideSafeZone(x, y);
   if (dOut < 180) return { label: 'OUTSKIRTS (E)', danger: true };
   if (dOut < 420) return { label: 'MID WILDS (D)', danger: true };
-  return { label: 'DEEP WILDS (SPIDERS)', danger: true };
+  if (dOut < 720) return { label: 'DEEP WILDS (SPIDERS)', danger: true };
+  return { label: 'STONE RUINS (C/D/GOLEM)', danger: true };
 }
 
 export function getItemSvg(itemId, size = 28) {
@@ -676,6 +854,36 @@ export function getItemSvg(itemId, size = 28) {
       '<circle cx="16.2" cy="8.5" r="6" fill="rgba(56,189,248,0.42)"/>' +
       '<circle cx="16.2" cy="8.5" r="3.8" fill="#0ea5e9"/>' +
       '<circle cx="15.4" cy="7.6" r="1.6" fill="#e0f2fe"/>' +
+      '</svg>'
+    );
+  }
+  if (itemId === 'chainmail_vest' || itemId === 'knight_plate') {
+    const body = itemId === 'knight_plate' ? '#cbd5e1' : '#64748b';
+    const trim = itemId === 'knight_plate' ? '#facc15' : '#e2e8f0';
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      `<path d="M8 7 L13 5 L16 8 L19 5 L24 7 L26 14 L22 16 L21 26 L11 26 L10 16 L6 14 Z" fill="${body}" stroke="${trim}" stroke-width="1.5"/>` +
+      `<rect x="14.5" y="10" width="3" height="14" fill="${trim}"/>` +
+      '</svg>'
+    );
+  }
+  if (itemId === 'scout_tunic' || itemId === 'windstrider_cloak') {
+    const body = itemId === 'windstrider_cloak' ? '#0f766e' : '#15803d';
+    const trim = itemId === 'windstrider_cloak' ? '#5eead4' : '#86efac';
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      `<path d="M9 7 L13 6 L16 9 L19 6 L23 7 L25 14 L21 15 L23 26 L9 26 L11 15 L7 14 Z" fill="${body}" stroke="${trim}" stroke-width="1.5"/>` +
+      `<rect x="11" y="19" width="10" height="3" fill="#422006"/>` +
+      '</svg>'
+    );
+  }
+  if (itemId === 'scholar_mantle' || itemId === 'archmage_vestment') {
+    const body = itemId === 'archmage_vestment' ? '#6b21a8' : '#4c1d95';
+    const trim = itemId === 'archmage_vestment' ? '#f472b6' : '#c084fc';
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      `<path d="M9 6 L16 8 L23 6 L26 14 L21 15 L23 27 L9 27 L11 15 L6 14 Z" fill="${body}" stroke="${trim}" stroke-width="1.5"/>` +
+      `<rect x="14.5" y="8" width="3" height="19" fill="#facc15"/>` +
       '</svg>'
     );
   }
