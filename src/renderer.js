@@ -22,6 +22,7 @@ import {
   getSwordsmanAngle,
   isBowWeapon,
   isMeleeWeapon,
+  isStaffWeapon,
 } from './gameData.js';
 
 // Offscreen low-resolution buffer so the entire world scales up as crisp retro pixel art
@@ -47,10 +48,8 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
   const padMaxX = Math.min(WORLD_W, Math.ceil(maxX));
   const padMaxY = Math.min(WORLD_H, Math.ceil(maxY));
 
-  // Base meadow fill
   px(c, padMinX, padMinY, padMaxX - padMinX, padMaxY - padMinY, '#1f5434');
 
-  // Broad, overlapping jittered meadow blotches (breaks up any grid feeling)
   const cell = 110;
   const cxStart = Math.max(-1, Math.floor(minX / cell) - 1);
   const cyStart = Math.max(-1, Math.floor(minY / cell) - 1);
@@ -77,7 +76,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
       const rx = 46 + seed * 42;
       const ry = 34 + hash2D(cx + 5, cy + 9) * 34;
 
-      // Pixel-stepped organic ellipse blob (3 stacked rects)
       px(c, wx - rx * 0.72, wy - ry, rx * 1.44, ry * 2, col);
       px(c, wx - rx, wy - ry * 0.68, rx * 2, ry * 1.36, col);
       if (seed > 0.45) {
@@ -87,7 +85,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     }
   }
 
-  // Scattered, non-uniform pixel grass blades, clover & wildflowers
   const grassCell = 46;
   const gxStart = Math.max(0, Math.floor(minX / grassCell));
   const gyStart = Math.max(0, Math.floor(minY / grassCell));
@@ -132,7 +129,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     }
   }
 
-  // Dirt crossroads through Town Center with dithered stone curbs
   const roadW = 60;
   const rx = WORLD_BORDER.x;
   const ry = TOWN_CENTER.y - roadW / 2;
@@ -146,7 +142,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
   px(c, rx, ry + 6, WORLD_BORDER.w, roadW - 12, '#8b6b4a');
   px(c, vx + 6, vy, roadW - 12, WORLD_BORDER.h, '#8b6b4a');
 
-  // Subtle pebbles along the road
   const pCell = 36;
   for (let x = Math.max(rx, Math.floor(minX / pCell) * pCell); x < Math.min(rx + WORLD_BORDER.w, maxX); x += pCell) {
     const h = hash2D(x, ry);
@@ -155,7 +150,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     }
   }
 
-  // Safe Town cobblestone courtyard & Quest Master terrace
   if (
     SAFE_ZONE.x + SAFE_ZONE.w >= minX &&
     SAFE_ZONE.x <= maxX &&
@@ -706,7 +700,6 @@ function drawPlayerPixel(c, p, opts, timeSec) {
   const x = Math.round(p.x);
   const y = Math.round(p.y - bob);
 
-  // Cyan speed-boost aura under feet
   if (opts.speedBoosted && fall <= 0) {
     px(c, x + 2, p.y + p.h - 8, 28, 8, 'rgba(56, 189, 248, 0.42)');
   }
@@ -811,12 +804,17 @@ function drawPlayerPixel(c, p, opts, timeSec) {
         px(c, 10 - pull, -2, 16, 4, isShredder ? '#facc15' : isReinf ? '#cbd5e1' : '#b8844c');
         px(c, 26 - pull, -2, 4, 4, isShredder ? '#fef08a' : '#f8fafc');
       }
-    } else if (weaponId === 'oak_staff') {
+    } else if (weaponId === 'oak_staff' || weaponId === 'ember_staff' || weaponId === 'tide_staff') {
+      const isFire = weaponId === 'ember_staff';
+      const isWater = weaponId === 'tide_staff';
+      const shaftColor = isFire ? '#7c2d12' : isWater ? '#1e3a8a' : '#713f12';
+      const orbColor = isFire ? '#f97316' : isWater ? '#0ea5e9' : '#c084fc';
+      const coreColor = isFire ? '#fef08a' : '#e0f2fe';
       c.rotate(p.aimAngle || 0);
-      px(c, 4, -2, 20, 4, '#713f12');
+      px(c, 4, -2, 20, 4, shaftColor);
       const rdy = (p.cooldownTimer || 0) <= 0;
-      px(c, 22, -4, 8, 8, rdy ? '#c084fc' : '#475569');
-      if (rdy) px(c, 24, -2, 4, 4, '#e0f2fe');
+      px(c, 22, -4, 8, 8, rdy ? orbColor : '#475569');
+      if (rdy) px(c, 24, -2, 4, 4, coreColor);
     }
     c.restore();
   }
@@ -837,8 +835,9 @@ function drawAimLine(c, state) {
     if (ratio >= 0.99) stroke = 'rgba(239, 68, 68, 0.92)';
     else if (ratio >= 0.42) stroke = 'rgba(250, 204, 21, 0.88)';
     for (let d = 14; d <= length; d += 12) px(c, startX + Math.cos(shotAngle) * d - 2, startY + Math.sin(shotAngle) * d - 2, 4, 4, stroke);
-  } else if (touchMode && activeWeapon.id === 'oak_staff' && aimStickPulled && player.cooldownTimer <= 0 && !isSpawnProtected) {
-    for (let d = 16; d <= activeWeapon.range; d += 14) px(c, startX + Math.cos(shotAngle) * d - 2, startY + Math.sin(shotAngle) * d - 2, 4, 4, 'rgba(192, 132, 252, 0.8)');
+  } else if (touchMode && isStaffWeapon(activeWeapon) && aimStickPulled && player.cooldownTimer <= 0 && !isSpawnProtected) {
+    const staffColor = activeWeapon.id === 'ember_staff' ? 'rgba(251, 146, 60, 0.85)' : activeWeapon.id === 'tide_staff' ? 'rgba(56, 189, 248, 0.85)' : 'rgba(192, 132, 252, 0.8)';
+    for (let d = 16; d <= activeWeapon.range; d += 14) px(c, startX + Math.cos(shotAngle) * d - 2, startY + Math.sin(shotAngle) * d - 2, 4, 4, staffColor);
   }
 }
 
@@ -896,7 +895,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const targetH = isCompact ? 380 : 540;
   const screenScale = Math.max(0.6, Math.min(1.9, Math.min(canvas.width / targetW, canvas.height / targetH)));
 
-  // Chunky pixel scaling (no thin square grid)
   const pxBlock = isCompact ? 4 : canvas.width >= 1650 ? 4 : 3;
   const bufW = Math.max(200, Math.ceil(canvas.width / pxBlock));
   const bufH = Math.max(150, Math.ceil(canvas.height / pxBlock));
@@ -1001,6 +999,14 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         const isPierce = (pr.pierceLeft || 0) > 0;
         px(pctx, -12, -2, 18, 4, isPierce ? '#facc15' : '#b8844c');
         px(pctx, 6, -4, 6, 8, isPierce ? '#fef08a' : '#e2e8f0');
+      } else if (pr.kind === 'fire_bolt') {
+        px(pctx, -10, -8, 20, 16, 'rgba(249, 115, 22, 0.45)');
+        px(pctx, -6, -6, 12, 12, '#ea580c');
+        px(pctx, -2, -2, 6, 4, '#fef08a');
+      } else if (pr.kind === 'water_bolt') {
+        px(pctx, -10, -8, 20, 16, 'rgba(56, 189, 248, 0.45)');
+        px(pctx, -6, -6, 12, 12, '#0284c7');
+        px(pctx, -2, -2, 6, 4, '#e0f2fe');
       } else {
         px(pctx, -8, -8, 16, 16, 'rgba(192, 132, 252, 0.45)');
         px(pctx, -6, -6, 12, 12, '#a855f7');
@@ -1154,7 +1160,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     if (!state.touchMode && !state.anyMenuOpen && !isMeleeWeapon(state.activeWeapon)) {
       const mx = Math.round(state.mouseWorldX * screenScale + offsetX);
       const my = Math.round(state.mouseWorldY * screenScale + offsetY);
-      ctx.strokeStyle = state.activeWeapon.id === 'oak_staff' ? '#c084fc' : '#f8fafc';
+      ctx.strokeStyle = isStaffWeapon(state.activeWeapon) ? state.activeWeapon.color : '#f8fafc';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(mx, my, 6, 0, Math.PI * 2);

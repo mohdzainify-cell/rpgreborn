@@ -238,7 +238,7 @@ export const CLASSES = {
     id: 'wizard',
     name: 'Wizard',
     shortName: 'Wizard',
-    speed: 160,
+    speed: 188,
     starterWeapon: 'oak_staff',
     starterArmor: 'apprentice_robe',
     blockColor: 'rgba(192, 132, 252, 0.92)',
@@ -345,13 +345,51 @@ export const ITEM_DEFS = {
     shortName: 'Staff',
     type: 'weapon',
     classReq: 'wizard',
-    damage: 3.5,
+    element: 'arcane',
+    projectileKind: 'arcane_bolt',
+    damage: 5.0,
     damageType: 'magical',
-    cooldown: 2.0,
-    range: 235,
-    splashRadius: 34,
+    cooldown: 1.55,
+    range: 285,
+    splashRadius: 48,
     color: '#c084fc',
-    desc: 'Arcane bolt staff with splash burst. 3.5 magic dmg · 2.0s CD.',
+    desc: 'Arcane element. 5.0 magic dmg · 1.55s CD · wide splash burst.',
+  },
+  ember_staff: {
+    id: 'ember_staff',
+    name: 'Ember Staff',
+    shortName: 'Ember',
+    type: 'weapon',
+    classReq: 'wizard',
+    element: 'fire',
+    projectileKind: 'fire_bolt',
+    damage: 6.5,
+    damageType: 'magical',
+    cooldown: 1.45,
+    range: 300,
+    splashRadius: 54,
+    price: 25,
+    shop: 'weapon_shop',
+    color: '#fb923c',
+    desc: 'Fire element. 6.5 magic dmg · 1.45s CD · fiery splash burst.',
+  },
+  tide_staff: {
+    id: 'tide_staff',
+    name: 'Tide Staff',
+    shortName: 'Tide',
+    type: 'weapon',
+    classReq: 'wizard',
+    element: 'water',
+    projectileKind: 'water_bolt',
+    damage: 8.0,
+    damageType: 'magical',
+    cooldown: 1.3,
+    range: 325,
+    splashRadius: 62,
+    price: 45,
+    shop: 'weapon_shop',
+    color: '#38bdf8',
+    desc: 'Water element. 8.0 magic dmg · 1.3s CD · huge tidal splash.',
   },
   swordsman_leather: {
     id: 'swordsman_leather',
@@ -487,6 +525,10 @@ export function isBowWeapon(w) {
   return w.id === 'wooden_bow' || w.id === 'reinforced_bow' || w.id === 'shredder_bow';
 }
 
+export function isStaffWeapon(w) {
+  return w.id === 'oak_staff' || w.id === 'ember_staff' || w.id === 'tide_staff';
+}
+
 export function ceilCoins(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return 0;
@@ -614,6 +656,26 @@ export function getItemSvg(itemId, size = 28) {
       '<circle cx="16.2" cy="8.5" r="5.5" fill="rgba(192,132,252,0.35)"/>' +
       '<circle cx="16.2" cy="8.5" r="3.6" fill="#c084fc"/>' +
       '<circle cx="15.2" cy="7.5" r="1.4" fill="#e0f2fe"/>' +
+      '</svg>'
+    );
+  }
+  if (itemId === 'ember_staff') {
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      '<rect x="14.5" y="10" width="3.5" height="18" rx="1.5" fill="#7c2d12"/>' +
+      '<circle cx="16.2" cy="8.5" r="5.8" fill="rgba(251,146,60,0.4)"/>' +
+      '<circle cx="16.2" cy="8.5" r="3.8" fill="#f97316"/>' +
+      '<circle cx="15.4" cy="7.6" r="1.6" fill="#fef08a"/>' +
+      '</svg>'
+    );
+  }
+  if (itemId === 'tide_staff') {
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      '<rect x="14.5" y="10" width="3.5" height="18" rx="1.5" fill="#1e3a8a"/>' +
+      '<circle cx="16.2" cy="8.5" r="6" fill="rgba(56,189,248,0.42)"/>' +
+      '<circle cx="16.2" cy="8.5" r="3.8" fill="#0ea5e9"/>' +
+      '<circle cx="15.4" cy="7.6" r="1.6" fill="#e0f2fe"/>' +
       '</svg>'
     );
   }
