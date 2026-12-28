@@ -1,5 +1,6 @@
 import './style.css';
 import {
+  ACTIVE_SESSION_KEY,
   BLOCK_COOLDOWN_SEC,
   BLOCK_DURATION_SEC,
   CLASSES,
@@ -81,6 +82,7 @@ let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClas
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
 let classMenuOpen = false;
+let classMenuFromLogin = false;
 let invMenuOpen = false;
 let storeMenuOpen = false;
 let activeShopId = 'weapon_shop';
@@ -133,14 +135,14 @@ app.innerHTML = `
         <span id="class-label" style="color:#38bdf8; font-weight:700;">${activeClass.name}</span>
         <span id="hp-text" style="white-space:nowrap;">100 / 100</span>
       </div>
-      <div style="width:100%; height:10px; background:#1e293b; border:1px solid #64748b; border-radius:4px; overflow:hidden; margin-bottom:6px;">
+      <div style="width:100%; height:10px; background:#1e293b; border:1px solid #64748b; border-radius:2px; overflow:hidden; margin-bottom:6px;">
         <div id="hp-fill" style="width:100%; height:100%; background:linear-gradient(90deg,#16a34a,#4ade80);"></div>
       </div>
       <div style="display:flex; justify-content:space-between; font-size:10.5px; color:#facc15; margin-bottom:3px;">
         <span id="level-text">LVL 1</span>
         <span id="xp-text" style="white-space:nowrap;">XP 0 / 100</span>
       </div>
-      <div style="width:100%; height:7px; background:#1e293b; border:1px solid #64748b; border-radius:4px; overflow:hidden; margin-bottom:6px;">
+      <div style="width:100%; height:7px; background:#1e293b; border:1px solid #64748b; border-radius:2px; overflow:hidden; margin-bottom:6px;">
         <div id="xp-fill" style="width:0%; height:100%; background:linear-gradient(90deg,#eab308,#fde047);"></div>
       </div>
       <div style="display:flex; justify-content:space-between; font-size:10.5px; color:#fbbf24; margin-bottom:4px; font-weight:700;">
@@ -299,6 +301,7 @@ let wsReconnectTimer = null;
 let wsPingTimer = null;
 let wsConnected = false;
 let wsKicked = false;
+let serverOutdated = false;
 let mpLastError = '';
 let mpPingMs = null;
 let mpSendTimer = 0;
@@ -367,6 +370,14 @@ function isAnyMenuOpen() {
   return !isLoggedIn || authOpen || classMenuOpen || invMenuOpen || storeMenuOpen || isDead || isDying;
 }
 
+function countAliveMobs() {
+  let count = 0;
+  for (const m of mobs.values()) {
+    if (m.alive) count += 1;
+  }
+  return count;
+}
+
 function clearTransientCombatState() {
   projectiles.length = 0;
   spellBursts.length = 0;
@@ -385,14 +396,16 @@ function showTimedMsg(el, text, isError, currentTimer, setTimer) {
   el.textContent = text;
   el.classList.toggle('error', isError);
   if (currentTimer) clearTimeout(currentTimer);
-  setTimer(
-    text
-      ? setTimeout(() => {
-          el.textContent = '';
-          el.classList.remove('error');
-        }, 3000)
-      : null
-  );
+  if (text) {
+    setTimer(
+      setTimeout(() => {
+        el.textContent = '';
+        el.classList.remove('error');
+      }, 3000)
+    );
+  } else {
+    setTimer(null);
+  }
 }
 
 function setInvMsg(text, isError = false) {
@@ -418,7 +431,11 @@ function sendInventoryAction(payload) {
     setInvMsg('Not connected to server — wait a moment and try again.', true);
     return false;
   }
-  return sendWs(payload);
+  if (!sendWs(payload)) {
+    setInvMsg('Could not send action right now. Please try again.', true);
+    return false;
+  }
+  return true;
 }
 
 function setPingDisplay(ms) {
@@ -468,7 +485,8 @@ function ensureInventoryShape(acct) {
   const rawEq = acct.equipped || {};
   const validEq = (uid, slot) => {
     if (!uid || !invIds.has(uid)) return null;
-    const def = ITEM_DEFS[cleanInv.find((i) => i.uid === uid)?.itemId];
+    const item = cleanInv.find((i) => i.uid === uid);
+    const def = item ? ITEM_DEFS[item.itemId] : null;
     return def && def.type === slot && def.classReq === clsId ? uid : null;
   };
 
@@ -486,7 +504,10 @@ function ensureInventoryShape(acct) {
     classId: clsId,
     wizardUnlocked: wizOk,
     inventory: cleanInv,
-    equipped: { weapon: validEq(rawEq.weapon, 'weapon'), armor: validEq(rawEq.armor, 'armor') },
+    equipped: {
+      weapon: validEq(rawEq.weapon, 'weapon'),
+      armor: validEq(rawEq.armor, 'armor'),
+    },
     hotbar,
     coins: ceilCoins(acct.coins),
   };
@@ -501,7 +522,10 @@ function swapStarterGearLocally(prevClassId, nextClassId) {
   const hasW = kept.find((i) => i.uid === fresh.equipped.weapon);
   const hasA = kept.find((i) => i.uid === fresh.equipped.armor);
   player.inventory = kept;
-  player.equipped = { weapon: hasW ? hasW.uid : null, armor: hasA ? hasA.uid : null };
+  player.equipped = {
+    weapon: hasW ? hasW.uid : null,
+    armor: hasA ? hasA.uid : null,
+  };
   const validIds = new Set(player.inventory.map((i) => i.uid));
   player.hotbar = player.hotbar.map((uid) => (uid && validIds.has(uid) ? uid : null));
 }
@@ -620,9 +644,14 @@ function renderHotbarUI() {
     btn.type = 'button';
     btn.className = `hotbar-slot${isEq ? ' equipped' : ''}${def?.type === 'consumable' ? ' potion' : ''}`;
     btn.title = def ? `${def.name} (Key ${i + 1})` : `Empty Slot ${i + 1}`;
-    btn.innerHTML = def
-      ? `<span class="hotbar-key">${i + 1}</span>${getItemSvg(entry.itemId, 28)}${(entry.qty || 1) > 1 ? `<span class="hotbar-qty">x${entry.qty}</span>` : ''}`
-      : `<span class="hotbar-key">${i + 1}</span><span class="hotbar-empty">-</span>`;
+    if (def) {
+      btn.innerHTML =
+        `<span class="hotbar-key">${i + 1}</span>` +
+        `${getItemSvg(entry.itemId, 28)}` +
+        `${(entry.qty || 1) > 1 ? `<span class="hotbar-qty">x${entry.qty}</span>` : ''}`;
+    } else {
+      btn.innerHTML = `<span class="hotbar-key">${i + 1}</span><span class="hotbar-empty">-</span>`;
+    }
 
     btn.addEventListener('click', () => activateHotbarSlot(i));
     hotbarEl.appendChild(btn);
@@ -631,12 +660,22 @@ function renderHotbarUI() {
 
 function syncClassModalUI() {
   const isStarterPick = !hasChosenClass;
+
   wizardClassCardEl.classList.toggle('hidden', isStarterPick);
   classGridEl.classList.toggle('starter-two', isStarterPick);
   closeMenuBtn.classList.toggle('hidden', isStarterPick);
+
+  if (!isStarterPick) {
+    closeMenuBtn.textContent = classMenuFromLogin
+      ? `Keep ${activeClass.name} (Play)`
+      : 'Close';
+  }
+
   classModalDescEl.textContent = isStarterPick
     ? 'Pick your starting class to enter the town.'
-    : 'Switching classes resets level, XP & starter gear. Wizard unlocks at LVL 10 & 100 Coins.';
+    : classMenuFromLogin
+      ? `Welcome back! Keep ${activeClass.name} to keep your level & gear, or switch below (resets level/XP).`
+      : 'Switching classes resets level, XP & starter gear. Wizard unlocks at LVL 10 & 100 Coins.';
 
   if (!isStarterPick) {
     const canUnlock = player.level >= WIZARD_UNLOCK_LEVEL && player.coins >= WIZARD_UNLOCK_COINS;
@@ -644,7 +683,9 @@ function syncClassModalUI() {
     wizardLockOverlayEl.classList.toggle('can-unlock', !wizardUnlocked && canUnlock);
     if (!wizardUnlocked) {
       const titleEl = wizardLockOverlayEl.querySelector('.wizard-lock-title');
-      if (titleEl) titleEl.textContent = canUnlock ? 'CLICK TO UNLOCK' : 'LOCKED';
+      if (titleEl) {
+        titleEl.textContent = canUnlock ? 'CLICK TO UNLOCK' : 'LOCKED';
+      }
       wizardReqTextEl.textContent = canUnlock
         ? `Spend ${WIZARD_UNLOCK_COINS} Coins to unlock Wizard`
         : `Requires LVL ${WIZARD_UNLOCK_LEVEL} (${player.level}/${WIZARD_UNLOCK_LEVEL}) & ${WIZARD_UNLOCK_COINS} Coins (${player.coins}/${WIZARD_UNLOCK_COINS})`;
@@ -775,7 +816,8 @@ function renderInventoryUI() {
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `inv-item-card${selectedInvKey === item.uid ? ' selected' : ''}${wrongClass ? ' locked' : ''}`;
+      btn.className =
+        `inv-item-card${selectedInvKey === item.uid ? ' selected' : ''}${wrongClass ? ' locked' : ''}`;
       btn.innerHTML =
         `${badgeHtml}${getItemSvg(item.itemId, 30)}` +
         `<span class="inv-item-name">${def.name}</span>` +
@@ -882,7 +924,6 @@ function renderInventoryDetail() {
     invDetailActionsEl.appendChild(eBtn);
   }
 
-  // Hotbar quick-slot assignment buttons (1-5)
   if (!wrongClass) {
     for (let slot = 0; slot < HOTBAR_SLOTS; slot += 1) {
       const boundHere = player.hotbar[slot] === entry.uid;
@@ -890,7 +931,8 @@ function renderInventoryDetail() {
       hbBtn.type = 'button';
       hbBtn.className = `inv-action-btn${boundHere ? ' equip' : ''}`;
       hbBtn.textContent = boundHere ? `Unbind #${slot + 1}` : `Slot ${slot + 1}`;
-      hbBtn.onclick = () => sendInventoryAction({ type: 'set_hotbar', slot, uid: boundHere ? null : entry.uid });
+      hbBtn.onclick = () =>
+        sendInventoryAction({ type: 'set_hotbar', slot, uid: boundHere ? null : entry.uid });
       invDetailActionsEl.appendChild(hbBtn);
     }
   }
@@ -917,23 +959,34 @@ function updateLobbyStatus() {
   if (!mpStatusEl) return;
   if (!isLoggedIn || !profile?.username) {
     mpStatusEl.textContent = 'Sign in required';
+    mpStatusEl.style.color = '#e2e8f0';
     return;
   }
   if (!ARENA_WS_URL) {
     mpStatusEl.textContent = 'Missing WS URL';
+    mpStatusEl.style.color = '#fca5a5';
     return;
   }
   if (wsKicked) {
     mpStatusEl.textContent = 'Signed in elsewhere';
+    mpStatusEl.style.color = '#fca5a5';
     return;
   }
   if (!wsConnected) {
     mpStatusEl.textContent = mpLastError ? `World · ${mpLastError}` : 'Connecting...';
+    mpStatusEl.style.color = '#fde68a';
+    return;
+  }
+  if (serverOutdated) {
+    mpStatusEl.textContent = 'OLD SERVER · Run wrangler deploy';
+    mpStatusEl.style.color = '#fca5a5';
     return;
   }
   pruneStaleRemotePlayers();
   const pingTxt = mpPingMs != null ? ` · ${Math.round(mpPingMs)}ms` : '';
-  mpStatusEl.textContent = `${remotePlayers.size + 1} online${pingTxt}`;
+  const mobCount = countAliveMobs();
+  mpStatusEl.textContent = `${remotePlayers.size + 1} online · ${mobCount} mobs${pingTxt}`;
+  mpStatusEl.style.color = '#e2e8f0';
 }
 
 function upsertRemotePlayer(id, rp) {
@@ -957,15 +1010,16 @@ function upsertRemotePlayer(id, rp) {
 
 function upsertMob(m) {
   if (!m || !m.id) return;
-  const prev = mobs.get(m.id);
-  mobs.set(m.id, {
+  const normalized = m.typeKey ? m : { ...m, typeKey: m.tier === 'D' ? 'slime_D' : 'slime_E', kind: 'slime' };
+  const prev = mobs.get(normalized.id);
+  mobs.set(normalized.id, {
     ...prev,
-    ...m,
-    renderX: prev?.renderX ?? m.x,
-    renderY: prev?.renderY ?? m.y,
+    ...normalized,
+    renderX: prev?.renderX ?? normalized.x,
+    renderY: prev?.renderY ?? normalized.y,
     hopPhase: prev?.hopPhase ?? Math.random() * Math.PI * 2,
     hurtTimer: prev?.hurtTimer ?? 0,
-    deathFade: m.alive ? 0 : (prev?.deathFade ?? 0.5),
+    deathFade: normalized.alive ? 0 : (prev?.deathFade ?? 0.5),
   });
 }
 
@@ -1094,7 +1148,14 @@ function publishHitToPlayer(rpId, rp, rawAmount, damageType, hitKind = 'projecti
   if (estBlockedPct > 0) estDmg *= 1 - estBlockedPct / 100;
   estDmg = Math.max(0, Math.round(estDmg * 10) / 10);
 
-  spawnHitPopups((rp?.renderX ?? rp?.x ?? player.x) + player.w / 2, (rp?.renderY ?? rp?.y ?? player.y) - 8, estDmg, estBlockedPct, damageType, hitId);
+  spawnHitPopups(
+    (rp?.renderX ?? rp?.x ?? player.x) + player.w / 2,
+    (rp?.renderY ?? rp?.y ?? player.y) - 8,
+    estDmg,
+    estBlockedPct,
+    damageType,
+    hitId
+  );
   sendWs({ type: 'hit', hitId, targetId: rpId, amount: rawAmount, damageType, hitKind });
 }
 
@@ -1106,7 +1167,12 @@ function publishMobHit(mob, rawAmount, damageType, hitKind = 'projectile') {
   const hitId = `mh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const dmg = Math.max(0, Math.round(rawAmount * 10) / 10);
   mob.hurtTimer = 0.16;
-  spawnPopup(mob.renderX ?? mob.x, (mob.renderY ?? mob.y) - 22, `-${dmg}`, damageType === 'magical' ? '#c084fc' : '#facc15');
+  spawnPopup(
+    mob.renderX ?? mob.x,
+    (mob.renderY ?? mob.y) - 22,
+    `-${dmg}`,
+    damageType === 'magical' ? '#c084fc' : '#facc15'
+  );
   sendWs({ type: 'mob_hit', hitId, mobId: mob.id, amount: dmg, damageType, hitKind });
 }
 
@@ -1137,7 +1203,9 @@ function disconnectArenaSocket() {
     ws.onopen = null;
     try {
       ws.close(1000, 'Client disconnect');
-    } catch {}
+    } catch {
+      // Ignore already closed socket
+    }
     ws = null;
   }
   wsConnected = false;
@@ -1150,6 +1218,7 @@ function connectArenaSocket() {
   }
   disconnectArenaSocket();
   wsKicked = false;
+  serverOutdated = false;
   mpLastError = '';
   mpHeartbeatTimer = 0;
   updateLobbyStatus();
@@ -1207,13 +1276,39 @@ function connectArenaSocket() {
 
     if (msg.type === 'snapshot') {
       remotePlayers.clear();
-      for (const rp of Array.isArray(msg.players) ? msg.players : []) upsertRemotePlayer(rp.id, rp);
+      for (const rp of Array.isArray(msg.players) ? msg.players : []) {
+        upsertRemotePlayer(rp.id, rp);
+      }
+
       mobs.clear();
-      for (const m of Array.isArray(msg.mobs) ? msg.mobs : []) upsertMob(m);
+      if (msg.serverVersion !== 'v3' || !Array.isArray(msg.mobs)) {
+        serverOutdated = true;
+        console.warn(
+          '[rpgreborn] Connected server is outdated (missing v3 mobs). Run "npx wrangler deploy" in rpgreborn-server.'
+        );
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v3!', '#f87171');
+      } else {
+        serverOutdated = false;
+        for (const m of msg.mobs) {
+          upsertMob(m);
+        }
+      }
+
       droppedCoins.clear();
-      for (const c of Array.isArray(msg.coins) ? msg.coins : []) upsertCoin(c);
+      for (const c of Array.isArray(msg.coins) ? msg.coins : []) {
+        upsertCoin(c);
+      }
       droppedItems.clear();
-      for (const it of Array.isArray(msg.items) ? msg.items : []) upsertDroppedItem(it);
+      for (const it of Array.isArray(msg.items) ? msg.items : []) {
+        upsertDroppedItem(it);
+      }
+      updateLobbyStatus();
+      return;
+    }
+
+    if (msg.type === 'slimes_tick') {
+      // Legacy old-server message detected
+      serverOutdated = true;
       updateLobbyStatus();
       return;
     }
@@ -1329,7 +1424,11 @@ function connectArenaSocket() {
     }
 
     if (msg.type === 'projectile') {
-      projectiles.push({ ...msg, ownerId: msg.ownerId, traveled: Number(msg.traveled) || 0 });
+      projectiles.push({
+        ...msg,
+        ownerId: msg.ownerId,
+        traveled: Number(msg.traveled) || 0,
+      });
       return;
     }
 
@@ -1362,11 +1461,19 @@ function connectArenaSocket() {
       const rp = remotePlayers.get(msg.targetId);
       const px = rp ? (rp.renderX ?? rp.x) + player.w / 2 : Number(msg.x) || player.x;
       const py = rp ? (rp.renderY ?? rp.y) - 8 : Number(msg.y) || player.y;
-      spawnHitPopups(px, py, Number(msg.finalDamage) || 0, Number(msg.blockedPct) || 0, msg.damageType, msg.hitId || '');
+      spawnHitPopups(
+        px,
+        py,
+        Number(msg.finalDamage) || 0,
+        Number(msg.blockedPct) || 0,
+        msg.damageType,
+        msg.hitId || ''
+      );
       return;
     }
 
     if (msg.type === 'mobs_tick') {
+      serverOutdated = false;
       const list = Array.isArray(msg.mobs) ? msg.mobs : [];
       const seen = new Set();
       for (const m of list) {
@@ -1376,6 +1483,7 @@ function connectArenaSocket() {
       for (const id of mobs.keys()) {
         if (!seen.has(id)) mobs.delete(id);
       }
+      updateLobbyStatus();
       return;
     }
 
@@ -1385,7 +1493,12 @@ function connectArenaSocket() {
         m.hp = Number(msg.hp) || 0;
         m.hurtTimer = 0.16;
         if (msg.attackerId !== clientId) {
-          spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 22, `-${msg.amount}`, msg.damageType === 'magical' ? '#c084fc' : '#facc15');
+          spawnPopup(
+            m.renderX ?? m.x,
+            (m.renderY ?? m.y) - 22,
+            `-${msg.amount}`,
+            msg.damageType === 'magical' ? '#c084fc' : '#facc15'
+          );
         }
       }
       return;
@@ -1407,6 +1520,7 @@ function connectArenaSocket() {
         m.hp = 0;
         m.deathFade = 0.55;
       }
+      updateLobbyStatus();
       return;
     }
 
@@ -1422,7 +1536,12 @@ function connectArenaSocket() {
     if (msg.type === 'mob_hit') {
       if (!isDead && !isDying && !isSpawnProtected() && !isPlayerInSafeZone()) {
         tagCombat();
-        applyDamageToPlayer(Number(msg.amount) || 3, 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob'));
+        applyDamageToPlayer(
+          Number(msg.amount) || 3,
+          'physical',
+          `mob:${msg.mobId}`,
+          String(msg.label || 'Mob')
+        );
         publishPlayerState(true);
       }
       return;
@@ -1446,7 +1565,12 @@ function connectArenaSocket() {
         spawnPopup(player.x + player.w / 2, player.y - 44, `+${val} COIN${val > 1 ? 'S' : ''}`, '#fbbf24');
       } else {
         const rp = remotePlayers.get(msg.pickerId);
-        spawnPopup(rp ? (rp.renderX ?? rp.x) + player.w / 2 : (c?.x ?? player.x), rp ? (rp.renderY ?? rp.y) - 24 : (c?.y ?? player.y) - 10, `+${val} COIN${val > 1 ? 'S' : ''}`, '#fbbf24');
+        spawnPopup(
+          rp ? (rp.renderX ?? rp.x) + player.w / 2 : (c?.x ?? player.x),
+          rp ? (rp.renderY ?? rp.y) - 24 : (c?.y ?? player.y) - 10,
+          `+${val} COIN${val > 1 ? 'S' : ''}`,
+          '#fbbf24'
+        );
       }
       return;
     }
@@ -1468,7 +1592,12 @@ function connectArenaSocket() {
       const label = def ? `+${def.shortName}` : '+Item';
       if (msg.pickerId === clientId) {
         const wrong = Boolean(def?.classReq && def.classReq !== activeClass.id);
-        spawnPopup(player.x + player.w / 2, player.y - 54, wrong ? `${label} (Locked)` : label, wrong ? '#fca5a5' : '#38bdf8');
+        spawnPopup(
+          player.x + player.w / 2,
+          player.y - 54,
+          wrong ? `${label} (Locked)` : label,
+          wrong ? '#fca5a5' : '#38bdf8'
+        );
       } else if (d) {
         spawnPopup(d.x, d.y - 12, label, '#38bdf8');
       }
@@ -1479,7 +1608,11 @@ function connectArenaSocket() {
       if (isDead || isDying) return;
       const xpGained = Math.max(0, Math.floor(Number(msg.xpGained) || 0));
       const sharePct = Math.max(0, Math.min(100, Math.round(Number(msg.sharePct) || 100)));
-      const tag = msg.isAssist ? `ASSIST (${sharePct}%)` : sharePct < 100 ? `KILL (${sharePct}%)` : 'KILL!';
+      const tag = msg.isAssist
+        ? `ASSIST (${sharePct}%)`
+        : sharePct < 100
+          ? `KILL (${sharePct}%)`
+          : 'KILL!';
       if (xpGained > 0) {
         gainXP(xpGained);
         spawnPopup(player.x + player.w / 2, player.y - 44, `${tag} +${xpGained} XP`, '#4ade80');
@@ -1624,7 +1757,8 @@ function syncAuthStageUI() {
     credentialsSubmitBtn.textContent = 'Save New Password & Enter Town';
   } else if (isReturningAccount) {
     authTitleEl.textContent = 'Welcome Back';
-    authSubtitleEl.textContent = `Google verified (${pendingGoogleAccount.email || pendingGoogleAccount.accountId}). Enter your password.`;
+    authSubtitleEl.textContent =
+      `Google verified (${pendingGoogleAccount.email || pendingGoogleAccount.accountId}). Enter your password.`;
     usernameInputEl.value = pendingGoogleAccount.username || '';
     usernameInputEl.readOnly = true;
     passwordLabelEl.textContent = 'Password';
@@ -1636,7 +1770,8 @@ function syncAuthStageUI() {
     credentialsSubmitBtn.textContent = 'Log In & Enter Town';
   } else {
     authTitleEl.textContent = 'Finish Account Setup';
-    authSubtitleEl.textContent = `Google verified (${pendingGoogleAccount.email || pendingGoogleAccount.accountId}). Create your username & password.`;
+    authSubtitleEl.textContent =
+      `Google verified (${pendingGoogleAccount.email || pendingGoogleAccount.accountId}). Create your username & password.`;
     usernameInputEl.readOnly = false;
     passwordLabelEl.textContent = 'Create Password';
     passwordInputEl.placeholder = 'Create password (min 6 chars)';
@@ -1686,6 +1821,7 @@ function refreshCursorState() {
 
 function closeSubMenus() {
   classMenuOpen = false;
+  classMenuFromLogin = false;
   classMenuEl.classList.add('hidden');
   invMenuOpen = false;
   invMenuEl.classList.add('hidden');
@@ -1705,7 +1841,9 @@ function setAuthOpen(open) {
     passwordInputEl.type = 'password';
     confirmPasswordInputEl.type = 'password';
     togglePasswordBtn.innerHTML = EYE_OPEN_SVG;
+    togglePasswordBtn.setAttribute('aria-label', 'Show password');
     toggleConfirmPasswordBtn.innerHTML = EYE_OPEN_SVG;
+    toggleConfirmPasswordBtn.setAttribute('aria-label', 'Show confirm password');
     const lock = getLockoutState();
     if (!resetPasswordMode && lock.lockedUntil > Date.now()) {
       setAuthError(`Too many attempts. Try again in ${formatDuration(lock.lockedUntil - Date.now())}.`);
@@ -1728,6 +1866,7 @@ function setInventoryOpen(open) {
   invMenuOpen = Boolean(open);
   if (invMenuOpen) {
     classMenuOpen = false;
+    classMenuFromLogin = false;
     classMenuEl.classList.add('hidden');
     storeMenuOpen = false;
     storeMenuEl.classList.add('hidden');
@@ -1749,6 +1888,7 @@ function setStoreOpen(open, shopId = activeShopId) {
   if (storeMenuOpen) {
     activeShopId = shopId;
     classMenuOpen = false;
+    classMenuFromLogin = false;
     classMenuEl.classList.add('hidden');
     invMenuOpen = false;
     invMenuEl.classList.add('hidden');
@@ -1759,18 +1899,20 @@ function setStoreOpen(open, shopId = activeShopId) {
   refreshCursorState();
 }
 
-function setClassMenuOpen(open) {
-  if (open && hasChosenClass && isInCombat()) {
+function setClassMenuOpen(open, fromLogin = false) {
+  if (open && !fromLogin && hasChosenClass && isInCombat()) {
     spawnPopup(player.x + player.w / 2, player.y - 38, `LOCKED (${getCombatRemainingSec()}s)`, '#f87171');
     return;
   }
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying) {
     classMenuOpen = false;
+    classMenuFromLogin = false;
     classMenuEl.classList.add('hidden');
     refreshCursorState();
     return;
   }
   classMenuOpen = Boolean(open);
+  classMenuFromLogin = classMenuOpen && Boolean(fromLogin);
   if (classMenuOpen) {
     invMenuOpen = false;
     invMenuEl.classList.add('hidden');
@@ -1888,7 +2030,8 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   syncHudClassInfo();
   renderHotbarUI();
   setAuthOpen(false);
-  setClassMenuOpen(!hasChosenClass);
+  // Always open the class picker upon login (returning players can tap Keep [Class] to retain progress)
+  setClassMenuOpen(true, true);
   connectArenaSocket();
   spawnPopup(player.x + player.w / 2, player.y - 38, popupMsg, '#38bdf8');
 }
@@ -2185,6 +2328,7 @@ switchAccountBtn.addEventListener('click', () => {
   window.google?.accounts?.id?.disableAutoSelect?.();
   clearTransientCombatState();
   wsKicked = false;
+  serverOutdated = false;
   isLoggedIn = false;
   isDying = false;
   isDead = false;
@@ -2200,7 +2344,7 @@ switchAccountBtn.addEventListener('click', () => {
   mobs.clear();
   droppedCoins.clear();
   droppedItems.clear();
-  localStorage.removeItem('pj0_active_session_v2');
+  localStorage.removeItem(ACTIVE_SESSION_KEY);
   updateCombatBadgeUI();
   updateLobbyStatus();
   renderHotbarUI();
@@ -2212,27 +2356,39 @@ closeAuthBtn.addEventListener('click', () => {
   if (isLoggedIn) {
     wsKicked = false;
     setAuthOpen(false);
-    if (!hasChosenClass && !isDead && !isDying) setClassMenuOpen(true);
+    if (!hasChosenClass && !isDead && !isDying) setClassMenuOpen(true, true);
   }
 });
 
 document.querySelectorAll('.class-card').forEach((card) => {
   card.addEventListener('click', () => {
     if (!isLoggedIn || authOpen || isDead || isDying || !profile) return;
-    if (hasChosenClass && isInCombat()) {
+    if (hasChosenClass && !classMenuFromLogin && isInCombat()) {
       setClassMenuOpen(false);
       spawnPopup(player.x + player.w / 2, player.y - 38, `LOCKED (${getCombatRemainingSec()}s)`, '#f87171');
       return;
     }
+
     const id = card.dataset.class;
     if (!CLASSES[id]) return;
 
     const isInitialPick = !hasChosenClass;
+    const isSameReturningClass = hasChosenClass && id === activeClass.id && player.inventory.length > 0;
+
+    // Clicking your already-active class keeps level, XP, and equipped upgraded gear untouched
+    if (isSameReturningClass) {
+      setClassMenuOpen(false);
+      return;
+    }
+
     if (id === 'wizard') {
       if (isInitialPick) return;
       if (!wizardUnlocked) {
         if (player.level < WIZARD_UNLOCK_LEVEL || player.coins < WIZARD_UNLOCK_COINS) {
-          setClassMsg(`Wizard requires LVL ${WIZARD_UNLOCK_LEVEL} and ${WIZARD_UNLOCK_COINS} coins to unlock.`, true);
+          setClassMsg(
+            `Wizard requires LVL ${WIZARD_UNLOCK_LEVEL} and ${WIZARD_UNLOCK_COINS} coins to unlock.`,
+            true
+          );
           return;
         }
         player.coins = ceilCoins(player.coins - WIZARD_UNLOCK_COINS);
@@ -2263,7 +2419,12 @@ document.querySelectorAll('.class-card').forEach((card) => {
       for (let i = projectiles.length - 1; i >= 0; i -= 1) {
         if (!projectiles[i].ownerId || projectiles[i].ownerId === clientId) projectiles.splice(i, 1);
       }
-      spawnPopup(player.x + player.w / 2, player.y - 38, id === 'wizard' ? 'WIZARD UNLOCKED!' : 'CLASS RESET · LVL 1', id === 'wizard' ? '#c084fc' : '#facc15');
+      spawnPopup(
+        player.x + player.w / 2,
+        player.y - 38,
+        id === 'wizard' ? 'WIZARD UNLOCKED!' : 'CLASS RESET · LVL 1',
+        id === 'wizard' ? '#c084fc' : '#facc15'
+      );
     }
 
     if (isClassChange || isInitialPick || player.inventory.length === 0) {
@@ -2288,7 +2449,7 @@ closeStoreBtn.addEventListener('click', () => setStoreOpen(false));
 closeMenuBtn.addEventListener('click', () => {
   if (hasChosenClass) setClassMenuOpen(false);
 });
-openClassBtn.addEventListener('click', () => setClassMenuOpen(true));
+openClassBtn.addEventListener('click', () => setClassMenuOpen(true, false));
 openAuthBtn.addEventListener('click', () => setAuthOpen(true));
 
 interactPromptEl.addEventListener('click', () => {
@@ -2332,7 +2493,7 @@ respawnBtn.addEventListener('click', () => {
     needStarterPickOnRespawn = false;
     hasChosenClass = false;
     saveProgressToProfile();
-    setClassMenuOpen(true);
+    setClassMenuOpen(true, true);
   } else {
     swapStarterGearLocally(activeClass.id, activeClass.id);
     sendWs({ type: 'change_class', classId: activeClass.id, initialPick: true });
@@ -2485,10 +2646,14 @@ setupTouchJoystick(
 );
 
 if (btnBlock) {
-  btnBlock.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    triggerBlock();
-  }, { passive: false });
+  btnBlock.addEventListener(
+    'touchstart',
+    (e) => {
+      e.preventDefault();
+      triggerBlock();
+    },
+    { passive: false }
+  );
   btnBlock.addEventListener('mousedown', (e) => {
     e.preventDefault();
     triggerBlock();
@@ -2665,7 +2830,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Contextual E: opens/closes Shop if near a shop, otherwise opens/closes Inventory
+  // Contextual E: opens/closes Shop when near a shop, otherwise opens/closes Inventory
   if (e.code === 'KeyE' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) {
     if (storeMenuOpen) {
       setStoreOpen(false);
@@ -2685,11 +2850,11 @@ window.addEventListener('keydown', (e) => {
   }
 
   if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) {
-    setClassMenuOpen(!classMenuOpen);
+    setClassMenuOpen(!classMenuOpen, false);
     return;
   }
 
-  // Hotbar keys 1-5
+  // Hotbar quick-access slots 1-5
   if (
     !authOpen &&
     !classMenuOpen &&
@@ -2857,7 +3022,6 @@ function update(dt) {
   if (player.hurtFlashTimer > 0) player.hurtFlashTimer = Math.max(0, player.hurtFlashTimer - dt);
   updateCombatBadgeUI();
 
-  // Zone label on minimap
   const zInfo = getZoneInfo(player.x + player.w / 2, player.y + player.h / 2);
   zoneLabelEl.textContent = zInfo.label;
   zoneLabelEl.classList.toggle('danger', zInfo.danger);
@@ -2868,7 +3032,8 @@ function update(dt) {
       isDying = false;
       isDead = true;
       deathKillerEl.textContent = pendingDeathSummary?.killerText || 'Defeated in the wilderness.';
-      deathLossEl.textContent = pendingDeathSummary?.lossText || 'Kept 25% XP & 75% coins · Dropped all items';
+      deathLossEl.textContent =
+        pendingDeathSummary?.lossText || 'Kept 25% XP & 75% coins · Dropped all items';
       deathMenuEl.classList.remove('hidden');
       refreshCursorState();
       updateLobbyStatus();
@@ -2886,7 +3051,8 @@ function update(dt) {
     const ty = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05);
     rp.renderX = (rp.renderX ?? tx) + (tx - (rp.renderX ?? tx)) * posA;
     rp.renderY = (rp.renderY ?? ty) + (ty - (rp.renderY ?? ty)) * posA;
-    rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA;
+    rp.renderAim =
+      (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA;
     rp.renderWalk = Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0;
     if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
   }
@@ -2905,7 +3071,6 @@ function update(dt) {
     if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
   }
 
-  // Detect proximity to town shops for contextual "Press E" prompt
   nearShop = null;
   if (isLoggedIn && !isDead && !isDying) {
     const px = player.x + player.w / 2;
@@ -2978,7 +3143,8 @@ function update(dt) {
     const bonusPct = Math.round(player.chargeSec * 8);
     cdLabelEl.textContent =
       player.chargeSec >= maxC ? 'MAX CHARGE (+20%)' : `Charging: ${player.chargeSec.toFixed(1)}s (+${bonusPct}%)`;
-    cdLabelEl.style.color = player.chargeSec >= maxC ? '#f87171' : player.chargeSec / maxC >= 0.42 ? '#facc15' : '#4ade80';
+    cdLabelEl.style.color =
+      player.chargeSec >= maxC ? '#f87171' : player.chargeSec / maxC >= 0.42 ? '#facc15' : '#4ade80';
   } else {
     cdLabelEl.textContent = 'Ready';
     cdLabelEl.style.color = '#4ade80';
@@ -3033,7 +3199,13 @@ function update(dt) {
       const maxC = w.maxChargeSec || 2.5;
       if (input.attack && player.cooldownTimer <= 0) {
         player.chargeSec = Math.min(maxC, player.chargeSec + dt);
-      } else if (!touchMode && player.wasAttackHeld && !input.attack && player.chargeSec > 0 && player.cooldownTimer <= 0) {
+      } else if (
+        !touchMode &&
+        player.wasAttackHeld &&
+        !input.attack &&
+        player.chargeSec > 0 &&
+        player.cooldownTimer <= 0
+      ) {
         fireArrow(player.chargeSec);
         player.chargeSec = 0;
       } else if (!input.attack) {
@@ -3060,7 +3232,6 @@ function update(dt) {
     pr.traveled += Math.hypot(pr.vx * dt, pr.vy * dt);
     const own = !pr.ownerId || pr.ownerId === clientId;
 
-    // Projectiles cannot enter the Safe Zone
     if (isPointInSafeZone(pr.x, pr.y, 0)) {
       if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius * 0.6, '#a855f7');
       projectiles.splice(i, 1);
@@ -3069,7 +3240,12 @@ function update(dt) {
 
     if (own && !shieldedNow && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
       dummy.hurtTimer = 0.14;
-      spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${pr.damage}`, pr.damageType === 'magical' ? '#c084fc' : '#facc15');
+      spawnPopup(
+        dummy.x + dummy.w / 2,
+        dummy.y - 6,
+        `-${pr.damage}`,
+        pr.damageType === 'magical' ? '#c084fc' : '#facc15'
+      );
       if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
       projectiles.splice(i, 1);
       continue;
@@ -3109,7 +3285,9 @@ function update(dt) {
       }
     }
 
-    const hitObs = obstacles.some((o) => segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(o, pr.radius * 0.5)));
+    const hitObs = obstacles.some((o) =>
+      segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(o, pr.radius * 0.5))
+    );
     const outBounds =
       pr.traveled >= pr.maxDist ||
       pr.x < WORLD_BORDER.x ||
@@ -3123,7 +3301,6 @@ function update(dt) {
     }
   }
 
-  // Movement (frozen while trapped in spider web; Safe Zone blocked while combat-tagged)
   let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
   const solids = getSolidBoxes();
@@ -3258,7 +3435,8 @@ renderHotbarUI();
 
 if (isLoggedIn) {
   setAuthOpen(false);
-  setClassMenuOpen(!hasChosenClass);
+  // Show class selection when opening the game signed in as well (with Keep [Class] option)
+  setClassMenuOpen(true, true);
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
   wasSpawnProtected = true;
   connectArenaSocket();
