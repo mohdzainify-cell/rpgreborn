@@ -15,7 +15,8 @@ const ARENA_WS_URL = (
 const MAX_LOGIN_ATTEMPTS = 7;
 const LOCKOUT_DURATION_MS = 5 * 60 * 1000;
 const SPAWN_PROTECTION_MS = 3000;
-const STALE_PLAYER_MS = 15000;
+const STALE_PLAYER_MS = 45000;
+const HEARTBEAT_INTERVAL_SEC = 2.5;
 
 const EYE_OPEN_SVG =
   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -171,7 +172,7 @@ let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClas
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
-let classMenuOpen = Boolean(isLoggedIn && !hasChosenClass);
+let classMenuOpen = false;
 let spawnProtectedUntil = 0;
 let wasSpawnProtected = false;
 
@@ -197,6 +198,13 @@ function isTabletOrTouchDevice() {
   const coarsePointer = window.matchMedia('(pointer: coarse)').matches;
   const hasTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
   return coarsePointer && hasTouch;
+}
+
+function getSwordsmanAngle(p) {
+  if (p.useAimAngle && Number.isFinite(p.aimAngle)) {
+    return p.aimAngle;
+  }
+  return { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[p.facing || 'right'];
 }
 
 const tabletControls = document.getElementById('tablet-controls');
@@ -317,6 +325,7 @@ let wsKicked = false;
 let mpLastError = '';
 let mpPingMs = null;
 let mpSendTimer = 0;
+let mpHeartbeatTimer = 0;
 let lastPublishedSig = '';
 let lastPingSentAt = 0;
 let googleInitialized = false;
@@ -375,6 +384,7 @@ function upsertRemotePlayer(id, rp) {
     renderY: prev?.renderY ?? rp.y,
     renderAim: prev?.renderAim ?? rp.aimAngle ?? 0,
     renderWalk: prev?.renderWalk ?? rp.walkPhase ?? 0,
+    useAimAngle: Boolean(rp.useAimAngle ?? prev?.useAimAngle ?? false),
     updatedAt: Date.now(),
   });
 }
@@ -391,6 +401,7 @@ function sendWs(obj) {
 
 function publishPlayerState(force = false) {
   if (!isLoggedIn || !profile?.username || wsKicked) return;
+  const useAimAngle = Boolean(touchMode && hasTouchAimed);
   const payload = {
     type: 'state',
     id: clientId,
@@ -406,11 +417,12 @@ function publishPlayerState(force = false) {
     classId: activeClass.id,
     walkPhase: Number(player.walkPhase.toFixed(2)),
     aimAngle: Number(player.aimAngle.toFixed(3)),
+    useAimAngle,
     swingTimer: Number(player.swingTimer.toFixed(2)),
     block: Boolean(input.block),
     spawnProtected: isSpawnProtected(),
   };
-  const sig = `${payload.x},${payload.y},${payload.vx},${payload.vy},${payload.facing},${payload.classId},${payload.aimAngle},${payload.swingTimer},${payload.block},${payload.hp},${payload.spawnProtected}`;
+  const sig = `${payload.x},${payload.y},${payload.vx},${payload.vy},${payload.facing},${payload.classId},${payload.aimAngle},${payload.useAimAngle},${payload.swingTimer},${payload.block},${payload.hp},${payload.spawnProtected}`;
   if (!force && sig === lastPublishedSig) return;
   if (sendWs(payload)) {
     lastPublishedSig = sig;
@@ -437,7 +449,7 @@ function publishProjectile(proj) {
 
 function publishHitToPlayer(targetId, amount, damageType) {
   if (isSpawnProtected() || !targetId || targetId === clientId) return;
-  const hitId = `${clientId}_${targetId}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const hitId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   sendWs({
     type: 'hit',
     hitId,
@@ -475,6 +487,7 @@ function connectArenaSocket() {
   disconnectArenaSocket();
   wsKicked = false;
   mpLastError = '';
+  mpHeartbeatTimer = 0;
   updateLobbyStatus();
 
   const params = new URLSearchParams({
@@ -518,6 +531,7 @@ function connectArenaSocket() {
     }
 
     if (msg.type === 'snapshot') {
+      remotePlayers.clear();
       const list = Array.isArray(msg.players) ? msg.players : [];
       for (const rp of list) upsertRemotePlayer(rp.id, rp);
       updateLobbyStatus();
@@ -593,7 +607,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     projectiles.length = 0;
     lastTime = performance.now();
-    if (isLoggedIn && profile?.username && !wsConnected) connectArenaSocket();
+    if (isLoggedIn && profile?.username) {
+      if (!wsConnected) connectArenaSocket();
+      else publishPlayerState(true);
+    }
   }
 });
 
@@ -658,10 +675,13 @@ function refreshCursorState() {
 }
 
 function setAuthOpen(open) {
-  authOpen = open || !isLoggedIn;
+  authOpen = Boolean(open || !isLoggedIn);
   authMenuEl.classList.toggle('hidden', !authOpen);
-  syncAuthStageUI();
   if (authOpen) {
+    // Always suppress class picker while login/signup modal is active
+    classMenuOpen = false;
+    classMenuEl.classList.add('hidden');
+    syncAuthStageUI();
     usernameInputEl.value = pendingGoogleAccount?.username || profile?.username || '';
     passwordInputEl.value = '';
     confirmPasswordInputEl.value = '';
@@ -678,9 +698,14 @@ function setAuthOpen(open) {
 }
 
 function setClassMenuOpen(open) {
-  if (!isLoggedIn) return;
-  classMenuOpen = open;
-  classMenuEl.classList.toggle('hidden', !open);
+  if (!isLoggedIn || authOpen || wsKicked) {
+    classMenuOpen = false;
+    classMenuEl.classList.add('hidden');
+    refreshCursorState();
+    return;
+  }
+  classMenuOpen = Boolean(open);
+  classMenuEl.classList.toggle('hidden', !classMenuOpen);
   refreshCursorState();
 }
 
@@ -723,6 +748,8 @@ function enterArenaAfterAuth(acct) {
   setAuthOpen(false);
   if (!hasChosenClass) {
     setClassMenuOpen(true);
+  } else {
+    setClassMenuOpen(false);
   }
   connectArenaSocket();
   spawnPopup(player.x + player.w / 2, player.y - 18, 'SHIELD 3s', '#38bdf8');
@@ -750,7 +777,7 @@ function handleGoogleCredentialResponse(response) {
   passwordInputEl.value = '';
   confirmPasswordInputEl.value = '';
   setAuthError('');
-  syncAuthStageUI();
+  setAuthOpen(true);
 }
 
 function initGoogleSignIn() {
@@ -904,7 +931,6 @@ switchAccountBtn.addEventListener('click', () => {
   pendingGoogleAccount = null;
   remotePlayers.clear();
   localStorage.removeItem(ACTIVE_SESSION_KEY);
-  syncAuthStageUI();
   updateLobbyStatus();
   setAuthOpen(true);
   setAuthError('Signed out. Sign in with Google to continue.');
@@ -914,12 +940,13 @@ closeAuthBtn.addEventListener('click', () => {
   if (isLoggedIn) {
     wsKicked = false;
     setAuthOpen(false);
+    if (!hasChosenClass) setClassMenuOpen(true);
   }
 });
 
 document.querySelectorAll('.class-card').forEach((card) => {
   card.addEventListener('click', () => {
-    if (!isLoggedIn || !profile) return;
+    if (!isLoggedIn || authOpen || !profile) return;
     const id = card.dataset.class;
     if (!CLASSES[id]) return;
     activeClass = CLASSES[id];
@@ -936,24 +963,29 @@ document.querySelectorAll('.class-card').forEach((card) => {
   });
 });
 
-closeMenuBtn.addEventListener('click', () => { if (hasChosenClass) setClassMenuOpen(false); });
+closeMenuBtn.addEventListener('click', () => {
+  if (hasChosenClass) setClassMenuOpen(false);
+});
 openClassBtn.addEventListener('click', () => setClassMenuOpen(true));
 openAuthBtn.addEventListener('click', () => setAuthOpen(true));
 
 if (hasChosenClass) closeMenuBtn.classList.remove('hidden');
 syncHudClassInfo();
 syncAuthStageUI();
-refreshCursorState();
 initGoogleSignIn();
 if (isLoggedIn) {
+  setAuthOpen(false);
+  setClassMenuOpen(!hasChosenClass);
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
   wasSpawnProtected = true;
   connectArenaSocket();
 } else {
+  setClassMenuOpen(false);
+  setAuthOpen(true);
   updateLobbyStatus();
 }
 
-// --- Optional Dual-Stick Touch Controls ---
+// --- Dual-Stick Touch Controls ---
 function setupTouchJoystick(el, knobEl, onMove, onEnd) {
   if (!el || !knobEl) return;
   let activeId = null;
@@ -1020,9 +1052,16 @@ setupTouchJoystick(
   (_nx, _ny, dist, angle) => {
     if (dist > 6) {
       touchAimAngle = angle;
+      player.aimAngle = angle;
       hasTouchAimed = true;
       touchAimActive = true;
-      input.attack = dist > 12;
+      // Keep facing aligned to aim direction while aiming on mobile
+      if (Math.abs(Math.cos(angle)) >= Math.abs(Math.sin(angle))) {
+        player.facing = Math.cos(angle) < 0 ? 'left' : 'right';
+      } else {
+        player.facing = Math.sin(angle) < 0 ? 'up' : 'down';
+      }
+      input.attack = dist > 10;
     }
   },
   () => {
@@ -1103,7 +1142,7 @@ const keyMap = {
   KeyD: 'right', ArrowRight: 'right',
 };
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyC' && isLoggedIn && !authOpen) { setClassMenuOpen(!classMenuOpen); return; }
+  if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked) { setClassMenuOpen(!classMenuOpen); return; }
   if (isAnyMenuOpen()) return;
   if (keyMap[e.code]) input[keyMap[e.code]] = true;
   if (e.code === 'Space') { e.preventDefault(); input.attack = true; }
@@ -1151,7 +1190,6 @@ function buildGroundCache() {
       gctx.fillStyle = grassPalette[idx];
       gctx.fillRect(x, y, TILE, TILE);
 
-      // Subtle pixel grass tufts inside selected tiles
       if (h > 0.72) {
         gctx.fillStyle = 'rgba(134, 239, 172, 0.16)';
         gctx.fillRect(x + 8, y + 10, 4, 4);
@@ -1165,11 +1203,9 @@ function buildGroundCache() {
 
   const roadY = 258;
   const roadH = 54;
-  // Road shoulder shadow
   gctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
   gctx.fillRect(BORDER.x, roadY - 5, BORDER.w, roadH + 12);
 
-  // Dirt base & inner wear strip
   gctx.fillStyle = '#5c4632';
   gctx.fillRect(BORDER.x, roadY, BORDER.w, roadH);
   gctx.fillStyle = '#7e6041';
@@ -1177,7 +1213,6 @@ function buildGroundCache() {
   gctx.fillStyle = '#8b6b4a';
   gctx.fillRect(BORDER.x, roadY + 8, BORDER.w, roadH - 16);
 
-  // Subtle dirt pebbles
   for (let i = 0; i < 65; i++) {
     const px = BORDER.x + hash2D(i * 11, roadY) * BORDER.w;
     const py = roadY + 10 + hash2D(i * 17, roadY + 9) * (roadH - 20);
@@ -1185,7 +1220,6 @@ function buildGroundCache() {
     gctx.fillRect(px, py, 4, 3);
   }
 
-  // Crisp cobblestone curbing along top and bottom edges of the road
   const stoneStep = 26;
   for (let x = BORDER.x; x < BORDER.x + BORDER.w - 4; x += stoneStep) {
     const w = Math.min(20, BORDER.x + BORDER.w - x - 2);
@@ -1193,7 +1227,6 @@ function buildGroundCache() {
     const rTop = hash2D(x, roadY - 1);
     const rBot = hash2D(x + 9, roadY + roadH);
 
-    // Top curb stone
     gctx.fillStyle = '#334155';
     gctx.fillRect(x, roadY - 3, w + 2, 8);
     gctx.fillStyle = rTop > 0.5 ? '#94a3b8' : '#7b8ca3';
@@ -1201,7 +1234,6 @@ function buildGroundCache() {
     gctx.fillStyle = 'rgba(226, 232, 240, 0.45)';
     gctx.fillRect(x + 2, roadY - 2, w - 2, 2);
 
-    // Bottom curb stone
     gctx.fillStyle = '#334155';
     gctx.fillRect(x, roadY + roadH - 5, w + 2, 8);
     gctx.fillStyle = rBot > 0.5 ? '#94a3b8' : '#64748b';
@@ -1237,9 +1269,15 @@ function segmentIntersectsRect(x1, y1, x2, y2, r) {
   return t0 <= t1;
 }
 function getAttackBox() {
-  const cx = player.x + player.w / 2, cy = player.y + player.h / 2, r = activeClass.weapon.range;
-  const angle = touchMode && hasTouchAimed ? touchAimAngle : { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[player.facing];
-  return { x: cx + Math.cos(angle) * (r * 0.5) - 24, y: cy + Math.sin(angle) * (r * 0.5) - 24, w: 48, h: 48 };
+  const cx = player.x + player.w / 2;
+  const cy = player.y + player.h / 2;
+  const r = activeClass.weapon.range;
+  const angle = getSwordsmanAngle({
+    facing: player.facing,
+    aimAngle: player.aimAngle,
+    useAimAngle: touchMode && hasTouchAimed,
+  });
+  return { x: cx + Math.cos(angle) * (r * 0.52) - 24, y: cy + Math.sin(angle) * (r * 0.52) - 24, w: 48, h: 48 };
 }
 function getObstacleBoxes() { return [...trees.map((t) => getHitbox(t)), ...rocks.map((r) => getHitbox(r))]; }
 function getSolidBoxes() { return [...getObstacleBoxes(), getHitbox(dummy)]; }
@@ -1317,7 +1355,6 @@ function drawTree(tree, timeSec, idx) {
   ctx.ellipse(tree.x + tree.w / 2, tree.y + tree.h - 14, 25, 9, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Shaded trunk
   ctx.fillStyle = '#4a2d18';
   ctx.fillRect(tree.x + 26, tree.y + 46, 24, 42);
   ctx.fillStyle = '#6b4423';
@@ -1325,7 +1362,6 @@ function drawTree(tree, timeSec, idx) {
   ctx.fillStyle = '#3d2514';
   ctx.fillRect(tree.x + 33, tree.y + 62, 4, 12);
 
-  // Layered canopy clusters
   const clusters = [
     { dx: -13, dy: 2, r: 21, c: '#173f2f' },
     { dx: 13, dy: 3, r: 20, c: '#1e4d39' },
@@ -1410,19 +1446,16 @@ function drawPlayer(p, opts = {}) {
   const x = p.x;
   const y = p.y - bob;
 
-  // Ground shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
   ctx.beginPath();
   ctx.ellipse(x + p.w / 2, p.y + p.h - 5, 12, 4.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Animated legs / boots
   const stride = Math.sin(p.walkPhase) * 4;
   ctx.fillStyle = '#3f2a1d';
   ctx.fillRect(x + 9, y + 29 + stride * 0.5, 5, 9);
   ctx.fillRect(x + 18, y + 29 - stride * 0.5, 5, 9);
 
-  // Body armor / robe
   if (cls.id === 'wizard') {
     ctx.fillStyle = '#4c1d95';
     ctx.beginPath();
@@ -1441,7 +1474,6 @@ function drawPlayer(p, opts = {}) {
     ctx.fillRect(x + 14, y + 25, 4, 3);
   }
 
-  // Head & headgear
   ctx.fillStyle = '#f1c27d';
   ctx.beginPath();
   ctx.arc(x + 16, y + 10, 7.5, 0, Math.PI * 2);
@@ -1467,7 +1499,6 @@ function drawPlayer(p, opts = {}) {
     ctx.fill();
   }
 
-  // Spawn shield ring
   if (shielded) {
     ctx.save();
     ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
@@ -1480,7 +1511,6 @@ function drawPlayer(p, opts = {}) {
     ctx.restore();
   }
 
-  // Block aura ring
   if (isBlocking) {
     ctx.save();
     ctx.strokeStyle = cls.blockColor;
@@ -1491,11 +1521,10 @@ function drawPlayer(p, opts = {}) {
     ctx.restore();
   }
 
-  // Weapon rendering
   ctx.save();
   ctx.translate(x + p.w / 2, y + 20);
   if (cls.id === 'basic_swordsman') {
-    const baseAngle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[p.facing || 'right'];
+    const baseAngle = getSwordsmanAngle(p);
     const swing = p.swingTimer || 0;
     const swingOffset = swing > 0 ? Math.sin((1 - swing / 0.2) * Math.PI) * 1.45 : 0;
 
@@ -1563,7 +1592,6 @@ function drawPlayer(p, opts = {}) {
   }
   ctx.restore();
 
-  // Username tag
   if (labelName) {
     ctx.save();
     ctx.font = 'bold 11px "Courier New", monospace';
@@ -1590,6 +1618,7 @@ function drawRemotePlayer(rp) {
       h: player.h,
       facing: rp.facing,
       aimAngle: rp.renderAim ?? rp.aimAngle,
+      useAimAngle: Boolean(rp.useAimAngle),
       walkPhase: rp.renderWalk ?? rp.walkPhase,
       swingTimer: rp.swingTimer,
       chargeSec: 0,
@@ -1603,7 +1632,6 @@ function drawRemotePlayer(rp) {
     }
   );
 
-  // Remote HP bar above name
   const maxHp = rp.maxHp || 100;
   const hp = Math.max(0, Math.min(maxHp, rp.hp ?? maxHp));
   const barW = 38;
@@ -1753,11 +1781,13 @@ function update(dt) {
           }
           for (const [rpId, rp] of remotePlayers.entries()) {
             if (rp.spawnProtected) continue;
-            const rpBox = { x: rp.x + 6, y: rp.y + 4, w: 20, h: 34 };
+            const rx = rp.renderX ?? rp.x;
+            const ry = rp.renderY ?? rp.y;
+            const rpBox = { x: rx + 4, y: ry + 2, w: 24, h: 36 };
             if (rectsOverlap(atkBox, rpBox)) {
               didHit = true;
               publishHitToPlayer(rpId, activeClass.weapon.damage, activeClass.weapon.damageType);
-              spawnPopup(rp.x + player.w / 2, rp.y - 8, `-${activeClass.weapon.damage}`, '#facc15');
+              spawnPopup(rx + player.w / 2, ry - 8, `-${activeClass.weapon.damage}`, '#facc15');
             }
           }
           if (didHit) {
@@ -1806,10 +1836,12 @@ function update(dt) {
       let hitRemote = false;
       for (const [rpId, rp] of remotePlayers.entries()) {
         if (rp.spawnProtected) continue;
-        const rpBox = { x: rp.x + 6, y: rp.y + 4, w: 20, h: 34 };
+        const rx = rp.renderX ?? rp.x;
+        const ry = rp.renderY ?? rp.y;
+        const rpBox = { x: rx + 4, y: ry + 2, w: 24, h: 36 };
         if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(rpBox, pr.radius))) {
           publishHitToPlayer(rpId, pr.damage, pr.damageType);
-          spawnPopup(rp.x + player.w / 2, rp.y - 8, `-${pr.damage}`, pr.damageType === 'magical' ? '#c084fc' : '#facc15');
+          spawnPopup(rx + player.w / 2, ry - 8, `-${pr.damage}`, pr.damageType === 'magical' ? '#c084fc' : '#facc15');
           if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
           gainXP(5);
           hitRemote = true;
@@ -1856,7 +1888,10 @@ function update(dt) {
   player.vy = 0;
 
   if (dx !== 0 || dy !== 0) {
-    player.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+    // Only overwrite facing from movement when not actively aiming with the touch stick
+    if (!(touchMode && touchAimActive)) {
+      player.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down');
+    }
     const len = Math.hypot(dx, dy);
     const dirX = dx / len;
     const dirY = dy / len;
@@ -1890,8 +1925,14 @@ function update(dt) {
     if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
   }
 
+  // Heartbeat keeps idle players visible on other devices without disappearing
   mpSendTimer += dt;
-  if (mpSendTimer >= 0.05) {
+  mpHeartbeatTimer += dt;
+  if (mpHeartbeatTimer >= HEARTBEAT_INTERVAL_SEC) {
+    mpHeartbeatTimer = 0;
+    mpSendTimer = 0;
+    publishPlayerState(true);
+  } else if (mpSendTimer >= 0.05) {
     mpSendTimer = 0;
     publishPlayerState(false);
   }
@@ -1934,7 +1975,7 @@ function render(nowMs) {
       else if (item.kind === 'rock') drawRock(item.data);
       else if (item.kind === 'dummy') drawDummy(item.data);
       else if (item.kind === 'remote') drawRemotePlayer(item.data);
-      else drawPlayer(item.data, { shielded: isSpawnProtected() });
+      else drawPlayer({ ...item.data, useAimAngle: touchMode && hasTouchAimed }, { shielded: isSpawnProtected() });
     }
 
     drawProjectiles();

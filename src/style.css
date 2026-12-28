@@ -64,6 +64,10 @@ body.playing-ranged #game-canvas {
   z-index: 50;
 }
 
+.auth-backdrop {
+  z-index: 60;
+}
+
 .modal-card {
   width: 100%;
   background: linear-gradient(180deg, #0f172a 0%, #0b1220 100%);
@@ -236,6 +240,7 @@ body.playing-ranged #game-canvas {
   text-align: left;
   font-family: inherit;
   cursor: pointer;
+  min-width: 0;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -362,6 +367,7 @@ body.playing-ranged #game-canvas {
   border-radius: 6px;
   background: rgba(7, 13, 22, 0.55);
   border: 1px solid rgba(51, 65, 85, 0.7);
+  overflow-wrap: break-word;
 }
 
 .stat-bars {
@@ -452,13 +458,107 @@ body.playing-ranged #game-canvas {
   background: rgba(30, 41, 59, 0.85);
 }
 
-@media (max-width: 720px) {
+/* --- Compact Horizontal Layout on Mobile Portrait & Landscape (No Scrolling) --- */
+@media (max-width: 720px), (max-height: 520px) {
+  .modal-backdrop {
+    padding: 8px;
+  }
+
+  .mp-status {
+    top: 8px;
+    left: 8px;
+    padding: 5px 8px;
+    font-size: 9.5px;
+  }
+
+  .hud-top-right {
+    top: 8px;
+    right: 8px;
+    width: 210px;
+    padding: 8px 9px;
+  }
+
   .class-modal {
-    max-height: 92vh;
-    overflow-y: auto;
+    max-width: 100%;
+    padding: 12px 10px;
+    gap: 10px;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .class-modal h2 {
+    font-size: 16px;
+  }
+
+  .class-modal-header p {
+    font-size: 10px;
   }
 
   .class-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .class-card {
+    padding: 8px 6px;
+    gap: 6px;
+    border-radius: 8px;
+  }
+
+  .selected-badge {
+    top: 4px;
+    right: 4px;
+    font-size: 7px;
+    padding: 1px 4px;
+  }
+
+  .class-icon {
+    height: 46px;
+  }
+
+  .class-icon svg {
+    width: 36px;
+    height: 36px;
+  }
+
+  .class-card-top {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 3px;
+  }
+
+  .class-card-top h3 {
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  .role-pill {
+    font-size: 7.5px;
+    padding: 1px 4px;
+  }
+
+  .class-desc {
+    display: none;
+  }
+
+  .class-specs {
+    font-size: 8.5px;
+    line-height: 1.3;
+    padding: 5px;
+  }
+
+  .stat-bars {
+    gap: 3px;
+  }
+
+  .stat-row {
+    grid-template-columns: 22px 1fr;
+    gap: 4px;
+    font-size: 8px;
+  }
+
+  .stat-track {
+    height: 4px;
   }
 }
