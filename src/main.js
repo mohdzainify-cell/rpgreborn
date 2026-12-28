@@ -7,7 +7,7 @@ const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const FIREBASE_DB_URL = (import.meta.env.VITE_FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, '');
 
 const NAME_CHANGE_COOLDOWN_MS = 14 * 24 * 60 * 60 * 1000;
-const STALE_PLAYER_MS = 3500;
+const STALE_PLAYER_MS = 6000;
 
 const CLASSES = {
   basic_swordsman: {
@@ -343,12 +343,14 @@ const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
 
-// --- General Multiplayer (Firebase Realtime Database SSE + REST) ---
+// --- General Multiplayer (Firebase Realtime Database SSE + Polling Fallback) ---
 const remotePlayers = new Map();
 const seenProjIds = new Set();
 const seenHitIds = new Set();
 const clientId = createTabId();
 let mpSendTimer = 0;
+let mpPollTimer = 0;
+let mpLastError = '';
 
 function pruneStaleRemotePlayers() {
   const now = Date.now();
@@ -380,24 +382,75 @@ function buildPlayerPayload() {
 
 function updateLobbyStatus() {
   if (!FIREBASE_DB_URL) {
-    mpStatusEl.textContent = 'Solo (set VITE_FIREBASE_DATABASE_URL for global multiplayer)';
+    mpStatusEl.textContent = 'Solo (missing VITE_FIREBASE_DATABASE_URL)';
     return;
   }
   pruneStaleRemotePlayers();
+  if (mpLastError) {
+    mpStatusEl.textContent = `Global Arena · ${mpLastError}`;
+    return;
+  }
   mpStatusEl.textContent = `Global Arena · ${remotePlayers.size + 1} online`;
 }
 
 async function publishPlayerState() {
   if (!FIREBASE_DB_URL) return;
   try {
-    await fetch(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json`, {
+    const res = await fetch(`${FIREBASE_DB_URL}/arena/players/${encodeURIComponent(clientId)}.json`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(buildPlayerPayload()),
       keepalive: true,
     });
+    if (!res.ok) {
+      mpLastError = `DB HTTP ${res.status}`;
+    } else {
+      mpLastError = '';
+    }
   } catch {
-    // Ignore transient network hiccups
+    mpLastError = 'DB network error';
+  }
+}
+
+async function pollArenaSnapshot() {
+  if (!FIREBASE_DB_URL) return;
+  try {
+    const res = await fetch(`${FIREBASE_DB_URL}/arena.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) {
+      mpLastError = `DB HTTP ${res.status}`;
+      updateLobbyStatus();
+      return;
+    }
+    mpLastError = '';
+    const snap = await res.json();
+    const playersMap = snap?.players || {};
+    remotePlayers.clear();
+    for (const [id, rp] of Object.entries(playersMap)) {
+      if (id !== clientId && rp) remotePlayers.set(id, rp);
+    }
+
+    const projMap = snap?.projectiles || {};
+    const cutoff = Date.now() - 4000;
+    for (const [id, pr] of Object.entries(projMap)) {
+      if (!pr || pr.ownerId === clientId || seenProjIds.has(id) || (pr.createdAt || 0) < cutoff) continue;
+      seenProjIds.add(id);
+      projectiles.push(pr);
+    }
+
+    const hitsMap = snap?.hits || {};
+    const hitCutoff = Date.now() - 5000;
+    for (const [id, hit] of Object.entries(hitsMap)) {
+      if (!hit || seenHitIds.has(id) || (hit.createdAt || 0) < hitCutoff) continue;
+      seenHitIds.add(id);
+      if (hit.targetId === clientId) {
+        applyDamageToPlayer(hit.amount, hit.damageType);
+        publishPlayerState();
+      }
+    }
+    updateLobbyStatus();
+  } catch {
+    mpLastError = 'DB poll error';
+    updateLobbyStatus();
   }
 }
 
@@ -456,71 +509,7 @@ function startGlobalArenaSync() {
   }
 
   publishPlayerState();
-
-  const playersSource = new EventSource(`${FIREBASE_DB_URL}/arena/players.json`);
-  playersSource.addEventListener('put', (event) => {
-    const payload = JSON.parse(event.data || 'null');
-    if (!payload) return;
-    if (payload.path === '/') {
-      remotePlayers.clear();
-      const map = payload.data || {};
-      for (const [id, rp] of Object.entries(map)) {
-        if (id !== clientId && rp) remotePlayers.set(id, rp);
-      }
-    } else {
-      const id = payload.path.replace(/^\/+/, '');
-      if (!id || id === clientId) return;
-      if (payload.data) remotePlayers.set(id, payload.data);
-      else remotePlayers.delete(id);
-    }
-    updateLobbyStatus();
-  });
-  playersSource.addEventListener('patch', (event) => {
-    const payload = JSON.parse(event.data || 'null');
-    const map = payload?.data || {};
-    for (const [id, rp] of Object.entries(map)) {
-      if (id === clientId) continue;
-      if (rp) remotePlayers.set(id, rp);
-      else remotePlayers.delete(id);
-    }
-    updateLobbyStatus();
-  });
-
-  const projSource = new EventSource(`${FIREBASE_DB_URL}/arena/projectiles.json`);
-  const handleProjEvent = (event) => {
-    if (document.visibilityState !== 'visible') return;
-    const payload = JSON.parse(event.data || 'null');
-    const data = payload?.data;
-    if (!data) return;
-    const entries = payload.path === '/' ? Object.entries(data) : [[payload.path.replace(/^\/+/, ''), data]];
-    const cutoff = Date.now() - 4000;
-    for (const [id, pr] of entries) {
-      if (!pr || pr.ownerId === clientId || seenProjIds.has(id) || (pr.createdAt || 0) < cutoff) continue;
-      seenProjIds.add(id);
-      projectiles.push(pr);
-    }
-  };
-  projSource.addEventListener('put', handleProjEvent);
-  projSource.addEventListener('patch', handleProjEvent);
-
-  const hitsSource = new EventSource(`${FIREBASE_DB_URL}/arena/hits.json`);
-  const handleHitEvent = (event) => {
-    const payload = JSON.parse(event.data || 'null');
-    const data = payload?.data;
-    if (!data) return;
-    const entries = payload.path === '/' ? Object.entries(data) : [[payload.path.replace(/^\/+/, ''), data]];
-    const cutoff = Date.now() - 5000;
-    for (const [id, hit] of entries) {
-      if (!hit || seenHitIds.has(id) || (hit.createdAt || 0) < cutoff) continue;
-      seenHitIds.add(id);
-      if (hit.targetId === clientId) {
-        applyDamageToPlayer(hit.amount, hit.damageType);
-        publishPlayerState();
-      }
-    }
-  };
-  hitsSource.addEventListener('put', handleHitEvent);
-  hitsSource.addEventListener('patch', handleHitEvent);
+  pollArenaSnapshot();
 
   const cleanup = () => {
     removePlayerState();
@@ -535,9 +524,8 @@ function startGlobalArenaSync() {
     if (document.visibilityState === 'visible') {
       projectiles.length = 0;
       lastTime = performance.now();
-      pruneStaleRemotePlayers();
-      updateLobbyStatus();
       publishPlayerState();
+      pollArenaSnapshot();
     }
   });
 }
@@ -1230,10 +1218,14 @@ function update(dt) {
 
   if (FIREBASE_DB_URL) {
     mpSendTimer += dt;
-    if (mpSendTimer >= 0.08) {
+    mpPollTimer += dt;
+    if (mpSendTimer >= 0.25) {
       mpSendTimer = 0;
       publishPlayerState();
-      updateLobbyStatus();
+    }
+    if (mpPollTimer >= 1.2) {
+      mpPollTimer = 0;
+      pollArenaSnapshot();
     }
   }
 }
