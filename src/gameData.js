@@ -20,8 +20,9 @@ export const MAX_BAG_ITEMS = 24;
 export const HOTBAR_SLOTS = 5;
 export const POTION_MAX_STACK = 3;
 export const SPIDER_WEB_MAX_HP = 10;
-export const WIZARD_UNLOCK_LEVEL = 10;
+export const WIZARD_UNLOCK_LEVEL = 5;
 export const WIZARD_UNLOCK_COINS = 100;
+export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 export const VIEW_W = 960;
 export const VIEW_H = 540;
@@ -66,7 +67,6 @@ export const SHOPS = [
   },
 ];
 
-// Matches server SOLID_OBSTACLES: { x: 1898, y: 1460, w: 84, h: 42 }
 export const QUEST_MASTER = {
   id: 'quest_master',
   name: 'Quest Master',
@@ -133,14 +133,31 @@ export const QUEST_DEFS = {
   },
 };
 
-// Matches server SOLID_OBSTACLES pixel-for-pixel (hit box = { x + 24, y + 72, w: 28, h: 18 })
+export function getTodayIST(nowMs = Date.now()) {
+  return new Date(nowMs + IST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+export function getMsUntilNextISTMidnight(nowMs = Date.now()) {
+  const istNow = nowMs + IST_OFFSET_MS;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const nextMidnightIst = (Math.floor(istNow / dayMs) + 1) * dayMs;
+  return Math.max(0, nextMidnightIst - istNow);
+}
+
+export function formatCountdown(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+}
+
+// Matches server SOLID_OBSTACLES pixel-for-pixel
 export const TREES = [
-  // Town decorative trees
   { x: 1680, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 2444, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 1690, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 2434, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  // Wilderness trees
   { x: 420, y: 340, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 1020, y: 300, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 1840, y: 260, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
@@ -161,7 +178,6 @@ export const TREES = [
   { x: 3480, y: 2240, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
 ];
 
-// Matches server SOLID_OBSTACLES pixel-for-pixel
 export const ROCKS = [
   { x: 1360, y: 1180, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
   { x: 2820, y: 1140, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
@@ -173,7 +189,6 @@ export const ROCKS = [
   { x: 3320, y: 680, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
 ];
 
-// Matches server SOLID_OBSTACLES: { x: 2648, y: 1354, w: 16, h: 16 }
 export const DUMMY_INIT = {
   x: 2640,
   y: 1330,
@@ -405,8 +420,8 @@ export const MOB_VISUALS = {
     coinDrop: 6,
     radius: 15,
     minSafeZoneDist: 420,
-    bodyColor: '#3b0764',
-    rimColor: '#1e1b4b',
+    bodyColor: '#581c87',
+    rimColor: '#090d16',
     accentColor: '#ef4444',
     minimapColor: '#f43f5e',
   },

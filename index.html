@@ -80,7 +80,7 @@
       <div class="modal-card death-card">
         <h2>You Died</h2>
         <p id="death-killer" class="death-killer">Defeated in the wilderness.</p>
-        <p id="death-loss" class="death-loss">Kept 25% XP &amp; 75% coins · Dropped all items</p>
+        <p id="death-loss" class="death-loss">Kept 25% XP, 75% coins &amp; gear · Dropped potions</p>
         <button type="button" id="respawn-btn" class="hud-btn danger-primary">Respawn in Town (3s Shield)</button>
       </div>
     </div>
@@ -145,13 +145,13 @@
         <div class="inv-header">
           <div>
             <h2>Quest Master</h2>
-            <p class="inv-subtitle">Accept bounties, hunt monsters, return here to claim coins &amp; XP. Press <strong>E</strong> to close.</p>
+            <p class="inv-subtitle">1-time daily bounties — resets at <strong>12:00 AM IST</strong>. Press <strong>E</strong> to close.</p>
           </div>
           <span id="quest-status-pill" class="inv-count-pill quest-pill">No Active Quest</span>
         </div>
 
         <div id="quest-active-box" class="quest-active-box hidden"></div>
-        <div class="inv-section-label">Available Quests</div>
+        <div class="inv-section-label">Daily Quests</div>
         <div id="quest-list" class="quest-list"></div>
         <p id="quest-msg" class="inv-msg"></p>
         <button type="button" id="close-quest-btn" class="hud-btn">Close</button>
@@ -230,7 +230,7 @@
             <span class="selected-badge">SELECTED</span>
             <div id="wizard-lock-overlay" class="wizard-lock-overlay hidden">
               <span class="wizard-lock-title">LOCKED</span>
-              <span id="wizard-req-text" class="wizard-req-text">Requires LVL 10 &amp; 100 Coins</span>
+              <span id="wizard-req-text" class="wizard-req-text">Requires LVL 5 &amp; 100 Coins</span>
             </div>
             <div class="class-icon wizard-icon">
               <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
@@ -254,7 +254,7 @@
             <div class="class-specs">
               <div><strong>Weapon:</strong> Oak Staff (3.5 magic · 2s CD)</div>
               <div><strong>Armor:</strong> Robe (5% Magic)</div>
-              <div><strong>Unlock:</strong> LVL 10 &amp; 100 Coins</div>
+              <div><strong>Unlock:</strong> LVL 5 &amp; 100 Coins</div>
             </div>
             <div class="stat-bars">
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:58%;"></div></div></div>

@@ -3744,3 +3744,526 @@ function loop(nowMs) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+    vy: Math.sin(shotAngle) * speed,
+    angle: shotAngle,
+    damage: dmg,
+    damageType: 'physical',
+    radius: 5,
+    traveled: 0,
+    maxDist: getBowRange(w, clamped),
+  };
+  projectiles.push(proj);
+  publishProjectile(proj);
+  player.cooldownTimer = w.cooldown;
+}
+
+function castArcaneBolt() {
+  const w = getActiveWeapon();
+  if (w.id !== 'oak_staff' || isDead || isDying || isSpawnProtected() || isBlockingNow() || isPlayerInSafeZone()) return;
+
+  if (player.webHp > 0) {
+    damageOwnWeb(w.damage);
+    player.cooldownTimer = w.cooldown;
+    return;
+  }
+
+  const shotAngle = getShotAngle();
+  const speed = 310;
+  const proj = {
+    kind: 'arcane_bolt',
+    x: player.x + player.w / 2 + Math.cos(shotAngle) * 14,
+    y: player.y + 20 + Math.sin(shotAngle) * 14,
+    vx: Math.cos(shotAngle) * speed,
+    vy: Math.sin(shotAngle) * speed,
+    angle: shotAngle,
+    damage: w.damage,
+    damageType: 'magical',
+    radius: 7,
+    splashRadius: w.splashRadius,
+    traveled: 0,
+    maxDist: w.range,
+  };
+  projectiles.push(proj);
+  publishProjectile(proj);
+  player.cooldownTimer = w.cooldown;
+}
+
+// --- Update & Render Loop ---
+function update(dt) {
+  for (let i = spellBursts.length - 1; i >= 0; i -= 1) {
+    spellBursts[i].life -= dt;
+    if (spellBursts[i].life <= 0) spellBursts.splice(i, 1);
+  }
+  for (let i = damagePopups.length - 1; i >= 0; i -= 1) {
+    damagePopups[i].y -= 30 * dt;
+    damagePopups[i].life -= dt;
+    if (damagePopups[i].life <= 0) damagePopups.splice(i, 1);
+  }
+  if (player.hurtFlashTimer > 0) player.hurtFlashTimer = Math.max(0, player.hurtFlashTimer - dt);
+  updateCombatBadgeUI();
+
+  // Refresh IST countdown pill once per second while Quest Master modal is open
+  questCountdownTimer += dt;
+  if (questCountdownTimer >= 1) {
+    questCountdownTimer = 0;
+    syncLocalQuestDay();
+    if (questMenuOpen && !activeQuest) {
+      questStatusPillEl.textContent = `Reset ${formatCountdown(getMsUntilNextISTMidnight())}`;
+    }
+  }
+
+  const zInfo = getZoneInfo(player.x + player.w / 2, player.y + player.h / 2);
+  zoneLabelEl.textContent = zInfo.label;
+  zoneLabelEl.classList.toggle('danger', zInfo.danger);
+
+  if (isDying) {
+    deathAnimElapsed += dt;
+    if (deathAnimElapsed >= DEATH_ANIM_SEC) {
+      isDying = false;
+      isDead = true;
+      deathKillerEl.textContent = pendingDeathSummary?.killerText || 'Defeated in the wilderness.';
+      deathLossEl.textContent =
+        pendingDeathSummary?.lossText || 'Kept 25% XP, 75% coins & gear · Dropped potions';
+      deathMenuEl.classList.remove('hidden');
+      refreshCursorState();
+      updateLobbyStatus();
+    }
+  }
+
+  const posA = Math.min(1, dt * 16);
+  const aimA = Math.min(1, dt * 20);
+  for (const rp of remotePlayers.values()) {
+    if (rp.dead) {
+      rp.deathAnim = Math.min(REMOTE_DEATH_ANIM_SEC, (rp.deathAnim || 0) + dt);
+      continue;
+    }
+    const tx = (rp.x ?? 0) + (rp.vx || 0) * Math.min(dt, 0.05);
+    const ty = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05);
+    rp.renderX = (rp.renderX ?? tx) + (tx - (rp.renderX ?? tx)) * posA;
+    rp.renderY = (rp.renderY ?? ty) + (ty - (rp.renderY ?? ty)) * posA;
+    rp.renderAim =
+      (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA;
+    rp.renderWalk = Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0;
+    if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
+  }
+
+  const mobA = Math.min(1, dt * 12);
+  for (const m of mobs.values()) {
+    if (!m.alive) {
+      m.deathFade = Math.max(0, (m.deathFade || 0) - dt);
+      continue;
+    }
+    const tx = (m.x ?? 0) + (m.vx || 0) * Math.min(dt, 0.05);
+    const ty = (m.y ?? 0) + (m.vy || 0) * Math.min(dt, 0.05);
+    m.renderX = (m.renderX ?? tx) + (tx - (m.renderX ?? tx)) * mobA;
+    m.renderY = (m.renderY ?? ty) + (ty - (m.renderY ?? ty)) * mobA;
+    m.hopPhase = (m.hopPhase || 0) + (Math.hypot(m.vx || 0, m.vy || 0) > 4 ? 7.5 : 3.2) * dt;
+    if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
+  }
+
+  // Contextual proximity check for Shops and Quest Master
+  nearShop = null;
+  nearQuestMaster = false;
+  if (isLoggedIn && !isDead && !isDying) {
+    const px = player.x + player.w / 2;
+    const py = player.y + player.h / 2;
+    for (const shop of SHOPS) {
+      if (Math.hypot(px - shop.doorX, py - shop.doorY) <= shop.interactRadius) {
+        nearShop = shop;
+        break;
+      }
+    }
+    if (!nearShop && Math.hypot(px - QUEST_MASTER.standX, py - QUEST_MASTER.standY) <= QUEST_MASTER.interactRadius) {
+      nearQuestMaster = true;
+    }
+  }
+
+  if (nearShop && !isAnyMenuOpen()) {
+    interactPromptEl.classList.remove('hidden', 'quest-prompt');
+    interactPromptEl.innerHTML = touchMode
+      ? `Tap to open <strong>${nearShop.name}</strong>`
+      : `Press <strong>E</strong> to open ${nearShop.name}`;
+  } else if (nearQuestMaster && !isAnyMenuOpen()) {
+    interactPromptEl.classList.remove('hidden');
+    interactPromptEl.classList.add('quest-prompt');
+    const actionLabel = isActiveQuestReady() ? 'claim reward from' : 'talk to';
+    interactPromptEl.innerHTML = touchMode
+      ? `Tap to ${actionLabel} <strong>Quest Master</strong>`
+      : `Press <strong>E</strong> to ${actionLabel} Quest Master`;
+  } else {
+    interactPromptEl.classList.add('hidden');
+    interactPromptEl.classList.remove('quest-prompt');
+  }
+
+  if (isAnyMenuOpen() || wsKicked) return;
+
+  if (player.cooldownTimer > 0) player.cooldownTimer = Math.max(0, player.cooldownTimer - dt);
+  if (dummy.hurtTimer > 0) dummy.hurtTimer = Math.max(0, dummy.hurtTimer - dt);
+
+  if (player.blockTimer > 0) {
+    player.blockTimer -= dt;
+    if (player.blockTimer <= 0) {
+      player.blockTimer = 0;
+      input.block = false;
+      player.blockCooldownTimer = BLOCK_COOLDOWN_SEC;
+      publishPlayerState(true);
+    }
+  } else if (player.blockCooldownTimer > 0) {
+    player.blockCooldownTimer = Math.max(0, player.blockCooldownTimer - dt);
+  }
+  syncBlockButtonUI();
+
+  const shieldedNow = isSpawnProtected();
+  const inSafeZone = isPlayerInSafeZone();
+  if (wasSpawnProtected && !shieldedNow) {
+    wasSpawnProtected = false;
+    publishPlayerState(true);
+    updateLobbyStatus();
+  }
+
+  player.aimAngle =
+    touchMode && (touchAimActive || hasTouchAimed)
+      ? touchAimAngle
+      : Math.atan2(mouseWorldY - (player.y + 20), mouseWorldX - (player.x + player.w / 2));
+
+  const w = getActiveWeapon();
+  if (inSafeZone) {
+    cdLabelEl.textContent = 'Safe Town (No PvP)';
+    cdLabelEl.style.color = '#4ade80';
+  } else if (player.webHp > 0) {
+    cdLabelEl.textContent = `Webbed! (${player.webHp} dmg left)`;
+    cdLabelEl.style.color = '#facc15';
+  } else if (shieldedNow) {
+    cdLabelEl.textContent = `Spawn Shield: ${((spawnProtectedUntil - Date.now()) / 1000).toFixed(1)}s`;
+    cdLabelEl.style.color = '#38bdf8';
+  } else if (isBlockingNow()) {
+    cdLabelEl.textContent = 'Attack Locked (Shield)';
+    cdLabelEl.style.color = '#60a5fa';
+  } else if (player.cooldownTimer > 0) {
+    cdLabelEl.textContent = `Cooldown: ${player.cooldownTimer.toFixed(1)}s`;
+    cdLabelEl.style.color = '#fb7185';
+  } else if (isBowWeapon(w) && player.chargeSec > 0) {
+    const maxC = w.maxChargeSec || 2.5;
+    const bonusPct = Math.round(player.chargeSec * 8);
+    cdLabelEl.textContent =
+      player.chargeSec >= maxC ? 'MAX CHARGE (+20%)' : `Charging: ${player.chargeSec.toFixed(1)}s (+${bonusPct}%)`;
+    cdLabelEl.style.color =
+      player.chargeSec >= maxC ? '#f87171' : player.chargeSec / maxC >= 0.42 ? '#facc15' : '#4ade80';
+  } else {
+    cdLabelEl.textContent = 'Ready';
+    cdLabelEl.style.color = '#4ade80';
+  }
+
+  const canAttack = !inSafeZone && !shieldedNow && !isBlockingNow() && !isDead && !isDying;
+
+  if (canAttack) {
+    if (isMeleeWeapon(w)) {
+      if (input.attack && player.swingTimer <= 0 && player.cooldownTimer <= 0) {
+        player.swingTimer = 0.2;
+        player.cooldownTimer = w.cooldown;
+        player.hitAppliedThisSwing = false;
+        publishPlayerState(true);
+      }
+      if (player.swingTimer > 0) {
+        if (!player.hitAppliedThisSwing) {
+          if (player.webHp > 0) {
+            damageOwnWeb(w.damage);
+            player.hitAppliedThisSwing = true;
+          } else {
+            const atkBox = getAttackBox();
+            let didHit = false;
+            if (rectsOverlap(atkBox, getHurtbox(dummy))) {
+              didHit = true;
+              dummy.hurtTimer = 0.14;
+              spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${w.damage}`, '#facc15');
+            }
+            for (const [rpId, rp] of remotePlayers.entries()) {
+              if (rp.spawnProtected || rp.dead) continue;
+              const rpBox = { x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 };
+              if (rectsOverlap(atkBox, rpBox)) {
+                didHit = true;
+                publishHitToPlayer(rpId, rp, w.damage, w.damageType, 'melee');
+              }
+            }
+            for (const m of mobs.values()) {
+              if (!m.alive) continue;
+              const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius;
+              const mBox = { x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 };
+              if (rectsOverlap(atkBox, mBox)) {
+                didHit = true;
+                publishMobHit(m, w.damage, w.damageType, 'melee');
+              }
+            }
+            if (didHit) player.hitAppliedThisSwing = true;
+          }
+        }
+        player.swingTimer = Math.max(0, player.swingTimer - dt);
+      }
+    } else if (isBowWeapon(w)) {
+      const maxC = w.maxChargeSec || 2.5;
+      if (input.attack && player.cooldownTimer <= 0) {
+        player.chargeSec = Math.min(maxC, player.chargeSec + dt);
+      } else if (
+        !touchMode &&
+        player.wasAttackHeld &&
+        !input.attack &&
+        player.chargeSec > 0 &&
+        player.cooldownTimer <= 0
+      ) {
+        fireArrow(player.chargeSec);
+        player.chargeSec = 0;
+      } else if (!input.attack) {
+        player.chargeSec = 0;
+      }
+    } else if (w.id === 'oak_staff' && !touchMode && input.attack && player.cooldownTimer <= 0) {
+      castArcaneBolt();
+    }
+  } else {
+    player.chargeSec = 0;
+    if (player.swingTimer > 0 && (isBlockingNow() || inSafeZone)) player.swingTimer = 0;
+  }
+  player.wasAttackHeld = input.attack;
+
+  const dummyHurt = getHurtbox(dummy);
+  const obstacles = getObstacleBoxes();
+
+  for (let i = projectiles.length - 1; i >= 0; i -= 1) {
+    const pr = projectiles[i];
+    const prevX = pr.x;
+    const prevY = pr.y;
+    pr.x += pr.vx * dt;
+    pr.y += pr.vy * dt;
+    pr.traveled += Math.hypot(pr.vx * dt, pr.vy * dt);
+    const own = !pr.ownerId || pr.ownerId === clientId;
+
+    if (isPointInSafeZone(pr.x, pr.y, 0)) {
+      if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius * 0.6, '#a855f7');
+      projectiles.splice(i, 1);
+      continue;
+    }
+
+    if (own && !shieldedNow && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
+      dummy.hurtTimer = 0.14;
+      spawnPopup(
+        dummy.x + dummy.w / 2,
+        dummy.y - 6,
+        `-${pr.damage}`,
+        pr.damageType === 'magical' ? '#c084fc' : '#facc15'
+      );
+      if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
+      projectiles.splice(i, 1);
+      continue;
+    }
+
+    if (own && !shieldedNow) {
+      let hit = false;
+      for (const [rpId, rp] of remotePlayers.entries()) {
+        if (rp.spawnProtected || rp.dead) continue;
+        const rpBox = { x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 };
+        if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(rpBox, pr.radius))) {
+          publishHitToPlayer(rpId, rp, pr.damage, pr.damageType, 'projectile');
+          if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        projectiles.splice(i, 1);
+        continue;
+      }
+
+      for (const m of mobs.values()) {
+        if (!m.alive) continue;
+        const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius;
+        const mBox = { x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 };
+        if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(mBox, pr.radius))) {
+          publishMobHit(m, pr.damage, pr.damageType, 'projectile');
+          if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
+          hit = true;
+          break;
+        }
+      }
+      if (hit) {
+        projectiles.splice(i, 1);
+        continue;
+      }
+    }
+
+    const hitObs = obstacles.some((o) =>
+      segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(o, pr.radius * 0.5))
+    );
+    const outBounds =
+      pr.traveled >= pr.maxDist ||
+      pr.x < WORLD_BORDER.x ||
+      pr.x > WORLD_BORDER.x + WORLD_BORDER.w ||
+      pr.y < WORLD_BORDER.y ||
+      pr.y > WORLD_BORDER.y + WORLD_BORDER.h;
+
+    if (hitObs || outBounds) {
+      if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius * 0.7, '#a855f7');
+      projectiles.splice(i, 1);
+    }
+  }
+
+  let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  let dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+  const solids = getSolidBoxes();
+  const moveSpeed = isBlockingNow() ? activeClass.speed * 0.55 : activeClass.speed;
+  player.vx = 0;
+  player.vy = 0;
+
+  if (player.webHp <= 0 && (dx !== 0 || dy !== 0)) {
+    if (!(touchMode && touchAimActive)) {
+      player.facing =
+        Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+    }
+    const len = Math.hypot(dx, dy);
+    const dirX = dx / len;
+    const dirY = dy / len;
+    const combatLocked = isInCombat();
+
+    const canOccupy = (nx, ny) => {
+      const box = getHitbox({ ...player, x: nx, y: ny });
+      if (
+        box.x < WORLD_BORDER.x + 2 ||
+        box.x + box.w > WORLD_BORDER.x + WORLD_BORDER.w - 2 ||
+        box.y < WORLD_BORDER.y + 2 ||
+        box.y + box.h > WORLD_BORDER.y + WORLD_BORDER.h - 2
+      ) {
+        return false;
+      }
+      if (combatLocked && isPointInSafeZone(nx + player.w / 2, ny + player.h / 2, 4)) {
+        if (Date.now() - lastSafeBlockWarnAt > 1200) {
+          lastSafeBlockWarnAt = Date.now();
+          spawnPopup(player.x + player.w / 2, player.y - 38, 'COMBAT: NO SAFE ZONE', '#f87171');
+        }
+        return false;
+      }
+      return !solids.some((s) => rectsOverlap(box, s));
+    };
+
+    const nextX = player.x + dirX * moveSpeed * dt;
+    if (canOccupy(nextX, player.y)) {
+      player.x = nextX;
+      player.vx = dirX * moveSpeed;
+    }
+
+    const nextY = player.y + dirY * moveSpeed * dt;
+    if (canOccupy(player.x, nextY)) {
+      player.y = nextY;
+      player.vy = dirY * moveSpeed;
+    }
+    player.walkPhase += 12 * dt;
+  } else {
+    player.walkPhase = 0;
+  }
+
+  mpSendTimer += dt;
+  mpHeartbeatTimer += dt;
+  if (mpHeartbeatTimer >= HEARTBEAT_INTERVAL_SEC) {
+    mpHeartbeatTimer = 0;
+    mpSendTimer = 0;
+    publishPlayerState(true);
+  } else if (mpSendTimer >= 0.05) {
+    mpSendTimer = 0;
+    publishPlayerState(false);
+  }
+}
+
+function render(nowMs) {
+  const eqW = getEquippedItem('weapon');
+  const eqA = getEquippedItem('armor');
+  const activeWeapon = getActiveWeapon();
+
+  const renderState = {
+    isLoggedIn,
+    player,
+    dummy,
+    mobs,
+    remotePlayers,
+    droppedCoins,
+    droppedItems,
+    projectiles,
+    spellBursts,
+    damagePopups,
+    nearShop,
+    nearQuestMaster,
+    hasActiveQuest: Boolean(activeQuest),
+    questReady: isActiveQuestReady(),
+    activeClass,
+    activeWeapon,
+    equippedWeaponId: eqW ? eqW.itemId : null,
+    equippedArmorId: eqA ? eqA.itemId : null,
+    isBlockingNow: isBlockingNow(),
+    isSpawnProtected: isSpawnProtected(),
+    inSafeZone: isPlayerInSafeZone(),
+    inCombat: isInCombat(),
+    isDying,
+    isDead,
+    deathAnimElapsed,
+    username: profile?.username || '',
+    touchMode,
+    hasTouchAimed,
+    aimStickPulled,
+    shotAngle: getShotAngle(),
+    anyMenuOpen: isAnyMenuOpen(),
+    mouseWorldX,
+    mouseWorldY,
+    showHitboxes,
+    solids: getSolidBoxes(),
+    attackBox: player.swingTimer > 0 && isMeleeWeapon(activeWeapon) ? getAttackBox() : null,
+  };
+
+  viewTransform = renderWorld(ctx, canvas, renderState, nowMs);
+  renderMinimap(minimapCtx, minimapCanvas, renderState);
+}
+
+// --- Startup Initialization ---
+if (profile) {
+  profile = ensureInventoryShape(profile);
+  wizardUnlocked = Boolean(profile.wizardUnlocked);
+  activeClass = CLASSES[profile.classId] || CLASSES.basic_swordsman;
+  player.level = Math.max(1, Math.floor(Number(profile.level) || 1));
+  player.xp = Math.max(0, Math.floor(Number(profile.xp) || 0));
+  player.xpToNext = getXpToNext(player.level);
+  player.coins = ceilCoins(profile.coins);
+  player.inventory = profile.inventory;
+  player.equipped = profile.equipped;
+  player.hotbar = profile.hotbar;
+  activeQuest = profile.activeQuest;
+  completedQuests = profile.completedQuests;
+  completedDayIST = profile.completedDayIST;
+}
+
+updateHpUI();
+updateXpUI();
+updateCoinsUI();
+updateCombatBadgeUI();
+syncHudClassInfo();
+syncAuthStageUI();
+renderHotbarUI();
+renderQuestTrackerUI();
+
+if (isLoggedIn) {
+  setAuthOpen(false);
+  setClassMenuOpen(true, true);
+  spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
+  wasSpawnProtected = true;
+  connectArenaSocket();
+} else {
+  setClassMenuOpen(false);
+  setAuthOpen(true);
+  updateLobbyStatus();
+}
+
+initGoogleSignIn(0);
+
+let lastTime = performance.now();
+function loop(nowMs) {
+  const dt = Math.min(0.05, (nowMs - lastTime) / 1000);
+  lastTime = nowMs;
+  update(dt);
+  render(nowMs);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
