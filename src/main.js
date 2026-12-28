@@ -13,7 +13,7 @@ const ARENA_WS_URL = (
 ).trim();
 
 const MAX_LOGIN_ATTEMPTS = 7;
-const LOCKOUT_DURATION_MS = 5 * 60 * 1000; // 5 minutes
+const LOCKOUT_DURATION_MS = 5 * 60 * 1000;
 const SPAWN_PROTECTION_MS = 3000;
 const STALE_PLAYER_MS = 15000;
 
@@ -199,7 +199,7 @@ const touchMode = isTabletOrTouchDevice();
 const app = document.querySelector('#app');
 app.innerHTML = `
   <div style="position:relative; width:100%; height:100%;">
-    <div class="hud-top-right">
+    <div class="hud-top-right" style="position:fixed; top:12px; right:12px; width:230px; z-index:20;">
       <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
         <span id="class-label" style="color:#38bdf8; font-weight:700;">${activeClass.name}</span>
         <span id="hp-text">100 / 100</span>
@@ -227,7 +227,7 @@ app.innerHTML = `
       </div>
     </div>
 
-    <canvas id="game-canvas"></canvas>
+    <canvas id="game-canvas" style="display:block; width:100%; height:100%;"></canvas>
   </div>
 `;
 
@@ -290,7 +290,6 @@ const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
 
-// --- Cloudflare Durable Object WebSocket Arena Sync ---
 const remotePlayers = new Map();
 const clientId = getOrCreateTabId();
 let ws = null;
@@ -303,6 +302,7 @@ let mpPingMs = null;
 let mpSendTimer = 0;
 let lastPublishedSig = '';
 let lastPingSentAt = 0;
+let googleInitialized = false;
 
 function setPingDisplay(ms) {
   mpPingMs = ms;
@@ -669,45 +669,72 @@ function enterArenaAfterAuth(acct) {
   spawnPopup(player.x + player.w / 2, player.y - 18, 'SHIELD 3s', '#38bdf8');
 }
 
+function handleGoogleCredentialResponse(response) {
+  const info = decodeJwtPayload(response.credential);
+  const googleAccountId = `google_${info.sub}`;
+  const accounts = loadAccounts();
+  const existing = accounts[googleAccountId];
+
+  pendingGoogleAccount = {
+    accountId: googleAccountId,
+    email: info.email || '',
+    picture: info.picture || '',
+    googleVerified: true,
+    username: existing?.username || info.given_name || info.name || '',
+    passwordHash: existing?.passwordHash || '',
+    passwordSalt: existing?.passwordSalt || '',
+    credentialsReady: Boolean(existing?.passwordHash && existing?.username),
+    classId: existing?.classId || 'basic_swordsman',
+    hasChosenClass: Boolean(existing?.hasChosenClass),
+  };
+  usernameInputEl.value = pendingGoogleAccount.username;
+  setAuthError('');
+  syncAuthStageUI();
+}
+
 function initGoogleSignIn() {
   const wrap = document.getElementById('google-btn-wrap');
   if (!GOOGLE_CLIENT_ID) {
     wrap.classList.add('hidden');
+    googleFallbackBtn.classList.remove('hidden');
     googleFallbackBtn.addEventListener('click', () => {
-      setAuthError('Missing VITE_GOOGLE_CLIENT_ID in .env. Google sign-in is required first.');
+      setAuthError('Missing VITE_GOOGLE_CLIENT_ID in Vercel env vars. Add it and redeploy.');
     });
     return;
   }
 
-  googleFallbackBtn.classList.add('hidden');
+  googleFallbackBtn.addEventListener('click', () => {
+    if (googleInitialized && window.google?.accounts?.id) {
+      window.google.accounts.id.prompt((notification) => {
+        if (notification.isNotDisplayed() || notification.isSkippedMoment()) {
+          setAuthError('Google prompt blocked. Allow third-party sign-in or use the Google button.');
+        }
+      });
+    } else {
+      setAuthError('Google Sign-In is still loading or blocked by browser shields/origins.');
+    }
+  });
+
+  let attempts = 0;
   const tryRender = () => {
-    if (!window.google?.accounts?.id) { setTimeout(tryRender, 200); return; }
+    attempts += 1;
+    if (!window.google?.accounts?.id) {
+      if (attempts < 25) {
+        setTimeout(tryRender, 200);
+      } else {
+        googleFallbackBtn.classList.remove('hidden');
+        setAuthError('Google Sign-In script did not load. Check Opera shields and OAuth origins.');
+      }
+      return;
+    }
+
     window.google.accounts.id.initialize({
       client_id: GOOGLE_CLIENT_ID,
-      callback: (response) => {
-        const info = decodeJwtPayload(response.credential);
-        const googleAccountId = `google_${info.sub}`;
-        const accounts = loadAccounts();
-        const existing = accounts[googleAccountId];
-
-        pendingGoogleAccount = {
-          accountId: googleAccountId,
-          email: info.email || '',
-          picture: info.picture || '',
-          googleVerified: true,
-          username: existing?.username || info.given_name || info.name || '',
-          passwordHash: existing?.passwordHash || '',
-          passwordSalt: existing?.passwordSalt || '',
-          credentialsReady: Boolean(existing?.passwordHash && existing?.username),
-          classId: existing?.classId || 'basic_swordsman',
-          hasChosenClass: Boolean(existing?.hasChosenClass),
-        };
-        usernameInputEl.value = pendingGoogleAccount.username;
-        setAuthError('');
-        syncAuthStageUI();
-      },
+      callback: handleGoogleCredentialResponse,
     });
+    googleInitialized = true;
     window.google.accounts.id.renderButton(wrap, { theme: 'outline', size: 'large', width: 320 });
+    googleFallbackBtn.classList.add('hidden');
   };
   tryRender();
 }
@@ -902,7 +929,6 @@ function applyDamageToPlayer(rawAmount, damageType = 'physical') {
   spawnPopup(player.x + player.w / 2, player.y - 6, label, color);
 }
 
-// Keyboard & mouse listeners (guarded by isAnyMenuOpen())
 const keyMap = {
   KeyW: 'up', ArrowUp: 'up',
   KeyS: 'down', ArrowDown: 'down',
@@ -938,7 +964,6 @@ window.addEventListener('mouseup', (e) => {
   if (e.button === 2) { input.block = false; publishPlayerState(true); }
 });
 
-// Ground cache & geometry helpers
 const groundCanvas = document.createElement('canvas');
 groundCanvas.width = VIEW_W;
 groundCanvas.height = VIEW_H;
@@ -1223,7 +1248,6 @@ function update(dt) {
     player.walkPhase = 0;
   }
 
-  // Smooth velocity-driven remote animations (fixes 5 FPS stepping)
   const posAlpha = Math.min(1, dt * 16);
   const aimAlpha = Math.min(1, dt * 20);
   for (const rp of remotePlayers.values()) {
@@ -1251,7 +1275,6 @@ function render(nowMs) {
   ctx.save(); ctx.translate(offsetX, offsetY); ctx.scale(baseScale, baseScale);
   ctx.drawImage(groundCanvas, 0, 0);
 
-  // Never render the local character in the arena before login completes
   if (isLoggedIn) {
     for (const [i, t] of trees.entries()) drawTree(t, timeSec, i);
     for (const r of rocks) drawRock(r);
