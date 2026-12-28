@@ -178,6 +178,7 @@ let mouseWorldX = 480;
 let mouseWorldY = 270;
 let viewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
 let touchAimAngle = 0;
+let hasTouchAimed = false;
 let touchAimActive = false;
 
 function isAnyMenuOpen() {
@@ -207,13 +208,6 @@ function bindControls() {
     if (moveKnob) moveKnob.style.transform = 'translate(0px, 0px)';
   };
 
-  moveBase?.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    movePointerId = e.pointerId;
-    moveBase.setPointerCapture(e.pointerId);
-    updateMoveStick(e.clientX, e.clientY);
-  });
-
   function updateMoveStick(clientX, clientY) {
     if (!moveBase || !moveKnob) return;
     const rect = moveBase.getBoundingClientRect();
@@ -225,9 +219,7 @@ function bindControls() {
     const dist = Math.hypot(dx, dy);
     const clampedDist = Math.min(maxR, dist);
     const angle = Math.atan2(dy, dx);
-    const kx = Math.cos(angle) * clampedDist;
-    const ky = Math.sin(angle) * clampedDist;
-    moveKnob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
+    moveKnob.style.transform = `translate(${(Math.cos(angle) * clampedDist).toFixed(1)}px, ${(Math.sin(angle) * clampedDist).toFixed(1)}px)`;
 
     const deadzone = 10;
     input.left = dist > deadzone && Math.cos(angle) < -0.35;
@@ -236,6 +228,12 @@ function bindControls() {
     input.down = dist > deadzone && Math.sin(angle) > 0.35;
   }
 
+  moveBase?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    movePointerId = e.pointerId;
+    moveBase.setPointerCapture(e.pointerId);
+    updateMoveStick(e.clientX, e.clientY);
+  });
   moveBase?.addEventListener('pointermove', (e) => {
     if (e.pointerId !== movePointerId) return;
     e.preventDefault();
@@ -255,15 +253,6 @@ function bindControls() {
     if (aimKnob) aimKnob.style.transform = 'translate(0px, 0px)';
   };
 
-  aimBase?.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    aimPointerId = e.pointerId;
-    aimBase.setPointerCapture(e.pointerId);
-    touchAimActive = true;
-    input.attack = true;
-    updateAimStick(e.clientX, e.clientY);
-  });
-
   function updateAimStick(clientX, clientY) {
     if (!aimBase || !aimKnob) return;
     const rect = aimBase.getBoundingClientRect();
@@ -276,9 +265,21 @@ function bindControls() {
     const clampedDist = Math.min(maxR, dist);
     const angle = Math.atan2(dy, dx);
     aimKnob.style.transform = `translate(${(Math.cos(angle) * clampedDist).toFixed(1)}px, ${(Math.sin(angle) * clampedDist).toFixed(1)}px)`;
-    if (dist > 6) touchAimAngle = angle;
+    if (dist > 6) {
+      touchAimAngle = angle;
+      hasTouchAimed = true;
+      player.aimAngle = angle;
+    }
   }
 
+  aimBase?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    aimPointerId = e.pointerId;
+    aimBase.setPointerCapture(e.pointerId);
+    touchAimActive = true;
+    input.attack = true;
+    updateAimStick(e.clientX, e.clientY);
+  });
   aimBase?.addEventListener('pointermove', (e) => {
     if (e.pointerId !== aimPointerId) return;
     e.preventDefault();
@@ -352,17 +353,6 @@ app.innerHTML = `
       </div>
     </div>
 
-    <div class="hud-top-left">
-      <div class="profile-badge" style="margin-bottom:2px;">
-        <img id="hud-avatar" class="profile-avatar hidden" alt="avatar" />
-        <strong id="hud-username" style="color:#4ade80;">Guest</strong>
-        <span id="hud-provider" style="color:#94a3b8; font-size:10px;"></span>
-      </div>
-      <div class="hud-controls-hint">
-        ${touchMode ? 'L-STICK MOVE · R-STICK AIM/ATTACK · BLOCK' : 'WASD · L-CLICK ATTACK · R-CLICK BLOCK · C CLASS · H HITBOX'}
-      </div>
-    </div>
-
     <canvas id="game-canvas"></canvas>
   </div>
 `;
@@ -375,10 +365,6 @@ const hpFillEl = document.getElementById('hp-fill');
 const levelTextEl = document.getElementById('level-text');
 const xpTextEl = document.getElementById('xp-text');
 const xpFillEl = document.getElementById('xp-fill');
-
-const hudUsernameEl = document.getElementById('hud-username');
-const hudProviderEl = document.getElementById('hud-provider');
-const hudAvatarEl = document.getElementById('hud-avatar');
 
 const authMenuEl = document.getElementById('auth-menu');
 const usernameInputEl = document.getElementById('username-input');
@@ -424,13 +410,14 @@ const projectiles = [];
 const spellBursts = [];
 const damagePopups = [];
 
-// --- General Multiplayer (Fast Sync + Account Presence Lock) ---
+// --- General Multiplayer (Low-Latency Sync + Account Presence Lock) ---
 const remotePlayers = new Map();
 const seenProjIds = new Set();
 const seenHitIds = new Set();
 const clientId = createTabId();
 let mpSendTimer = 0;
 let mpPollTimer = 0;
+let mpPollInFlight = false;
 let mpLastError = '';
 let heartbeatIntervalId = null;
 let accountLockedByOtherDevice = false;
@@ -525,7 +512,8 @@ async function publishPlayerState() {
 }
 
 async function pollArenaSnapshot() {
-  if (!FIREBASE_DB_URL) return;
+  if (!FIREBASE_DB_URL || mpPollInFlight) return;
+  mpPollInFlight = true;
   try {
     const res = await fetch(`${FIREBASE_DB_URL}/arena.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) {
@@ -577,6 +565,8 @@ async function pollArenaSnapshot() {
   } catch {
     mpLastError = 'DB poll error';
     updateLobbyStatus();
+  } finally {
+    mpPollInFlight = false;
   }
 }
 
@@ -654,7 +644,7 @@ function startGlobalArenaSync() {
       publishPlayerState();
       pollArenaSnapshot();
     }
-  }, 1500);
+  }, 1000);
 
   const cleanup = () => {
     if (heartbeatIntervalId) clearInterval(heartbeatIntervalId);
@@ -687,14 +677,6 @@ function setAuthError(msg) {
 }
 
 function syncProfileHud() {
-  hudUsernameEl.textContent = profile.username || 'Guest';
-  hudProviderEl.textContent = profile.provider === 'google' ? `(${profile.email || 'Google'})` : '(Local)';
-  if (profile.picture) {
-    hudAvatarEl.src = profile.picture;
-    hudAvatarEl.classList.remove('hidden');
-  } else {
-    hudAvatarEl.classList.add('hidden');
-  }
   switchAccountBtn.classList.toggle('hidden', !profile.username);
   closeAuthBtn.classList.toggle('hidden', !profile.username);
 }
@@ -1013,10 +995,8 @@ function segmentIntersectsRect(x1, y1, x2, y2, r) {
 
 function getAttackBox() {
   const cx = player.x + player.w / 2, cy = player.y + player.h / 2, r = activeClass.weapon.range;
-  if (player.facing === 'right') return { x: cx, y: cy - 22, w: r, h: 44 };
-  if (player.facing === 'left') return { x: cx - r, y: cy - 22, w: r, h: 44 };
-  if (player.facing === 'up') return { x: cx - 22, y: cy - r, w: 44, h: r };
-  return { x: cx - 22, y: cy, w: 44, h: r };
+  const angle = touchMode && hasTouchAimed ? touchAimAngle : { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[player.facing];
+  return { x: cx + Math.cos(angle) * (r * 0.5) - 24, y: cy + Math.sin(angle) * (r * 0.5) - 24, w: 48, h: 48 };
 }
 
 function getObstacleBoxes() { return [...trees.map((t) => getHitbox(t)), ...rocks.map((r) => getHitbox(r))]; }
@@ -1029,13 +1009,21 @@ function getArrowRange(chargeSec) {
   return minRange + (clamped / 3) * (maxRange - minRange);
 }
 
+function getShotAngle() {
+  if (touchMode) {
+    return hasTouchAimed ? touchAimAngle : player.aimAngle;
+  }
+  return player.aimAngle;
+}
+
 function fireArrow(chargeSec) {
+  const shotAngle = getShotAngle();
   const dmg = Math.round(activeClass.weapon.damage * getChargeBonusMultiplier(chargeSec) * 100) / 100;
   const speed = 320 + (Math.min(3, chargeSec) / 3) * 240;
   const proj = {
     kind: 'arrow', x: player.x + player.w / 2, y: player.y + 20,
-    vx: Math.cos(player.aimAngle) * speed, vy: Math.sin(player.aimAngle) * speed,
-    angle: player.aimAngle, damage: dmg, damageType: 'physical', radius: 5, traveled: 0, maxDist: getArrowRange(chargeSec),
+    vx: Math.cos(shotAngle) * speed, vy: Math.sin(shotAngle) * speed,
+    angle: shotAngle, damage: dmg, damageType: 'physical', radius: 5, traveled: 0, maxDist: getArrowRange(chargeSec),
   };
   projectiles.push(proj);
   publishProjectile(proj);
@@ -1043,13 +1031,14 @@ function fireArrow(chargeSec) {
 }
 
 function castArcaneBolt() {
+  const shotAngle = getShotAngle();
   const speed = 310;
   const proj = {
     kind: 'arcane_bolt',
-    x: player.x + player.w / 2 + Math.cos(player.aimAngle) * 14,
-    y: player.y + 20 + Math.sin(player.aimAngle) * 14,
-    vx: Math.cos(player.aimAngle) * speed, vy: Math.sin(player.aimAngle) * speed,
-    angle: player.aimAngle, damage: activeClass.weapon.damage, damageType: 'magical',
+    x: player.x + player.w / 2 + Math.cos(shotAngle) * 14,
+    y: player.y + 20 + Math.sin(shotAngle) * 14,
+    vx: Math.cos(shotAngle) * speed, vy: Math.sin(shotAngle) * speed,
+    angle: shotAngle, damage: activeClass.weapon.damage, damageType: 'magical',
     radius: 7, splashRadius: activeClass.weapon.splashRadius, traveled: 0, maxDist: activeClass.weapon.range,
   };
   projectiles.push(proj);
@@ -1091,11 +1080,12 @@ function drawAimLine() {
   const isFullyCharged = player.chargeSec >= 3.0;
   const length = getArrowRange(player.chargeSec);
   const startX = player.x + player.w / 2, startY = player.y + 20;
+  const angle = getShotAngle();
   ctx.save();
   ctx.strokeStyle = isFullyCharged ? 'rgba(239, 68, 68, 0.65)' : 'rgba(74, 222, 128, 0.6)';
   ctx.lineWidth = isFullyCharged ? 3.5 : 2.5;
   ctx.setLineDash([8, 6]);
-  ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(startX + Math.cos(player.aimAngle) * length, startY + Math.sin(player.aimAngle) * length); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(startX + Math.cos(angle) * length, startY + Math.sin(angle) * length); ctx.stroke();
   ctx.restore();
 }
 
@@ -1258,10 +1248,7 @@ function update(dt) {
 
   const pcx = player.x + player.w / 2, pcy = player.y + 20;
   if (touchMode) {
-    if (touchAimActive) player.aimAngle = touchAimAngle;
-    else if (input.left || input.right || input.up || input.down) {
-      player.aimAngle = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[player.facing];
-    }
+    if (touchAimActive || hasTouchAimed) player.aimAngle = touchAimAngle;
   } else {
     player.aimAngle = Math.atan2(mouseWorldY - pcy, mouseWorldX - pcx);
   }
@@ -1389,7 +1376,7 @@ function update(dt) {
     player.walkPhase = 0;
   }
 
-  const lerpAlpha = Math.min(1, dt * 14);
+  const lerpAlpha = Math.min(1, dt * 22);
   for (const rp of remotePlayers.values()) {
     rp.renderX = (rp.renderX ?? rp.x) + (rp.x - (rp.renderX ?? rp.x)) * lerpAlpha;
     rp.renderY = (rp.renderY ?? rp.y) + (rp.y - (rp.renderY ?? rp.y)) * lerpAlpha;
@@ -1398,11 +1385,11 @@ function update(dt) {
   if (FIREBASE_DB_URL) {
     mpSendTimer += dt;
     mpPollTimer += dt;
-    if (mpSendTimer >= (moved ? 0.1 : 0.4)) {
+    if (mpSendTimer >= (moved ? 0.06 : 0.25)) {
       mpSendTimer = 0;
       publishPlayerState();
     }
-    if (mpPollTimer >= 0.35) {
+    if (mpPollTimer >= 0.12) {
       mpPollTimer = 0;
       pollArenaSnapshot();
     }
