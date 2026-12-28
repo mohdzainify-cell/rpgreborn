@@ -20,6 +20,10 @@ export const MAX_BAG_ITEMS = 24;
 export const HOTBAR_SLOTS = 5;
 export const POTION_MAX_STACK = 3;
 export const SPIDER_WEB_MAX_HP = 10;
+export const SPEED_POTION_MULT = 1.35;
+export const SPEED_POTION_DURATION_SEC = 12;
+export const ARCHER_UNLOCK_LEVEL = 2;
+export const ARCHER_UNLOCK_COINS = 25;
 export const WIZARD_UNLOCK_LEVEL = 5;
 export const WIZARD_UNLOCK_COINS = 100;
 export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
@@ -53,7 +57,7 @@ export const SHOPS = [
   {
     id: 'potion_shop',
     name: 'Potion Shop',
-    subtitle: 'Healing potions (max stack 3) — bind to slots 1-5!',
+    subtitle: 'Health & Speed potions (max stack 3) — bind to slots 1-5!',
     x: 2314,
     y: 1195,
     w: 96,
@@ -152,7 +156,6 @@ export function formatCountdown(ms) {
   return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
 }
 
-// Matches server SOLID_OBSTACLES pixel-for-pixel
 export const TREES = [
   { x: 1680, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 2444, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
@@ -271,6 +274,21 @@ export const ITEM_DEFS = {
     color: '#93c5fd',
     desc: 'Upgraded stone blade. 5 physical dmg · 0.95s CD · wider slash.',
   },
+  iron_sword: {
+    id: 'iron_sword',
+    name: 'Iron Sword',
+    shortName: 'I.Sword',
+    type: 'weapon',
+    classReq: 'basic_swordsman',
+    damage: 6.5,
+    damageType: 'physical',
+    cooldown: 0.9,
+    range: 54,
+    price: 35,
+    shop: 'weapon_shop',
+    color: '#e2e8f0',
+    desc: 'Forged iron blade. 6.5 physical dmg · 0.9s CD · heavy reach.',
+  },
   wooden_bow: {
     id: 'wooden_bow',
     name: 'Wooden Bow',
@@ -302,6 +320,24 @@ export const ITEM_DEFS = {
     shop: 'weapon_shop',
     color: '#86efac',
     desc: 'Upgraded iron-limb bow. 5.5 physical dmg (6.6 max charge) · 2.0s CD.',
+  },
+  shredder_bow: {
+    id: 'shredder_bow',
+    name: 'Shredder Bow',
+    shortName: 'ShredBow',
+    type: 'weapon',
+    classReq: 'archer',
+    damage: 5.5,
+    damageType: 'physical',
+    cooldown: 2.0,
+    maxChargeSec: 2.5,
+    minRange: 150,
+    maxRange: 340,
+    pierceCount: 1,
+    price: 45,
+    shop: 'weapon_shop',
+    color: '#facc15',
+    desc: 'Same stats as Reinforced Bow (5.5 dmg, 6.6 max charge, 2.0s CD) + pierces 1 mob.',
   },
   oak_staff: {
     id: 'oak_staff',
@@ -355,6 +391,7 @@ export const ITEM_DEFS = {
     name: 'Health Potion',
     shortName: 'Potion',
     type: 'consumable',
+    effect: 'heal',
     classReq: null,
     price: 30,
     shop: 'potion_shop',
@@ -362,6 +399,21 @@ export const ITEM_DEFS = {
     healAmount: 25,
     color: '#fb7185',
     desc: 'Restores 25 HP instantly. Stacks up to 3. Usable via hotbar (1-5).',
+  },
+  speed_potion: {
+    id: 'speed_potion',
+    name: 'Speed Potion',
+    shortName: 'SpdPot',
+    type: 'consumable',
+    effect: 'speed',
+    classReq: null,
+    price: 30,
+    shop: 'potion_shop',
+    maxStack: POTION_MAX_STACK,
+    speedMult: SPEED_POTION_MULT,
+    durationSec: SPEED_POTION_DURATION_SEC,
+    color: '#38bdf8',
+    desc: 'Grants +35% movement speed for 12s. Stacks up to 3. Usable via hotbar (1-5).',
   },
 };
 
@@ -428,11 +480,11 @@ export const MOB_VISUALS = {
 };
 
 export function isMeleeWeapon(w) {
-  return Boolean(w.isUnarmed || w.id === 'wooden_sword' || w.id === 'stone_sword');
+  return Boolean(w.isUnarmed || w.id === 'wooden_sword' || w.id === 'stone_sword' || w.id === 'iron_sword');
 }
 
 export function isBowWeapon(w) {
-  return w.id === 'wooden_bow' || w.id === 'reinforced_bow';
+  return w.id === 'wooden_bow' || w.id === 'reinforced_bow' || w.id === 'shredder_bow';
 }
 
 export function ceilCoins(val) {
@@ -457,9 +509,7 @@ export function distanceOutsideSafeZone(x, y) {
 }
 
 export function getZoneInfo(x, y) {
-  if (isPointInSafeZone(x, y, 0)) {
-    return { label: 'SAFE TOWN', danger: false };
-  }
+  if (isPointInSafeZone(x, y, 0)) return { label: 'SAFE TOWN', danger: false };
   const dOut = distanceOutsideSafeZone(x, y);
   if (dOut < 180) return { label: 'OUTSKIRTS (E)', danger: true };
   if (dOut < 420) return { label: 'MID WILDS (D)', danger: true };
@@ -487,6 +537,17 @@ export function getItemSvg(itemId, size = 28) {
       '</svg>'
     );
   }
+  if (itemId === 'speed_potion') {
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      '<rect x="13" y="4" width="6" height="4" rx="1" fill="#0369a1"/>' +
+      '<rect x="12" y="7.5" width="8" height="3" rx="1" fill="#e0f2fe"/>' +
+      '<path d="M13 10.5 L19 10.5 L24 18 C25.5 22.5, 22.5 27.5, 16 27.5 C9.5 27.5, 6.5 22.5, 8 18 Z" fill="#075985" stroke="#bae6fd" stroke-width="1.4"/>' +
+      '<path d="M10 19.5 C12 21, 20 21, 22 19.5 C23 23, 20.5 26, 16 26 C11.5 26, 9 23, 10 19.5 Z" fill="#38bdf8"/>' +
+      '<polygon points="17,13 12,20 16,20 15,25 21,18 17,18" fill="#fef08a"/>' +
+      '</svg>'
+    );
+  }
   if (itemId === 'wooden_sword') {
     return (
       `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
@@ -502,6 +563,15 @@ export function getItemSvg(itemId, size = 28) {
       '<polygon points="16,2 19,7 18.5,20 13.5,20 13,7" fill="#cbd5e1" stroke="#64748b" stroke-width="1" transform="rotate(35 16 16)"/>' +
       '<rect x="9.5" y="19" width="13" height="3.5" rx="1" fill="#334155" transform="rotate(35 16 16)"/>' +
       '<rect x="14.5" y="22.5" width="3" height="6" rx="1" fill="#78350f" transform="rotate(35 16 16)"/>' +
+      '</svg>'
+    );
+  }
+  if (itemId === 'iron_sword') {
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      '<polygon points="16,1 20,7 19,20 13,20 12,7" fill="#f8fafc" stroke="#475569" stroke-width="1.2" transform="rotate(35 16 16)"/>' +
+      '<rect x="9" y="19" width="14" height="4" rx="1" fill="#facc15" transform="rotate(35 16 16)"/>' +
+      '<rect x="14.5" y="23" width="3" height="6" rx="1" fill="#334155" transform="rotate(35 16 16)"/>' +
       '</svg>'
     );
   }
@@ -523,6 +593,17 @@ export function getItemSvg(itemId, size = 28) {
       '<line x1="11" y1="5" x2="11" y2="27" stroke="#f8fafc" stroke-width="1.4"/>' +
       '<line x1="6" y1="16" x2="25" y2="16" stroke="#cbd5e1" stroke-width="2.2"/>' +
       '<polygon points="28,16 22,12 22,20" fill="#4ade80"/>' +
+      '</svg>'
+    );
+  }
+  if (itemId === 'shredder_bow') {
+    return (
+      `<svg viewBox="0 0 32 32" width="${size}" height="${size}" aria-hidden="true">` +
+      '<path d="M11 4 C26 9, 26 23, 11 28" fill="none" stroke="#78350f" stroke-width="4.2" stroke-linecap="round"/>' +
+      '<path d="M11 4 C24 9, 24 23, 11 28" fill="none" stroke="#facc15" stroke-width="1.8" stroke-linecap="round"/>' +
+      '<line x1="11" y1="5" x2="11" y2="27" stroke="#fef08a" stroke-width="1.4"/>' +
+      '<line x1="6" y1="16" x2="26" y2="16" stroke="#facc15" stroke-width="2.4"/>' +
+      '<polygon points="29,16 22,11.5 22,20.5" fill="#facc15"/>' +
       '</svg>'
     );
   }
@@ -571,12 +652,8 @@ export function getItemSvg(itemId, size = 28) {
 
 export function makeUid(prefix = 'itm') {
   try {
-    if (window.crypto?.randomUUID) {
-      return `${prefix}_${window.crypto.randomUUID().slice(0, 10)}`;
-    }
-  } catch {
-    // Fallback below
-  }
+    if (window.crypto?.randomUUID) return `${prefix}_${window.crypto.randomUUID().slice(0, 10)}`;
+  } catch {}
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
@@ -601,22 +678,15 @@ export function stripOldStarterGear(inventory, prevClassId) {
   return inventory.filter((it) => {
     if (it.starter) return false;
     if (!hadExplicit && prevCls) {
-      if (!removedLegacyW && it.itemId === prevCls.starterWeapon) {
-        removedLegacyW = true;
-        return false;
-      }
-      if (!removedLegacyA && it.itemId === prevCls.starterArmor) {
-        removedLegacyA = true;
-        return false;
-      }
+      if (!removedLegacyW && it.itemId === prevCls.starterWeapon) { removedLegacyW = true; return false; }
+      if (!removedLegacyA && it.itemId === prevCls.starterArmor) { removedLegacyA = true; return false; }
     }
     return true;
   });
 }
 
 export function getXpToNext(level) {
-  const safeLevel = Math.max(1, Math.floor(Number(level) || 1));
-  return Math.round(100 * Math.pow(safeLevel, 1.5));
+  return Math.round(100 * Math.pow(Math.max(1, Math.floor(Number(level) || 1)), 1.5));
 }
 
 export function getTotalXp(level, xp) {
@@ -656,12 +726,7 @@ export function getBowRange(w, chargeSec) {
 
 export function getSwordsmanAngle(p) {
   if (p.useAimAngle && Number.isFinite(p.aimAngle)) return p.aimAngle;
-  return {
-    right: 0,
-    down: Math.PI / 2,
-    left: Math.PI,
-    up: -Math.PI / 2,
-  }[p.facing || 'right'];
+  return { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[p.facing || 'right'];
 }
 
 export function getHitbox(ent) {
@@ -686,35 +751,20 @@ export function segmentIntersectsRect(x1, y1, x2, y2, r) {
   let t1 = 1;
   const dx = x2 - x1;
   const dy = y2 - y1;
-  const checks = [
-    [-dx, x1 - r.x],
-    [dx, r.x + r.w - x1],
-    [-dy, y1 - r.y],
-    [dy, r.y + r.h - y1],
-  ];
+  const checks = [[-dx, x1 - r.x], [dx, r.x + r.w - x1], [-dy, y1 - r.y], [dy, r.y + r.h - y1]];
   for (const [p, q] of checks) {
-    if (p === 0) {
-      if (q < 0) return false;
-    } else {
+    if (p === 0) { if (q < 0) return false; }
+    else {
       const t = q / p;
-      if (p < 0) {
-        if (t > t1) return false;
-        if (t > t0) t0 = t;
-      } else {
-        if (t < t0) return false;
-        if (t < t1) t1 = t;
-      }
+      if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+      else { if (t < t0) return false; if (t < t1) t1 = t; }
     }
   }
   return t0 <= t1;
 }
 
 export function readJson(key, fallback) {
-  try {
-    return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback));
-  } catch {
-    return fallback;
-  }
+  try { return JSON.parse(localStorage.getItem(key) || JSON.stringify(fallback)); } catch { return fallback; }
 }
 
 export function writeJson(key, value) {
@@ -738,9 +788,7 @@ export function getOrCreateTabId() {
 export async function hashPassword(password, salt) {
   const data = new TextEncoder().encode(`${salt}:${password}`);
   const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function getLockoutState() {
@@ -777,28 +825,15 @@ export function normalizeUsername(name) {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-export function loadAccounts() {
-  return readJson(ACCOUNTS_KEY, {});
-}
-
-export function saveAccounts(accounts) {
-  writeJson(ACCOUNTS_KEY, accounts);
-}
-
-export function loadTakenUsernames() {
-  return readJson(TAKEN_USERNAMES_KEY, {});
-}
-
-export function saveTakenUsernames(registry) {
-  writeJson(TAKEN_USERNAMES_KEY, registry);
-}
+export function loadAccounts() { return readJson(ACCOUNTS_KEY, {}); }
+export function saveAccounts(accounts) { writeJson(ACCOUNTS_KEY, accounts); }
+export function loadTakenUsernames() { return readJson(TAKEN_USERNAMES_KEY, {}); }
+export function saveTakenUsernames(registry) { writeJson(TAKEN_USERNAMES_KEY, registry); }
 
 export function loadAuthenticatedProfile() {
   const session = readJson(ACTIVE_SESSION_KEY, null);
   const accounts = loadAccounts();
-  if (session?.accountId && accounts[session.accountId]?.googleVerified) {
-    return accounts[session.accountId];
-  }
+  if (session?.accountId && accounts[session.accountId]?.googleVerified) return accounts[session.accountId];
   return null;
 }
 
