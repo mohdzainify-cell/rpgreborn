@@ -1,34 +1,50 @@
-<div id="auth-menu" class="modal-backdrop">
-  <div class="modal-card">
-    <h2>Player Sign In</h2>
-    <p id="auth-subtitle">Sign in with Google first to unlock username &amp; password setup.</p>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>rpgreborn</title>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="mp-status" class="mp-status"></div>
 
-    <div id="google-btn-wrap"></div>
-    <button type="button" id="google-fallback-btn" class="hud-btn">Continue with Google</button>
+    <div id="auth-menu" class="modal-backdrop">
+      <div class="modal-card">
+        <h2>Player Sign In</h2>
+        <p id="auth-subtitle">Sign in with Google first to unlock username &amp; password setup.</p>
 
-    <div id="credentials-section" class="hidden">
-      <label for="username-input">Username</label>
-      <input id="username-input" type="text" maxlength="20" placeholder="Enter username" />
+        <div id="google-btn-wrap"></div>
+        <button type="button" id="google-fallback-btn" class="hud-btn">Continue with Google</button>
 
-      <label for="password-input">Password</label>
-      <div class="password-row">
-        <input id="password-input" type="password" autocomplete="new-password" placeholder="Create or enter password" />
-        <button type="button" id="toggle-password-btn" class="eye-btn" aria-label="Show password">👁</button>
+        <div id="credentials-section" class="hidden">
+          <label for="username-input">Username</label>
+          <input id="username-input" type="text" maxlength="20" placeholder="Enter username" />
+
+          <label for="password-input">Password</label>
+          <div class="password-row">
+            <input id="password-input" type="password" autocomplete="new-password" placeholder="Create or enter password" />
+            <button type="button" id="toggle-password-btn" class="eye-btn" aria-label="Show password">👁</button>
+          </div>
+
+          <label for="confirm-password-input">Confirm Password</label>
+          <div class="password-row">
+            <input id="confirm-password-input" type="password" autocomplete="new-password" placeholder="Confirm password" />
+            <button type="button" id="toggle-confirm-password-btn" class="eye-btn" aria-label="Show confirm password">👁</button>
+          </div>
+
+          <button type="button" id="credentials-submit-btn" class="hud-btn primary">Save &amp; Enter Arena</button>
+        </div>
+
+        <div class="hud-row">
+          <button type="button" id="switch-account-btn" class="hud-btn hidden">Switch Account</button>
+          <button type="button" id="close-auth-btn" class="hud-btn hidden">Close</button>
+        </div>
+        <p id="auth-status" class="auth-status"></p>
       </div>
-
-      <label for="confirm-password-input">Confirm Password</label>
-      <div class="password-row">
-        <input id="confirm-password-input" type="password" autocomplete="new-password" placeholder="Confirm password" />
-        <button type="button" id="toggle-confirm-password-btn" class="eye-btn" aria-label="Show confirm password">👁</button>
-      </div>
-
-      <button type="button" id="credentials-submit-btn" class="hud-btn primary">Save &amp; Enter Arena</button>
     </div>
 
-    <div class="hud-row">
-      <button type="button" id="switch-account-btn" class="hud-btn hidden">Switch Account</button>
-      <button type="button" id="close-auth-btn" class="hud-btn hidden">Close</button>
-    </div>
-    <p id="auth-status" class="auth-status"></p>
-  </div>
-</div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
