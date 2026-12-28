@@ -26,24 +26,24 @@ export const WIZARD_UNLOCK_COINS = 100;
 export const VIEW_W = 960;
 export const VIEW_H = 540;
 export const TILE = 32;
-export const WORLD_W = 2800;
-export const WORLD_H = 1800;
+export const WORLD_W = 4200;
+export const WORLD_H = 2700;
 export const WORLD_BORDER = { x: 44, y: 44, w: WORLD_W - 88, h: WORLD_H - 88 };
-export const SAFE_ZONE = { x: 920, y: 630, w: 960, h: 540 };
-export const TOWN_CENTER = { x: 1400, y: 900 };
-export const SPAWN_POS = { x: 1384, y: 880 };
+export const SAFE_ZONE = { x: 1620, y: 1080, w: 960, h: 540 };
+export const TOWN_CENTER = { x: 2100, y: 1350 };
+export const SPAWN_POS = { x: 2084, y: 1396 };
 
 export const SHOPS = [
   {
     id: 'weapon_shop',
     name: 'Weapon Shop',
     subtitle: 'Upgraded weapons for your current class.',
-    x: 1090,
-    y: 745,
+    x: 1790,
+    y: 1195,
     w: 96,
     h: 68,
-    doorX: 1138,
-    doorY: 826,
+    doorX: 1838,
+    doorY: 1276,
     interactRadius: 72,
     roofColor: '#1d4ed8',
     roofTrim: '#93c5fd',
@@ -53,12 +53,12 @@ export const SHOPS = [
     id: 'potion_shop',
     name: 'Potion Shop',
     subtitle: 'Healing potions (max stack 3) — bind to slots 1-5!',
-    x: 1614,
-    y: 745,
+    x: 2314,
+    y: 1195,
     w: 96,
     h: 68,
-    doorX: 1662,
-    doorY: 826,
+    doorX: 2362,
+    doorY: 1276,
     interactRadius: 72,
     roofColor: '#be123c',
     roofTrim: '#fda4af',
@@ -66,42 +66,117 @@ export const SHOPS = [
   },
 ];
 
-// Matches server SOLID_OBSTACLES pixel-for-pixel
+// Matches server SOLID_OBSTACLES: { x: 1898, y: 1460, w: 84, h: 42 }
+export const QUEST_MASTER = {
+  id: 'quest_master',
+  name: 'Quest Master',
+  x: 1898,
+  y: 1460,
+  w: 84,
+  h: 42,
+  standX: 1940,
+  standY: 1514,
+  interactRadius: 82,
+  signText: 'QUESTS',
+};
+
+export const QUEST_DEFS = {
+  slime_hunt_1: {
+    id: 'slime_hunt_1',
+    title: 'Slime Patrol',
+    targetType: 'slime_E',
+    targetLabel: '[E] Slimes',
+    targetCount: 3,
+    coinReward: 12,
+    xpReward: 35,
+    desc: 'Defeat 3 E-Tier Slimes outside the town gates.',
+  },
+  slime_hunt_2: {
+    id: 'slime_hunt_2',
+    title: 'Slime Sweeper',
+    targetType: 'slime_E',
+    targetLabel: '[E] Slimes',
+    targetCount: 5,
+    coinReward: 20,
+    xpReward: 60,
+    desc: 'Clear out 5 E-Tier Slimes roaming the outskirts.',
+  },
+  blue_slime_1: {
+    id: 'blue_slime_1',
+    title: 'Blue Threat',
+    targetType: 'slime_D',
+    targetLabel: '[D] Slimes',
+    targetCount: 3,
+    coinReward: 25,
+    xpReward: 95,
+    desc: 'Hunt down 3 tougher D-Tier Blue Slimes in the mid wilds.',
+  },
+  spider_hunt_1: {
+    id: 'spider_hunt_1',
+    title: 'Web Breaker',
+    targetType: 'spider_E',
+    targetLabel: '[E] Spiders',
+    targetCount: 2,
+    coinReward: 30,
+    xpReward: 120,
+    desc: 'Defeat 2 E-Tier Spiders lurking in the deep wilds.',
+  },
+  spider_hunt_2: {
+    id: 'spider_hunt_2',
+    title: 'Deep Cleanup',
+    targetType: 'spider_E',
+    targetLabel: '[E] Spiders',
+    targetCount: 4,
+    coinReward: 55,
+    xpReward: 220,
+    desc: 'Eliminate 4 E-Tier Spiders to make the outer roads safe.',
+  },
+};
+
+// Matches server SOLID_OBSTACLES pixel-for-pixel (hit box = { x + 24, y + 72, w: 28, h: 18 })
 export const TREES = [
   // Town decorative trees
-  { x: 980, y: 650, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1744, y: 650, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 990, y: 1000, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1734, y: 1000, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1680, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2444, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1690, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2434, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   // Wilderness trees
-  { x: 540, y: 350, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 400, y: 840, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 620, y: 1320, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1160, y: 240, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1600, y: 220, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2160, y: 370, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2320, y: 850, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2120, y: 1310, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1200, y: 1390, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1620, y: 1410, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 260, y: 210, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2460, y: 190, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 240, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2440, y: 1440, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 420, y: 340, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1020, y: 300, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1840, y: 260, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2440, y: 290, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3240, y: 360, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3740, y: 420, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 560, y: 980, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1180, y: 920, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3020, y: 900, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3640, y: 1160, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 480, y: 1680, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1220, y: 1760, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2980, y: 1780, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3700, y: 1820, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 640, y: 2220, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1520, y: 2280, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2660, y: 2260, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3480, y: 2240, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
 ];
 
+// Matches server SOLID_OBSTACLES pixel-for-pixel
 export const ROCKS = [
-  { x: 750, y: 720, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 2040, y: 690, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
-  { x: 1400, y: 430, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 1380, y: 1330, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
-  { x: 500, y: 1180, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 2280, y: 1180, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
+  { x: 1360, y: 1180, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
+  { x: 2820, y: 1140, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
+  { x: 2180, y: 740, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
+  { x: 1980, y: 1960, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
+  { x: 860, y: 1580, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
+  { x: 3340, y: 1560, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
+  { x: 880, y: 660, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
+  { x: 3320, y: 680, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
 ];
 
+// Matches server SOLID_OBSTACLES: { x: 2648, y: 1354, w: 16, h: 16 }
 export const DUMMY_INIT = {
-  x: 1940,
-  y: 880,
+  x: 2640,
+  y: 1330,
   w: 32,
   h: 42,
   hit: { ox: 8, oy: 24, w: 16, h: 16 },
@@ -176,7 +251,7 @@ export const ITEM_DEFS = {
     damageType: 'physical',
     cooldown: 0.95,
     range: 50,
-    price: 35,
+    price: 20,
     shop: 'weapon_shop',
     color: '#93c5fd',
     desc: 'Upgraded stone blade. 5 physical dmg · 0.95s CD · wider slash.',
@@ -208,7 +283,7 @@ export const ITEM_DEFS = {
     maxChargeSec: 2.5,
     minRange: 150,
     maxRange: 340,
-    price: 35,
+    price: 20,
     shop: 'weapon_shop',
     color: '#86efac',
     desc: 'Upgraded iron-limb bow. 5.5 physical dmg (6.6 max charge) · 2.0s CD.',
@@ -298,7 +373,10 @@ export const MOB_VISUALS = {
     tier: 'E',
     label: '[E] Slime',
     maxHp: 25,
+    xpReward: 10,
+    coinDrop: 1,
     radius: 13,
+    minSafeZoneDist: 40,
     bodyColor: '#4ade80',
     rimColor: '#166534',
     glossColor: '#dcfce7',
@@ -309,7 +387,10 @@ export const MOB_VISUALS = {
     tier: 'D',
     label: '[D] Slime',
     maxHp: 55,
+    xpReward: 26,
+    coinDrop: 3,
     radius: 16,
+    minSafeZoneDist: 180,
     bodyColor: '#38bdf8',
     rimColor: '#0369a1',
     glossColor: '#e0f2fe',
@@ -320,7 +401,10 @@ export const MOB_VISUALS = {
     tier: 'E',
     label: '[E] Spider',
     maxHp: 45,
+    xpReward: 40,
+    coinDrop: 6,
     radius: 15,
+    minSafeZoneDist: 420,
     bodyColor: '#3b0764',
     rimColor: '#1e1b4b',
     accentColor: '#ef4444',
@@ -351,13 +435,19 @@ export function isPointInSafeZone(x, y, pad = 0) {
   );
 }
 
+export function distanceOutsideSafeZone(x, y) {
+  const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w));
+  const dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h));
+  return Math.hypot(dx, dy);
+}
+
 export function getZoneInfo(x, y) {
   if (isPointInSafeZone(x, y, 0)) {
     return { label: 'SAFE TOWN', danger: false };
   }
-  const dist = Math.hypot(x - TOWN_CENTER.x, (y - TOWN_CENTER.y) * 1.45);
-  if (dist < 820) return { label: 'OUTSKIRTS (E)', danger: true };
-  if (dist < 1100) return { label: 'MID WILDS (D)', danger: true };
+  const dOut = distanceOutsideSafeZone(x, y);
+  if (dOut < 180) return { label: 'OUTSKIRTS (E)', danger: true };
+  if (dOut < 420) return { label: 'MID WILDS (D)', danger: true };
   return { label: 'DEEP WILDS (SPIDERS)', danger: true };
 }
 

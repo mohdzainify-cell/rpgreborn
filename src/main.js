@@ -17,6 +17,8 @@ import {
   MAX_LOGIN_ATTEMPTS,
   MOB_VISUALS,
   NO_ARMOR,
+  QUEST_DEFS,
+  QUEST_MASTER,
   REMOTE_DEATH_ANIM_SEC,
   ROCKS,
   SHIELD_CAP_PCT,
@@ -79,14 +81,19 @@ if (activeClass.id === 'wizard' && !wizardUnlocked) {
 }
 let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClass);
 
+let activeQuest = null;
+let completedQuests = [];
+
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
 let classMenuOpen = false;
 let classMenuFromLogin = false;
 let invMenuOpen = false;
 let storeMenuOpen = false;
+let questMenuOpen = false;
 let activeShopId = 'weapon_shop';
 let nearShop = null;
+let nearQuestMaster = false;
 let selectedInvKey = null;
 
 let isDying = false;
@@ -171,6 +178,7 @@ const minimapCtx = minimapCanvas.getContext('2d');
 const zoneLabelEl = document.getElementById('zone-label');
 const mpStatusEl = document.getElementById('mp-status');
 const openInvBtn = document.getElementById('open-inv-btn');
+const questTrackerEl = document.getElementById('quest-tracker');
 const combatBadgeEl = document.getElementById('combat-badge');
 const interactPromptEl = document.getElementById('interact-prompt');
 const hotbarEl = document.getElementById('hotbar');
@@ -235,6 +243,13 @@ const storeCoinsEl = document.getElementById('store-coins');
 const storeItemsListEl = document.getElementById('store-items-list');
 const storeMsgEl = document.getElementById('store-msg');
 const closeStoreBtn = document.getElementById('close-store-btn');
+
+const questMenuEl = document.getElementById('quest-menu');
+const questStatusPillEl = document.getElementById('quest-status-pill');
+const questActiveBoxEl = document.getElementById('quest-active-box');
+const questListEl = document.getElementById('quest-list');
+const questMsgEl = document.getElementById('quest-msg');
+const closeQuestBtn = document.getElementById('close-quest-btn');
 
 const classMenuEl = document.getElementById('class-menu');
 const classModalDescEl = document.getElementById('class-modal-desc');
@@ -315,13 +330,14 @@ let googleRenderRetryTimer = null;
 let googleResizeDebounceTimer = null;
 let invMsgTimer = null;
 let storeMsgTimer = null;
+let questMsgTimer = null;
 let classMsgTimer = null;
 
 const touchMode =
   window.matchMedia('(pointer: coarse)').matches &&
   (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
 
-// --- Equipment, Hotbar & Zone Helpers ---
+// --- Equipment, Quests, Hotbar & Zone Helpers ---
 function getEquippedItem(slot) {
   const uid = player.equipped?.[slot];
   if (!uid) return null;
@@ -367,7 +383,22 @@ function isBlockingNow() {
 }
 
 function isAnyMenuOpen() {
-  return !isLoggedIn || authOpen || classMenuOpen || invMenuOpen || storeMenuOpen || isDead || isDying;
+  return (
+    !isLoggedIn ||
+    authOpen ||
+    classMenuOpen ||
+    invMenuOpen ||
+    storeMenuOpen ||
+    questMenuOpen ||
+    isDead ||
+    isDying
+  );
+}
+
+function isActiveQuestReady() {
+  if (!activeQuest) return false;
+  const def = QUEST_DEFS[activeQuest.id];
+  return Boolean(def && activeQuest.progress >= def.targetCount);
 }
 
 function countAliveMobs() {
@@ -376,6 +407,22 @@ function countAliveMobs() {
     if (m.alive) count += 1;
   }
   return count;
+}
+
+function sanitizeLocalQuests(rawQuest, rawCompleted) {
+  const completed = [];
+  if (Array.isArray(rawCompleted)) {
+    for (const qId of rawCompleted) {
+      if (QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
+    }
+  }
+  let active = null;
+  if (rawQuest && typeof rawQuest.id === 'string' && QUEST_DEFS[rawQuest.id]) {
+    const def = QUEST_DEFS[rawQuest.id];
+    const progress = Math.max(0, Math.min(def.targetCount, Math.floor(Number(rawQuest.progress) || 0)));
+    active = { id: def.id, progress };
+  }
+  return { activeQuest: active, completedQuests: completed };
 }
 
 function clearTransientCombatState() {
@@ -420,22 +467,32 @@ function setStoreMsg(text, isError = false) {
   });
 }
 
+function setQuestMsg(text, isError = false) {
+  showTimedMsg(questMsgEl, text, isError, questMsgTimer, (t) => {
+    questMsgTimer = t;
+  });
+}
+
 function setClassMsg(text, isError = false) {
   showTimedMsg(classMsgEl, text, isError, classMsgTimer, (t) => {
     classMsgTimer = t;
   });
 }
 
-function sendInventoryAction(payload) {
+function sendActionOrWarn(payload, warnFn) {
   if (!wsConnected || !ws || ws.readyState !== WebSocket.OPEN) {
-    setInvMsg('Not connected to server — wait a moment and try again.', true);
+    warnFn('Not connected to server — wait a moment and try again.', true);
     return false;
   }
   if (!sendWs(payload)) {
-    setInvMsg('Could not send action right now. Please try again.', true);
+    warnFn('Could not send action right now. Please try again.', true);
     return false;
   }
   return true;
+}
+
+function sendInventoryAction(payload) {
+  return sendActionOrWarn(payload, setInvMsg);
 }
 
 function setPingDisplay(ms) {
@@ -454,6 +511,8 @@ function ensureInventoryShape(acct) {
   let clsId = CLASSES[acct.classId] ? acct.classId : 'basic_swordsman';
   if (clsId === 'wizard' && !wizOk) clsId = 'basic_swordsman';
 
+  const qClean = sanitizeLocalQuests(acct.activeQuest, acct.completedQuests);
+
   if (!Array.isArray(acct.inventory)) {
     const starter = createStarterInventory(clsId);
     return {
@@ -464,6 +523,8 @@ function ensureInventoryShape(acct) {
       equipped: starter.equipped,
       hotbar: Array(HOTBAR_SLOTS).fill(null),
       coins: ceilCoins(acct.coins),
+      activeQuest: qClean.activeQuest,
+      completedQuests: qClean.completedQuests,
     };
   }
 
@@ -510,6 +571,8 @@ function ensureInventoryShape(acct) {
     },
     hotbar,
     coins: ceilCoins(acct.coins),
+    activeQuest: qClean.activeQuest,
+    completedQuests: qClean.completedQuests,
   };
 }
 
@@ -544,11 +607,13 @@ function saveProgressToProfile() {
     inventory: player.inventory,
     equipped: player.equipped,
     hotbar: player.hotbar,
+    activeQuest,
+    completedQuests,
   };
   persistAccount(profile);
 }
 
-// --- HUD, Hotbar, Inventory, Store & Class UI ---
+// --- HUD, Quest Tracker, Hotbar, Inventory, Store & Class UI ---
 function updateHpUI() {
   const displayHp = Number.isInteger(player.hp) ? player.hp : player.hp.toFixed(1);
   hpTextEl.textContent = `${displayHp} / ${player.maxHp}`;
@@ -602,6 +667,132 @@ function syncBlockButtonUI() {
       btnBlock.dataset.state = 'ready';
       btnBlock.textContent = 'BLOCK';
     }
+  }
+}
+
+function renderQuestTrackerUI() {
+  const show = Boolean(
+    isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying && activeQuest
+  );
+  if (!show) {
+    questTrackerEl.classList.add('hidden');
+    return;
+  }
+  const def = QUEST_DEFS[activeQuest.id];
+  if (!def) {
+    questTrackerEl.classList.add('hidden');
+    return;
+  }
+  const ready = activeQuest.progress >= def.targetCount;
+  const pct = Math.min(100, (activeQuest.progress / def.targetCount) * 100);
+
+  questTrackerEl.classList.remove('hidden');
+  questTrackerEl.classList.toggle('ready', ready);
+  questTrackerEl.innerHTML =
+    `<span class="quest-tracker-title">${ready ? 'RETURN TO QUEST MASTER' : def.title}</span>` +
+    `<span class="quest-tracker-sub">${activeQuest.progress} / ${def.targetCount} ${def.targetLabel}</span>` +
+    `<span class="quest-tracker-sub" style="color:#fde68a;">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span>` +
+    '<div class="quest-progress-track">' +
+    `<div class="quest-progress-fill${ready ? ' ready' : ''}" style="width:${pct}%;"></div>` +
+    '</div>';
+}
+
+function renderQuestUI() {
+  const ready = isActiveQuestReady();
+  questStatusPillEl.classList.toggle('ready', ready);
+
+  if (activeQuest && QUEST_DEFS[activeQuest.id]) {
+    const def = QUEST_DEFS[activeQuest.id];
+    const pct = Math.min(100, (activeQuest.progress / def.targetCount) * 100);
+    questStatusPillEl.textContent = ready ? 'Ready to Claim!' : 'In Progress';
+
+    questActiveBoxEl.classList.remove('hidden');
+    questActiveBoxEl.classList.toggle('ready', ready);
+    questActiveBoxEl.innerHTML = '';
+
+    const topRow = document.createElement('div');
+    topRow.className = 'quest-card';
+    topRow.style.border = 'none';
+    topRow.style.background = 'transparent';
+    topRow.style.padding = '0';
+
+    const info = document.createElement('div');
+    info.className = 'quest-card-info';
+    info.innerHTML =
+      `<div class="quest-card-header"><span class="quest-card-title">${def.title}</span></div>` +
+      `<p class="quest-card-desc">${activeQuest.progress} / ${def.targetCount} ${def.targetLabel}</p>` +
+      `<span class="quest-card-reward">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span>` +
+      `<div class="quest-progress-track"><div class="quest-progress-fill${ready ? ' ready' : ''}" style="width:${pct}%;"></div></div>`;
+
+    const actions = document.createElement('div');
+    actions.className = 'quest-card-actions';
+
+    if (ready) {
+      const claimBtn = document.createElement('button');
+      claimBtn.type = 'button';
+      claimBtn.className = 'quest-btn claim';
+      claimBtn.textContent = 'Claim Reward';
+      claimBtn.onclick = () => sendActionOrWarn({ type: 'claim_quest' }, setQuestMsg);
+      actions.appendChild(claimBtn);
+    }
+
+    const abandonBtn = document.createElement('button');
+    abandonBtn.type = 'button';
+    abandonBtn.className = 'quest-btn abandon';
+    abandonBtn.textContent = 'Abandon';
+    abandonBtn.onclick = () => sendActionOrWarn({ type: 'abandon_quest' }, setQuestMsg);
+    actions.appendChild(abandonBtn);
+
+    topRow.appendChild(info);
+    topRow.appendChild(actions);
+    questActiveBoxEl.appendChild(topRow);
+  } else {
+    questStatusPillEl.textContent = 'No Active Quest';
+    questActiveBoxEl.classList.add('hidden');
+    questActiveBoxEl.innerHTML = '';
+  }
+
+  questListEl.innerHTML = '';
+  for (const def of Object.values(QUEST_DEFS)) {
+    const isCurrent = activeQuest?.id === def.id;
+    const isDoneBefore = completedQuests.includes(def.id);
+
+    const card = document.createElement('div');
+    card.className = `quest-card${isCurrent ? ' active' : ''}`;
+
+    const info = document.createElement('div');
+    info.className = 'quest-card-info';
+    info.innerHTML =
+      '<div class="quest-card-header">' +
+      `<span class="quest-card-title">${def.title}</span>` +
+      `${isDoneBefore ? '<span class="quest-done-tag">DONE</span>' : ''}` +
+      '</div>' +
+      `<p class="quest-card-desc">${def.desc}</p>` +
+      `<span class="quest-card-reward">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span>`;
+
+    const actions = document.createElement('div');
+    actions.className = 'quest-card-actions';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    if (isCurrent) {
+      btn.className = 'quest-btn';
+      btn.disabled = true;
+      btn.textContent = 'Active';
+    } else if (activeQuest) {
+      btn.className = 'quest-btn';
+      btn.disabled = true;
+      btn.textContent = 'Busy';
+    } else {
+      btn.className = 'quest-btn accept';
+      btn.textContent = isDoneBefore ? 'Repeat' : 'Accept';
+      btn.onclick = () => sendActionOrWarn({ type: 'accept_quest', questId: def.id }, setQuestMsg);
+    }
+
+    actions.appendChild(btn);
+    card.appendChild(info);
+    card.appendChild(actions);
+    questListEl.appendChild(card);
   }
 }
 
@@ -666,9 +857,7 @@ function syncClassModalUI() {
   closeMenuBtn.classList.toggle('hidden', isStarterPick);
 
   if (!isStarterPick) {
-    closeMenuBtn.textContent = classMenuFromLogin
-      ? `Keep ${activeClass.name} (Play)`
-      : 'Close';
+    closeMenuBtn.textContent = classMenuFromLogin ? `Keep ${activeClass.name} (Play)` : 'Close';
   }
 
   classModalDescEl.textContent = isStarterPick
@@ -737,13 +926,8 @@ function renderStoreUI() {
     buyBtn.className = 'store-buy-btn';
     buyBtn.disabled = !canAfford || bagFull;
     buyBtn.textContent = bagFull ? 'Bag Full' : `Buy · ${def.price} Coins`;
-    buyBtn.onclick = () => {
-      if (!wsConnected) {
-        setStoreMsg('Not connected to server yet.', true);
-        return;
-      }
-      sendWs({ type: 'buy_item', itemId: def.id });
-    };
+    buyBtn.onclick = () => sendActionOrWarn({ type: 'buy_item', itemId: def.id }, setStoreMsg);
+
     row.appendChild(buyBtn);
     storeItemsListEl.appendChild(row);
   }
@@ -984,8 +1168,7 @@ function updateLobbyStatus() {
   }
   pruneStaleRemotePlayers();
   const pingTxt = mpPingMs != null ? ` · ${Math.round(mpPingMs)}ms` : '';
-  const mobCount = countAliveMobs();
-  mpStatusEl.textContent = `${remotePlayers.size + 1} online · ${mobCount} mobs${pingTxt}`;
+  mpStatusEl.textContent = `${remotePlayers.size + 1} online · ${countAliveMobs()} mobs${pingTxt}`;
   mpStatusEl.style.color = '#e2e8f0';
 }
 
@@ -1010,7 +1193,9 @@ function upsertRemotePlayer(id, rp) {
 
 function upsertMob(m) {
   if (!m || !m.id) return;
-  const normalized = m.typeKey ? m : { ...m, typeKey: m.tier === 'D' ? 'slime_D' : 'slime_E', kind: 'slime' };
+  const normalized = m.typeKey
+    ? m
+    : { ...m, typeKey: m.tier === 'D' ? 'slime_D' : 'slime_E', kind: 'slime' };
   const prev = mobs.get(normalized.id);
   mobs.set(normalized.id, {
     ...prev,
@@ -1248,6 +1433,8 @@ function connectArenaSocket() {
       inventory: player.inventory,
       equipped: player.equipped,
       hotbar: player.hotbar,
+      activeQuest,
+      completedQuests,
     });
     publishPlayerState(true);
     updateLobbyStatus();
@@ -1281,12 +1468,12 @@ function connectArenaSocket() {
       }
 
       mobs.clear();
-      if (msg.serverVersion !== 'v3' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v4' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
         console.warn(
-          '[rpgreborn] Connected server is outdated (missing v3 mobs). Run "npx wrangler deploy" in rpgreborn-server.'
+          '[rpgreborn] Connected server is outdated (expected v4). Run "npx wrangler deploy" in rpgreborn-server.'
         );
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v3!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v4!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) {
@@ -1307,7 +1494,6 @@ function connectArenaSocket() {
     }
 
     if (msg.type === 'slimes_tick') {
-      // Legacy old-server message detected
       serverOutdated = true;
       updateLobbyStatus();
       return;
@@ -1347,6 +1533,33 @@ function connectArenaSocket() {
       if (storeMenuOpen) renderStoreUI();
       if (classMenuOpen) syncClassModalUI();
       publishPlayerState(true);
+      return;
+    }
+
+    if (msg.type === 'quest_sync') {
+      const prevReady = isActiveQuestReady();
+      const qClean = sanitizeLocalQuests(msg.activeQuest, msg.completedQuests);
+      activeQuest = qClean.activeQuest;
+      completedQuests = qClean.completedQuests;
+      saveProgressToProfile();
+      renderQuestTrackerUI();
+      if (questMenuOpen) renderQuestUI();
+      if (!prevReady && isActiveQuestReady()) {
+        spawnPopup(player.x + player.w / 2, player.y - 54, 'QUEST COMPLETE! Visit Town', '#4ade80');
+      }
+      return;
+    }
+
+    if (msg.type === 'quest_result') {
+      setQuestMsg(msg.message || (msg.ok ? 'Quest updated.' : 'Quest action failed.'), !msg.ok);
+      if (msg.claimed) {
+        const cGain = ceilCoins(msg.coinReward);
+        const xGain = Math.max(0, Math.floor(Number(msg.xpReward) || 0));
+        if (cGain > 0) spawnPopup(player.x + player.w / 2, player.y - 42, `+${cGain} COINS`, '#fbbf24');
+        if (xGain > 0) spawnPopup(player.x + player.w / 2, player.y - 60, `+${xGain} XP`, '#4ade80');
+      }
+      if (questMenuOpen) renderQuestUI();
+      renderQuestTrackerUI();
       return;
     }
 
@@ -1653,6 +1866,7 @@ function connectArenaSocket() {
       updateCoinsUI();
       syncHudClassInfo();
       renderHotbarUI();
+      renderQuestTrackerUI();
       updateCombatBadgeUI();
 
       deathKillerEl.textContent = `Combat-Log Death (last hit by ${String(msg.killerName || 'Combat')})`;
@@ -1806,6 +2020,7 @@ function refreshCursorState() {
   document.body.classList.toggle('playing-ranged', hideForRanged);
   tabletControls.classList.toggle('hidden', !touchMode || isAnyMenuOpen());
   renderHotbarUI();
+  renderQuestTrackerUI();
 
   if (isAnyMenuOpen()) {
     input.up = false;
@@ -1827,6 +2042,8 @@ function closeSubMenus() {
   invMenuEl.classList.add('hidden');
   storeMenuOpen = false;
   storeMenuEl.classList.add('hidden');
+  questMenuOpen = false;
+  questMenuEl.classList.add('hidden');
 }
 
 function setAuthOpen(open) {
@@ -1870,6 +2087,8 @@ function setInventoryOpen(open) {
     classMenuEl.classList.add('hidden');
     storeMenuOpen = false;
     storeMenuEl.classList.add('hidden');
+    questMenuOpen = false;
+    questMenuEl.classList.add('hidden');
     setInvMsg('');
     renderInventoryUI();
   }
@@ -1892,10 +2111,35 @@ function setStoreOpen(open, shopId = activeShopId) {
     classMenuEl.classList.add('hidden');
     invMenuOpen = false;
     invMenuEl.classList.add('hidden');
+    questMenuOpen = false;
+    questMenuEl.classList.add('hidden');
     setStoreMsg('');
     renderStoreUI();
   }
   storeMenuEl.classList.toggle('hidden', !storeMenuOpen);
+  refreshCursorState();
+}
+
+function setQuestOpen(open) {
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
+    questMenuOpen = false;
+    questMenuEl.classList.add('hidden');
+    refreshCursorState();
+    return;
+  }
+  questMenuOpen = Boolean(open);
+  if (questMenuOpen) {
+    classMenuOpen = false;
+    classMenuFromLogin = false;
+    classMenuEl.classList.add('hidden');
+    invMenuOpen = false;
+    invMenuEl.classList.add('hidden');
+    storeMenuOpen = false;
+    storeMenuEl.classList.add('hidden');
+    setQuestMsg('');
+    renderQuestUI();
+  }
+  questMenuEl.classList.toggle('hidden', !questMenuOpen);
   refreshCursorState();
 }
 
@@ -1918,6 +2162,8 @@ function setClassMenuOpen(open, fromLogin = false) {
     invMenuEl.classList.add('hidden');
     storeMenuOpen = false;
     storeMenuEl.classList.add('hidden');
+    questMenuOpen = false;
+    questMenuEl.classList.add('hidden');
     setClassMsg('');
     syncClassModalUI();
   }
@@ -1989,6 +2235,8 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   wizardUnlocked = Boolean(acct.wizardUnlocked);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman;
   hasChosenClass = Boolean(acct.hasChosenClass);
+  activeQuest = acct.activeQuest;
+  completedQuests = acct.completedQuests;
 
   player.x = SPAWN_POS.x;
   player.y = SPAWN_POS.y;
@@ -2029,8 +2277,8 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   updateCombatBadgeUI();
   syncHudClassInfo();
   renderHotbarUI();
+  renderQuestTrackerUI();
   setAuthOpen(false);
-  // Always open the class picker upon login (returning players can tap Keep [Class] to retain progress)
   setClassMenuOpen(true, true);
   connectArenaSocket();
   spawnPopup(player.x + player.w / 2, player.y - 38, popupMsg, '#38bdf8');
@@ -2050,6 +2298,7 @@ function handleGoogleCredentialResponse(response) {
     needGoogleReverifyForReset = false;
 
     const starter = createStarterInventory(existing?.classId || 'basic_swordsman');
+    const qClean = sanitizeLocalQuests(existing?.activeQuest, existing?.completedQuests);
     pendingGoogleAccount = {
       accountId: googleAccountId,
       email: info.email || '',
@@ -2069,6 +2318,8 @@ function handleGoogleCredentialResponse(response) {
       inventory: Array.isArray(existing?.inventory) ? existing.inventory : starter.inventory,
       equipped: existing?.equipped || starter.equipped,
       hotbar: Array.isArray(existing?.hotbar) ? existing.hotbar : Array(HOTBAR_SLOTS).fill(null),
+      activeQuest: qClean.activeQuest,
+      completedQuests: qClean.completedQuests,
     };
 
     resetPasswordMode = Boolean(wasReverifying && pendingGoogleAccount.credentialsReady);
@@ -2314,6 +2565,8 @@ credentialsSubmitBtn.addEventListener('click', async () => {
     inventory: starter.inventory,
     equipped: starter.equipped,
     hotbar: Array(HOTBAR_SLOTS).fill(null),
+    activeQuest: null,
+    completedQuests: [],
   });
   persistAccount(finalAcct);
   enterArenaAfterAuth(finalAcct);
@@ -2332,6 +2585,8 @@ switchAccountBtn.addEventListener('click', () => {
   isLoggedIn = false;
   isDying = false;
   isDead = false;
+  activeQuest = null;
+  completedQuests = [];
   closeSubMenus();
   combatUntil = 0;
   deathMenuEl.classList.add('hidden');
@@ -2348,6 +2603,7 @@ switchAccountBtn.addEventListener('click', () => {
   updateCombatBadgeUI();
   updateLobbyStatus();
   renderHotbarUI();
+  renderQuestTrackerUI();
   setAuthOpen(true);
   setAuthError('Signed out. Sign in with Google to continue.');
 });
@@ -2375,7 +2631,6 @@ document.querySelectorAll('.class-card').forEach((card) => {
     const isInitialPick = !hasChosenClass;
     const isSameReturningClass = hasChosenClass && id === activeClass.id && player.inventory.length > 0;
 
-    // Clicking your already-active class keeps level, XP, and equipped upgraded gear untouched
     if (isSameReturningClass) {
       setClassMenuOpen(false);
       return;
@@ -2438,6 +2693,7 @@ document.querySelectorAll('.class-card').forEach((card) => {
     updateCoinsUI();
     syncHudClassInfo();
     renderHotbarUI();
+    renderQuestTrackerUI();
     publishPlayerState(true);
     setClassMenuOpen(false);
   });
@@ -2446,6 +2702,7 @@ document.querySelectorAll('.class-card').forEach((card) => {
 openInvBtn.addEventListener('click', () => setInventoryOpen(!invMenuOpen));
 closeInvBtn.addEventListener('click', () => setInventoryOpen(false));
 closeStoreBtn.addEventListener('click', () => setStoreOpen(false));
+closeQuestBtn.addEventListener('click', () => setQuestOpen(false));
 closeMenuBtn.addEventListener('click', () => {
   if (hasChosenClass) setClassMenuOpen(false);
 });
@@ -2453,8 +2710,11 @@ openClassBtn.addEventListener('click', () => setClassMenuOpen(true, false));
 openAuthBtn.addEventListener('click', () => setAuthOpen(true));
 
 interactPromptEl.addEventListener('click', () => {
-  if (nearShop && !isAnyMenuOpen()) {
+  if (isAnyMenuOpen()) return;
+  if (nearShop) {
     setStoreOpen(true, nearShop.id);
+  } else if (nearQuestMaster) {
+    setQuestOpen(true);
   }
 });
 
@@ -2506,6 +2766,7 @@ respawnBtn.addEventListener('click', () => {
   updateCombatBadgeUI();
   syncHudClassInfo();
   renderHotbarUI();
+  renderQuestTrackerUI();
   refreshCursorState();
   publishPlayerState(true);
   updateLobbyStatus();
@@ -2768,6 +3029,7 @@ function startPlayerDeath(killerId, killerName) {
   updateCombatBadgeUI();
   syncHudClassInfo();
   renderHotbarUI();
+  renderQuestTrackerUI();
 
   pendingDeathSummary = {
     killerText: isPlayerKill ? `Slain by ${displayKiller}` : `Defeated by ${displayKiller}`,
@@ -2826,18 +3088,23 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (invMenuOpen) setInventoryOpen(false);
     else if (storeMenuOpen) setStoreOpen(false);
+    else if (questMenuOpen) setQuestOpen(false);
     else if (classMenuOpen && hasChosenClass) setClassMenuOpen(false);
     return;
   }
 
-  // Contextual E: opens/closes Shop when near a shop, otherwise opens/closes Inventory
+  // Contextual E: closes open panel, opens Shop or Quest Master when nearby, else opens Inventory
   if (e.code === 'KeyE' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) {
     if (storeMenuOpen) {
       setStoreOpen(false);
+    } else if (questMenuOpen) {
+      setQuestOpen(false);
     } else if (invMenuOpen) {
       setInventoryOpen(false);
     } else if (nearShop && !classMenuOpen) {
       setStoreOpen(true, nearShop.id);
+    } else if (nearQuestMaster && !classMenuOpen) {
+      setQuestOpen(true);
     } else {
       setInventoryOpen(true);
     }
@@ -2854,11 +3121,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
-  // Hotbar quick-access slots 1-5
   if (
     !authOpen &&
     !classMenuOpen &&
     !storeMenuOpen &&
+    !questMenuOpen &&
     isLoggedIn &&
     !isDead &&
     !isDying &&
@@ -2914,6 +3181,7 @@ window.addEventListener('resize', resizeCanvas);
 function getObstacleBoxes() {
   return [
     ...SHOPS.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h })),
+    { x: QUEST_MASTER.x, y: QUEST_MASTER.y, w: QUEST_MASTER.w, h: QUEST_MASTER.h },
     ...TREES.map((t) => getHitbox(t)),
     ...ROCKS.map((r) => getHitbox(r)),
   ];
@@ -3071,7 +3339,9 @@ function update(dt) {
     if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt);
   }
 
+  // Contextual proximity check for Shops and Quest Master
   nearShop = null;
+  nearQuestMaster = false;
   if (isLoggedIn && !isDead && !isDying) {
     const px = player.x + player.w / 2;
     const py = player.y + player.h / 2;
@@ -3081,14 +3351,26 @@ function update(dt) {
         break;
       }
     }
+    if (!nearShop && Math.hypot(px - QUEST_MASTER.standX, py - QUEST_MASTER.standY) <= QUEST_MASTER.interactRadius) {
+      nearQuestMaster = true;
+    }
   }
+
   if (nearShop && !isAnyMenuOpen()) {
-    interactPromptEl.classList.remove('hidden');
+    interactPromptEl.classList.remove('hidden', 'quest-prompt');
     interactPromptEl.innerHTML = touchMode
       ? `Tap to open <strong>${nearShop.name}</strong>`
       : `Press <strong>E</strong> to open ${nearShop.name}`;
+  } else if (nearQuestMaster && !isAnyMenuOpen()) {
+    interactPromptEl.classList.remove('hidden');
+    interactPromptEl.classList.add('quest-prompt');
+    const actionLabel = isActiveQuestReady() ? 'claim reward from' : 'talk to';
+    interactPromptEl.innerHTML = touchMode
+      ? `Tap to ${actionLabel} <strong>Quest Master</strong>`
+      : `Press <strong>E</strong> to ${actionLabel} Quest Master`;
   } else {
     interactPromptEl.classList.add('hidden');
+    interactPromptEl.classList.remove('quest-prompt');
   }
 
   if (isAnyMenuOpen() || wsKicked) return;
@@ -3383,6 +3665,9 @@ function render(nowMs) {
     spellBursts,
     damagePopups,
     nearShop,
+    nearQuestMaster,
+    hasActiveQuest: Boolean(activeQuest),
+    questReady: isActiveQuestReady(),
     activeClass,
     activeWeapon,
     equippedWeaponId: eqW ? eqW.itemId : null,
@@ -3423,6 +3708,8 @@ if (profile) {
   player.inventory = profile.inventory;
   player.equipped = profile.equipped;
   player.hotbar = profile.hotbar;
+  activeQuest = profile.activeQuest;
+  completedQuests = profile.completedQuests;
 }
 
 updateHpUI();
@@ -3432,10 +3719,10 @@ updateCombatBadgeUI();
 syncHudClassInfo();
 syncAuthStageUI();
 renderHotbarUI();
+renderQuestTrackerUI();
 
 if (isLoggedIn) {
   setAuthOpen(false);
-  // Show class selection when opening the game signed in as well (with Keep [Class] option)
   setClassMenuOpen(true, true);
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
   wasSpawnProtected = true;

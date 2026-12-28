@@ -3,6 +3,7 @@ import {
   DEATH_ANIM_SEC,
   ITEM_DEFS,
   MOB_VISUALS,
+  QUEST_MASTER,
   REMOTE_DEATH_ANIM_SEC,
   ROCKS,
   SAFE_ZONE,
@@ -14,6 +15,7 @@ import {
   WORLD_BORDER,
   WORLD_H,
   WORLD_W,
+  distanceOutsideSafeZone,
   getBowRange,
   getHitbox,
   getHpBarColor,
@@ -46,29 +48,36 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
   const endY = Math.min(WORLD_H, Math.ceil(maxY / TILE) * TILE);
 
   const grassPal = ['#1d4f30', '#215836', '#25613c', '#2a6a42', '#194529'];
-  const deepPal = ['#142c22', '#173428', '#12271e', '#1b3d2f', '#10221a'];
+  const midPal = ['#19423a', '#1d4a41', '#163b34', '#205248', '#14352f'];
+  const deepPal = ['#142a22', '#173228', '#12251e', '#1a392e', '#10211a'];
 
   for (let y = startY; y < endY; y += TILE) {
     for (let x = startX; x < endX; x += TILE) {
       const h = hash2D(x, y);
-      const dist = Math.hypot(x - TOWN_CENTER.x, (y - TOWN_CENTER.y) * 1.45);
-      const isDeep = dist > 980;
-      const pal = isDeep ? deepPal : grassPal;
+      const dOut = distanceOutsideSafeZone(x + TILE / 2, y + TILE / 2);
+      const isDeep = dOut >= 420;
+      const isMid = !isDeep && dOut >= 180;
+      const pal = isDeep ? deepPal : isMid ? midPal : grassPal;
       px(c, x, y, TILE, TILE, pal[Math.floor(h * pal.length) % pal.length]);
 
-      // Grass pixel tufts, tiny pebbles & wildflowers
       if (h > 0.72) {
         const tx = x + 6 + Math.floor(hash2D(x + 1, y) * 16);
         const ty = y + 6 + Math.floor(hash2D(x, y + 1) * 16);
-        px(c, tx, ty, 2, 4, isDeep ? '#235943' : '#4ade80');
-        px(c, tx + 2, ty + 2, 2, 2, isDeep ? '#194232' : '#86efac');
-        px(c, tx - 2, ty + 2, 2, 2, isDeep ? '#10221a' : '#166534');
+        const tuftMain = isDeep ? '#235943' : isMid ? '#2dd4bf' : '#4ade80';
+        const tuftHi = isDeep ? '#194232' : isMid ? '#5eead4' : '#86efac';
+        const tuftDark = isDeep ? '#10211a' : isMid ? '#115e59' : '#166534';
+        px(c, tx, ty, 2, 4, tuftMain);
+        px(c, tx + 2, ty + 2, 2, 2, tuftHi);
+        px(c, tx - 2, ty + 2, 2, 2, tuftDark);
       } else if (h < 0.14) {
         const fx = x + 8 + Math.floor(hash2D(x + 3, y + 7) * 14);
         const fy = y + 8 + Math.floor(hash2D(x + 7, y + 3) * 14);
         if (isDeep) {
           px(c, fx, fy, 4, 2, '#5b21b6');
-          px(c, fx, fy - 2, 2, 2, '#a78bfa');
+          px(c, fx, fy - 2, 2, 2, '#c084fc');
+        } else if (isMid) {
+          px(c, fx, fy, 2, 2, '#38bdf8');
+          px(c, fx + 2, fy + 2, 2, 2, '#115e59');
         } else {
           px(c, fx, fy, 2, 2, hash2D(x, y + 9) > 0.5 ? '#fde047' : '#f472b6');
           px(c, fx + 2, fy + 2, 2, 2, '#166534');
@@ -86,7 +95,6 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
   const vx = TOWN_CENTER.x - roadW / 2;
   const vy = WORLD_BORDER.y;
 
-  // Curbs & shadows
   px(c, rx, ry - 4, WORLD_BORDER.w, roadW + 8, '#3f3021');
   px(c, vx - 4, vy, roadW + 8, WORLD_BORDER.h, '#3f3021');
   px(c, rx, ry, WORLD_BORDER.w, roadW, '#6e5237');
@@ -94,7 +102,6 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
   px(c, rx, ry + 6, WORLD_BORDER.w, roadW - 12, '#8b6b4a');
   px(c, vx + 6, vy, roadW - 12, WORLD_BORDER.h, '#8b6b4a');
 
-  // Scattered curb stones inside visible viewport only
   for (let x = Math.max(rx, Math.floor(minX / 24) * 24); x < Math.min(rx + WORLD_BORDER.w, maxX); x += 24) {
     if (x >= vx - 4 && x <= vx + roadW + 4) continue;
     px(c, x, ry - 2, 18, 6, hash2D(x, ry) > 0.5 ? '#94a3b8' : '#7b8ca3');
@@ -108,17 +115,29 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     px(c, vx + roadW - 4, y, 6, 18, hash2D(vx + 9, y) > 0.5 ? '#64748b' : '#7b8ca3');
   }
 
-  // Safe Town inner cobblestone yard
-  if (SAFE_ZONE.x + SAFE_ZONE.w >= minX && SAFE_ZONE.x <= maxX && SAFE_ZONE.y + SAFE_ZONE.h >= minY && SAFE_ZONE.y <= maxY) {
+  // Safe Town inner cobblestone yard & Quest Guild terrace
+  if (
+    SAFE_ZONE.x + SAFE_ZONE.w >= minX &&
+    SAFE_ZONE.x <= maxX &&
+    SAFE_ZONE.y + SAFE_ZONE.h >= minY &&
+    SAFE_ZONE.y <= maxY
+  ) {
     px(c, SAFE_ZONE.x, SAFE_ZONE.y, SAFE_ZONE.w, SAFE_ZONE.h, 'rgba(34, 197, 94, 0.08)');
 
-    // 2.5D cobblestone courtyard connecting shops & central fountain
     const courtX = TOWN_CENTER.x - 320;
     const courtY = TOWN_CENTER.y - 102;
     const courtW = 640;
     const courtH = 204;
     px(c, courtX - 4, courtY - 4, courtW + 8, courtH + 8, '#334155');
     px(c, courtX, courtY, courtW, courtH, '#526277');
+
+    // Stone spur patio connecting the plaza directly to the Quest Master guild stand
+    const qmPadX = QUEST_MASTER.x - 16;
+    const qmPadY = QUEST_MASTER.y - 10;
+    const qmPadW = QUEST_MASTER.w + 32;
+    const qmPadH = QUEST_MASTER.h + 38;
+    px(c, qmPadX - 4, qmPadY - 4, qmPadW + 8, qmPadH + 8, '#334155');
+    px(c, qmPadX, qmPadY, qmPadW, qmPadH, '#526277');
 
     for (let cy = courtY + 2; cy < courtY + courtH - 8; cy += 12) {
       const offset = ((cy - courtY) / 12) % 2 === 0 ? 0 : 10;
@@ -130,7 +149,16 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
       }
     }
 
-    // 4 Town gate pillars & torches on N/S/E/W exits
+    for (let cy = qmPadY + 2; cy < qmPadY + qmPadH - 8; cy += 12) {
+      const offset = ((cy - qmPadY) / 12) % 2 === 0 ? 0 : 10;
+      for (let cx = qmPadX + 2 + offset; cx < qmPadX + qmPadW - 14; cx += 20) {
+        const shade = hash2D(cx, cy);
+        px(c, cx, cy, 18, 10, shade > 0.65 ? '#7a8ea6' : shade > 0.25 ? '#64748b' : '#58697e');
+        px(c, cx, cy, 16, 2, 'rgba(226, 232, 240, 0.26)');
+      }
+    }
+
+    // 4 Town gate pillars & flickering torches on N/S/E/W exits
     const gateColor = isInCombat ? '#ef4444' : '#4ade80';
     const flicker = Math.sin(timeSec * 12) > 0 ? '#fef08a' : '#fb923c';
     const gates = [
@@ -153,7 +181,7 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
       px(c, gx + 4, gy - 20, 4, 4, flicker);
     }
 
-    // 4 Town plaza lantern posts with soft warm glow pools
+    // 4 Town plaza lantern posts with warm glow pools
     const lamps = [
       [TOWN_CENTER.x - 140, TOWN_CENTER.y - 84],
       [TOWN_CENTER.x + 132, TOWN_CENTER.y - 84],
@@ -163,7 +191,7 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     for (const [lx, ly] of lamps) {
       c.fillStyle = 'rgba(253, 224, 71, 0.14)';
       c.beginPath();
-      c.arc(lx + 4, ly - 10, 26 + (Math.sin(timeSec * 5 + lx) * 2), 0, Math.PI * 2);
+      c.arc(lx + 4, ly - 10, 26 + Math.sin(timeSec * 5 + lx) * 2, 0, Math.PI * 2);
       c.fill();
       px(c, lx, ly + 8, 10, 4, 'rgba(0,0,0,0.4)');
       px(c, lx + 2, ly - 16, 4, 26, '#1e293b');
@@ -173,7 +201,6 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
       px(c, lx + 2, ly - 16, 4, 2, '#fef9c3');
     }
 
-    // Central 2.5D Pixel Healing Fountain at TOWN_CENTER
     drawTownFountain(c, TOWN_CENTER.x, TOWN_CENTER.y, timeSec);
   }
 
@@ -198,86 +225,165 @@ function drawTileGround(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
 }
 
 function drawTownFountain(c, cx, cy, timeSec) {
-  // Ground shadow
   px(c, cx - 34, cy - 10, 72, 34, 'rgba(0,0,0,0.34)');
-  // Stone outer rim (2.5D vertical face + bright top rim)
   px(c, cx - 32, cy - 22, 64, 44, '#334155');
   px(c, cx - 30, cy - 20, 60, 40, '#64748b');
   px(c, cx - 28, cy + 12, 56, 8, '#334155');
   px(c, cx - 30, cy - 22, 60, 4, '#cbd5e1');
 
-  // Basin water layers
   px(c, cx - 24, cy - 14, 48, 26, '#0369a1');
   px(c, cx - 22, cy - 12, 44, 22, '#0ea5e9');
-  // Animated shimmer rings
   const rip = Math.floor((timeSec * 4) % 3) * 4;
   px(c, cx - 10 - rip, cy - 4, 20 + rip * 2, 2, 'rgba(186,230,253,0.7)');
   px(c, cx - 8 - rip, cy + 4, 16 + rip * 2, 2, 'rgba(186,230,253,0.5)');
 
-  // Center 3D pillar + water jet
   px(c, cx - 8, cy - 26, 16, 26, '#475569');
   px(c, cx - 6, cy - 26, 10, 24, '#94a3b8');
   px(c, cx - 10, cy - 30, 20, 6, '#cbd5e1');
   const jetH = 6 + Math.floor(Math.sin(timeSec * 10) * 2);
   px(c, cx - 4, cy - 30 - jetH, 8, jetH, '#7dd3fc');
   px(c, cx - 2, cy - 32 - jetH, 4, 4, '#e0f2fe');
-  // Water droplets falling sideways
   const dropOff = Math.floor((timeSec * 16) % 12);
   px(c, cx - 8 - dropOff, cy - 28 + dropOff, 2, 2, '#bae6fd');
   px(c, cx + 6 + dropOff, cy - 28 + dropOff, 2, 2, '#bae6fd');
-  // Healing '+' sparkle floating upward
+
   const plusY = cy - 40 - Math.floor((timeSec * 14) % 16);
   px(c, cx + 16, plusY, 2, 6, '#4ade80');
   px(c, cx + 14, plusY + 2, 6, 2, '#4ade80');
+}
+
+function drawQuestMaster(c, qm, isNear, timeSec) {
+  const { x, y, w, h } = qm;
+  const bob = Math.floor(Math.sin(timeSec * 2.8) * 1.5);
+  const blink = Math.sin(timeSec * 0.75 + 1.1) > 0.96;
+
+  // Ground shadow under guild board & mat
+  px(c, x + 4, y + 12, w + 2, h - 6, 'rgba(2, 6, 23, 0.38)');
+  px(c, qm.standX - 18, y + h + 2, 36, 12, isNear ? '#facc15' : '#78350f');
+  if (isNear) {
+    px(c, qm.standX - 16, y + h + 4, 32, 8, '#854d0e');
+  }
+
+  // 2.5D Guild Bounty Board (left section of stand)
+  const bx = x + 4;
+  const by = y - 16;
+  const bw = 50;
+  const bh = 42;
+  // Support legs
+  px(c, bx + 4, y + 22, 6, 20, '#4a2e14');
+  px(c, bx + bw - 10, y + 22, 6, 20, '#3d2514');
+  // Framed corkboard body
+  px(c, bx, by, bw, bh, '#4a2e14');
+  px(c, bx + 2, by + 2, bw - 4, bh - 4, '#6b4423');
+  px(c, bx + 4, by + 6, bw - 8, bh - 12, '#8b5e34');
+  // Pinned quest parchments with wax seals
+  const scrolls = [
+    [bx + 8, by + 10, '#fef3c7', '#ef4444'],
+    [bx + 20, by + 8, '#fde68a', '#3b82f6'],
+    [bx + 32, by + 12, '#fef9c3', '#f59e0b'],
+    [bx + 14, by + 22, '#fef3c7', '#a855f7'],
+    [bx + 28, by + 24, '#fde68a', '#22c55e'],
+  ];
+  for (const [sx, sy, paper, seal] of scrolls) {
+    px(c, sx, sy, 8, 10, paper);
+    px(c, sx + 2, sy, 2, 2, seal);
+    px(c, sx + 2, sy + 4, 4, 2, 'rgba(68,48,30,0.45)');
+  }
+  // Stepped amber-gold shingled mini roof overhanging the bounty board
+  for (let row = 0; row < 4; row += 1) {
+    const ry = by - row * 3;
+    const rw = bw + 12 - row * 4;
+    const rx = bx - 6 + row * 2;
+    px(c, rx, ry, rw, 4, row % 2 === 0 ? '#b45309' : '#78350f');
+    px(c, rx, ry, 4, 3, '#fbbf24');
+  }
+  px(c, bx + 4, by - 12, bw - 8, 2, '#fde047');
+
+  // Scroll crate & lantern on right corner
+  px(c, bx - 10, y + 26, 12, 14, '#5c3a1a');
+  px(c, bx - 8, y + 28, 8, 10, '#78350f');
+  px(c, bx - 6, y + 22, 4, 6, '#fef3c7'); // rolled scroll sticking out
+  px(c, bx - 6, y + 20, 4, 2, '#ef4444'); // red ribbon
+
+  c.fillStyle = 'rgba(250, 204, 21, 0.2)';
+  c.beginPath();
+  c.arc(bx + bw + 2, by + 8, 16, 0, Math.PI * 2);
+  c.fill();
+  px(c, bx + bw, by + 2, 4, 6, '#facc15');
+  px(c, bx + bw + 1, by + 4, 2, 2, '#fef9c3');
+
+  // Animated Elder Quest Master NPC standing right beside the bounty board
+  const nx = x + 64;
+  const ny = y + 20;
+  px(c, nx - 8, ny + 18, 22, 6, 'rgba(0,0,0,0.42)');
+  // Boots
+  px(c, nx - 2, ny + 14, 6, 6, '#27170e');
+  px(c, nx + 6, ny + 14, 6, 6, '#27170e');
+  // Deep green/gold guildmaster cloak
+  px(c, nx - 4, ny + bob, 18, 16, '#14532d');
+  px(c, nx - 2, ny + 2 + bob, 14, 14, '#15803d');
+  px(c, nx + 2, ny + 2 + bob, 6, 14, '#facc15');
+  px(c, nx + 4, ny + 2 + bob, 2, 14, '#fef08a');
+  // Head, silver beard & brows
+  px(c, nx - 2, ny - 12 + bob, 14, 12, '#f1c27d');
+  px(c, nx - 2, ny - 4 + bob, 14, 6, '#e2e8f0'); // flowing silver beard
+  px(c, nx, ny + 2 + bob, 10, 4, '#cbd5e1');
+  if (!blink) {
+    px(c, nx + 2, ny - 8 + bob, 2, 2, '#0f172a');
+    px(c, nx + 8, ny - 8 + bob, 2, 2, '#0f172a');
+  }
+  px(c, nx + 1, ny - 10 + bob, 4, 2, '#e2e8f0');
+  px(c, nx + 7, ny - 10 + bob, 4, 2, '#e2e8f0');
+  // Guild beret / plumed cap
+  px(c, nx - 4, ny - 16 + bob, 18, 4, '#78350f');
+  px(c, nx - 2, ny - 20 + bob, 14, 4, '#b45309');
+  px(c, nx + 10, ny - 22 + bob, 4, 6, '#fde047'); // golden feather plume
+  // Rolled scroll in left hand + gold-tipped staff in right hand
+  px(c, nx - 8, ny + 4 + bob, 6, 4, '#fef3c7');
+  px(c, nx - 6, ny + 4 + bob, 2, 4, '#ef4444');
+  px(c, nx + 14, ny - 10 + bob, 3, 28, '#5c3a1a');
+  px(c, nx + 13, ny - 14 + bob, 5, 5, '#facc15');
+  px(c, nx + 14, ny - 13 + bob, 3, 3, '#fef9c3');
 }
 
 function drawPixelShopkeeper(c, x, y, type, timeSec) {
   const bob = Math.floor(Math.sin(timeSec * 3.2) * 1.5);
   const blink = Math.sin(timeSec * 0.9 + (type === 'smith' ? 0 : 2)) > 0.96;
 
-  // Ground shadow
   px(c, x - 8, y + 18, 22, 6, 'rgba(0,0,0,0.42)');
 
   if (type === 'smith') {
-    // Blacksmith: leather apron, dark beard, bandana, hammering anvil!
     const swing = Math.sin(timeSec * 6.5) > 0.55;
-    // Boots
     px(c, x - 2, y + 14, 6, 6, '#27170e');
     px(c, x + 6, y + 14, 6, 6, '#27170e');
-    // Torso & apron
     px(c, x - 4, y + 2 + bob, 18, 14, '#334155');
     px(c, x - 2, y + 4 + bob, 14, 12, '#78350f');
-    px(c, x + 2, y + 8 + bob, 6, 2, '#facc15'); // apron clasp
-    // Strong arms
+    px(c, x + 2, y + 8 + bob, 6, 2, '#facc15');
     px(c, x - 8, y + 2 + bob, 4, 10, '#d99b66');
     px(c, x + 14, y + 2 + bob, 4, 8, '#d99b66');
-    // Head + beard + bandana
     px(c, x - 2, y - 10 + bob, 14, 12, '#e2a872');
-    px(c, x - 2, y - 2 + bob, 14, 6, '#2d1c12'); // beard
-    px(c, x - 2, y - 12 + bob, 14, 4, '#dc2626'); // red smith bandana
-    px(c, x + 12, y - 10 + bob, 4, 4, '#991b1b'); // bandana knot
+    px(c, x - 2, y - 2 + bob, 14, 6, '#2d1c12');
+    px(c, x - 2, y - 12 + bob, 14, 4, '#dc2626');
+    px(c, x + 12, y - 10 + bob, 4, 4, '#991b1b');
     if (!blink) {
       px(c, x + 2, y - 6 + bob, 2, 2, '#0f172a');
       px(c, x + 8, y - 6 + bob, 2, 2, '#0f172a');
     }
-    // Hammer raised/struck
     const hx = x - (swing ? 12 : 14);
     const hy = y - (swing ? 10 : -2) + bob;
     px(c, hx + 2, hy + 2, 2, 10, '#78350f');
     px(c, hx - 2, hy, 8, 4, '#64748b');
     px(c, hx - 2, hy, 8, 2, '#cbd5e1');
   } else {
-    // Alchemist: plum apothecary robe, brass glasses, pointed cap, glowing red potion vial!
     px(c, x - 2, y + 14, 6, 6, '#1e1b4b');
     px(c, x + 6, y + 14, 6, 6, '#1e1b4b');
     px(c, x - 4, y + 2 + bob, 18, 14, '#581c87');
     px(c, x - 2, y + 2 + bob, 14, 14, '#7e22ce');
-    px(c, x + 2, y + 2 + bob, 6, 14, '#f8fafc'); // apothecary collar/apron
+    px(c, x + 2, y + 2 + bob, 6, 14, '#f8fafc');
     px(c, x + 4, y + 6 + bob, 2, 8, '#facc15');
-    // Head + round brass spectacles
     px(c, x - 2, y - 10 + bob, 14, 12, '#f1c27d');
-    px(c, x - 4, y - 14 + bob, 18, 4, '#3b0764'); // hat brim
-    px(c, x, y - 20 + bob, 10, 6, '#4c1d95'); // pointed hat
+    px(c, x - 4, y - 14 + bob, 18, 4, '#3b0764');
+    px(c, x, y - 20 + bob, 10, 6, '#4c1d95');
     px(c, x + 2, y - 24 + bob, 6, 4, '#6b21a8');
     px(c, x, y - 14 + bob, 10, 2, '#facc15');
     if (!blink) {
@@ -286,7 +392,6 @@ function drawPixelShopkeeper(c, x, y, type, timeSec) {
       px(c, x + 2, y - 6 + bob, 2, 2, '#0f172a');
       px(c, x + 8, y - 6 + bob, 2, 2, '#0f172a');
     }
-    // Holding glowing red healing flask
     const lift = Math.floor(Math.sin(timeSec * 4) * 2);
     px(c, x + 14, y + 2 + bob + lift, 6, 6, '#dc2626');
     px(c, x + 16, y + bob + lift, 2, 2, '#e2e8f0');
@@ -298,10 +403,7 @@ function draw25DShop(c, shop, isNear, timeSec) {
   const { x, y, w, h } = shop;
   const isWeapons = shop.id === 'weapon_shop';
 
-  // 1) Cast 2.5D diagonal building shadow onto the cobblestone
   px(c, x + 8, y + 22, w + 8, h - 10, 'rgba(2, 6, 23, 0.36)');
-
-  // 2) Wooden 2.5D porch step & glowing mat in front of door
   px(c, shop.doorX - 16, y + h - 2, 32, 10, '#334155');
   px(c, shop.doorX - 14, y + h, 28, 6, '#64748b');
   px(c, shop.doorX - 12, y + h + 8, 24, 10, isNear ? '#4ade80' : '#78350f');
@@ -309,72 +411,57 @@ function draw25DShop(c, shop, isNear, timeSec) {
     px(c, shop.doorX - 10, y + h + 10, 20, 6, '#15803d');
   }
 
-  // 3) Side depth faces & timber-framed stone/plaster walls (2.5D elevation)
-  // Dark right side wall bevel for 3D depth
   px(c, x + w - 4, y + 18, 8, h - 18, '#334155');
-  // Main front wall base + plaster
   px(c, x, y + 18, w, h - 18, '#e2d7c3');
-  // Stone brick foundation along bottom
   px(c, x, y + h - 18, w, 18, '#475569');
   for (let bx = x + 2; bx < x + w - 6; bx += 14) {
     px(c, bx, y + h - 16, 12, 6, hash2D(bx, y) > 0.4 ? '#64748b' : '#58697e');
     px(c, bx, y + h - 16, 10, 2, '#94a3b8');
     px(c, bx + 4, y + h - 8, 10, 6, '#526071');
   }
-  // Timber framing beams
   px(c, x, y + 18, 6, h - 18, '#5c3a1a');
   px(c, x + w - 6, y + 18, 6, h - 18, '#422811');
   px(c, x, y + h - 20, w, 4, '#5c3a1a');
-  px(c, x, y + 22, w, 4, '#3d2514'); // dark under-eave soffit shadow
+  px(c, x, y + 22, w, 4, '#3d2514');
 
-  // 4) Recessed glowing mullioned windows
   for (const wx of [x + 12, x + w - 30]) {
     px(c, wx - 2, y + 32, 22, 20, '#3d2514');
     px(c, wx, y + 34, 18, 16, isWeapons ? '#f59e0b' : '#fb7185');
     px(c, wx + 2, y + 36, 14, 12, isWeapons ? '#fef08a' : '#fecdd3');
-    // Window panes crosshair
     px(c, wx + 8, y + 34, 2, 16, '#3d2514');
     px(c, wx, y + 41, 18, 2, '#3d2514');
-    // Window sill projecting forward
     px(c, wx - 2, y + 50, 22, 4, '#6b4423');
     px(c, wx - 2, y + 50, 20, 2, '#a16207');
   }
 
-  // 5) Deep arched wooden doorway + glowing threshold
   const dx = shop.doorX - 11;
   px(c, dx - 3, y + h - 30, 28, 30, '#3d2514');
-  px(c, dx, y + h - 28, 22, 28, '#1e1b4b'); // dark interior depth
-  px(c, dx + 2, y + h - 26, 14, 24, '#6b4423'); // ajar wooden door
+  px(c, dx, y + h - 28, 22, 28, '#1e1b4b');
+  px(c, dx + 2, y + h - 26, 14, 24, '#6b4423');
   px(c, dx + 4, y + h - 24, 10, 8, '#854d0e');
-  px(c, dx + 13, y + h - 14, 3, 3, '#facc15'); // brass doorknob
+  px(c, dx + 13, y + h - 14, 3, 3, '#facc15');
 
-  // 6) Pitched 2.5D Shingled Roof (overhangs left, right & above wall!)
   const roofDark = isWeapons ? '#1e3a8a' : '#881337';
   const roofMid = isWeapons ? '#2563eb' : '#be123c';
   const roofLight = isWeapons ? '#60a5fa' : '#fb7185';
   const roofRidge = isWeapons ? '#dbeafe' : '#ffe4e6';
 
-  // Build stepped pixel roof tiers for real 3D height
   for (let row = 0; row < 12; row += 1) {
     const ry = y + 22 - row * 4;
     const inset = row * 3;
     const rw = w + 16 - inset * 2;
     const rx = x - 8 + inset;
     px(c, rx, ry, rw, 5, row % 2 === 0 ? roofMid : roofDark);
-    // Shingle tooth marks
     for (let sx = rx + 2; sx < rx + rw - 6; sx += 10) {
       px(c, sx, ry + 3, 8, 2, roofDark);
       px(c, sx + 1, ry, 6, 2, row > 8 ? roofLight : roofMid);
     }
-    // Bright sunlight bevel on left edge vs deep shade on right edge
     px(c, rx, ry, 4, 4, roofLight);
     px(c, rx + rw - 4, ry, 4, 4, '#0f172a');
   }
-  // Top roof ridge beam
   px(c, x + w / 2 - 22, y - 24, 44, 5, '#475569');
   px(c, x + w / 2 - 22, y - 24, 44, 2, roofRidge);
 
-  // 7) Hanging wooden lantern on front beam
   const lx = shop.doorX + 18;
   const ly = y + 28;
   c.fillStyle = 'rgba(253, 224, 71, 0.22)';
@@ -385,26 +472,21 @@ function draw25DShop(c, shop, isNear, timeSec) {
   px(c, lx - 2, ly + 4, 8, 8, '#facc15');
   px(c, lx, ly + 6, 4, 4, '#fef9c3');
 
-  // 8) Hanging Signboard with Pixel Tool Icon
   const signX = x - 8;
   const signY = y + 24;
-  px(c, signX - 2, signY - 2, 16, 4, '#334155'); // iron bracket
+  px(c, signX - 2, signY - 2, 16, 4, '#334155');
   px(c, signX - 10, signY + 2, 18, 16, '#4a2e14');
   px(c, signX - 8, signY + 4, 14, 12, '#78350f');
   if (isWeapons) {
-    // Tiny sword emblem
     px(c, signX - 2, signY + 6, 2, 6, '#e2e8f0');
     px(c, signX - 5, signY + 10, 8, 2, '#facc15');
     px(c, signX - 2, signY + 12, 2, 3, '#3d2514');
   } else {
-    // Tiny potion emblem
     px(c, signX - 4, signY + 8, 6, 6, '#ef4444');
     px(c, signX - 2, signY + 6, 2, 2, '#e2e8f0');
   }
 
-  // 9) Shop-Specific Exterior Props, Tools & Animated Shopkeepers!
   if (isWeapons) {
-    // Brick Chimney + drifting pixel smoke puffs
     const chX = x + w - 22;
     const chY = y - 28;
     px(c, chX, chY, 16, 24, '#475569');
@@ -412,7 +494,7 @@ function draw25DShop(c, shop, isNear, timeSec) {
     px(c, chX - 2, chY - 4, 20, 6, '#334155');
     px(c, chX, chY - 4, 16, 2, '#94a3b8');
     for (let i = 0; i < 4; i += 1) {
-      const prog = ((timeSec * 0.45 + i * 0.25) % 1);
+      const prog = (timeSec * 0.45 + i * 0.25) % 1;
       const sx = chX + 6 + Math.sin(timeSec * 2 + i * 2) * 5 + prog * 10;
       const sy = chY - 8 - prog * 30;
       const sz = Math.round(4 + prog * 6);
@@ -420,7 +502,6 @@ function draw25DShop(c, shop, isNear, timeSec) {
       px(c, sx, sy, sz, sz);
     }
 
-    // Left Yard: Glowing Stone Forge + Fire + Coal Pile
     const fx = x - 44;
     const fy = y + 32;
     px(c, fx, fy + 26, 36, 10, 'rgba(0,0,0,0.4)');
@@ -435,29 +516,24 @@ function draw25DShop(c, shop, isNear, timeSec) {
     c.beginPath();
     c.arc(fx + 17, fy + 16, 28, 0, Math.PI * 2);
     c.fill();
-    // Coal pile next to forge
     px(c, fx + 2, fy + 32, 14, 6, '#0f172a');
     px(c, fx + 6, fy + 30, 6, 4, '#334155');
 
-    // Front Left: Heavy Iron Anvil on Oak Stump + Quench Bucket
     const ax = shop.doorX - 38;
     const ay = y + h + 6;
     px(c, ax - 2, ay + 12, 20, 6, 'rgba(0,0,0,0.38)');
-    px(c, ax, ay + 4, 16, 12, '#6b4423'); // stump
+    px(c, ax, ay + 4, 16, 12, '#6b4423');
     px(c, ax + 2, ay + 2, 12, 4, '#a16207');
-    px(c, ax - 2, ay - 4, 20, 6, '#334155'); // anvil horn & body
+    px(c, ax - 2, ay - 4, 20, 6, '#334155');
     px(c, ax + 2, ay - 6, 14, 4, '#64748b');
     px(c, ax + 4, ay - 6, 10, 2, '#cbd5e1');
-    // Anvil strike spark!
     if (Math.sin(timeSec * 6.5) > 0.72) {
       px(c, ax + 6, ay - 10, 2, 2, '#fef08a');
       px(c, ax + 12, ay - 12, 2, 2, '#fb923c');
     }
-    // Quench water bucket
     px(c, ax + 20, ay + 4, 10, 10, '#5c3a1a');
     px(c, ax + 22, ay + 4, 6, 4, '#38bdf8');
 
-    // Right Yard: Weapon Rack (sword, stone blade, bow) + Crate & Hammer
     const rx = x + w + 8;
     const ry = y + 36;
     px(c, rx, ry + 26, 36, 6, 'rgba(0,0,0,0.35)');
@@ -465,27 +541,21 @@ function draw25DShop(c, shop, isNear, timeSec) {
     px(c, rx + 30, ry, 4, 28, '#5c3a1a');
     px(c, rx, ry + 6, 36, 4, '#78350f');
     px(c, rx, ry + 18, 36, 4, '#78350f');
-    // Tiny sword 1
     px(c, rx + 8, ry + 2, 2, 18, '#d4a373');
     px(c, rx + 6, ry + 16, 6, 2, '#4a2e14');
-    // Tiny stone sword 2
     px(c, rx + 18, ry, 4, 20, '#cbd5e1');
     px(c, rx + 16, ry + 16, 8, 2, '#334155');
-    // Tiny bow on rack
     px(c, rx + 28, ry + 4, 2, 14, '#86efac');
     px(c, rx + 26, ry + 6, 2, 10, '#e2e8f0');
 
-    // Animated Blacksmith shopkeeper
     drawPixelShopkeeper(c, shop.doorX - 24, y + h - 4, 'smith', timeSec);
   } else {
-    // Potion Shop Left Yard: Striped Apothecary Stall Shelf with Glowing Flasks
     const sx = x - 44;
     const sy = y + 36;
     px(c, sx, sy + 28, 38, 6, 'rgba(0,0,0,0.36)');
     px(c, sx, sy + 2, 36, 28, '#4a2e14');
     px(c, sx + 2, sy + 6, 32, 8, '#1e293b');
     px(c, sx + 2, sy + 18, 32, 8, '#1e293b');
-    // Mini potion bottles (red, blue, green, gold)
     px(c, sx + 6, sy + 8, 4, 6, '#ef4444');
     px(c, sx + 12, sy + 8, 4, 6, '#38bdf8');
     px(c, sx + 18, sy + 8, 4, 6, '#4ade80');
@@ -493,43 +563,35 @@ function draw25DShop(c, shop, isNear, timeSec) {
     px(c, sx + 8, sy + 20, 4, 6, '#f43f5e');
     px(c, sx + 16, sy + 20, 4, 6, '#a855f7');
     px(c, sx + 24, sy + 20, 4, 6, '#ef4444');
-    // Awning stripes over shelf
     for (let i = 0; i < 6; i += 1) {
       px(c, sx - 2 + i * 7, sy - 4, 7, 6, i % 2 === 0 ? '#be123c' : '#fef2f2');
     }
 
-    // Potion Shop Right Yard: Bubbling Iron Cauldron + Herb Planter
     const cx = x + w + 24;
     const cy = y + 54;
     px(c, cx - 14, cy + 8, 28, 6, 'rgba(0,0,0,0.38)');
-    // Campfire beneath cauldron
     px(c, cx - 10, cy + 6, 20, 4, '#5c3a1a');
     px(c, cx - 6, cy + 2, 12, 6, Math.sin(timeSec * 12) > 0 ? '#f97316' : '#facc15');
-    // Iron pot
     px(c, cx - 12, cy - 10, 24, 16, '#1e293b');
     px(c, cx - 10, cy - 8, 20, 12, '#334155');
     px(c, cx - 14, cy - 12, 28, 4, '#475569');
-    // Bubbling crimson-rose potion brew
     px(c, cx - 10, cy - 12, 20, 4, '#f43f5e');
     px(c, cx - 6, cy - 12, 8, 2, '#fecdd3');
-    // Rising bubble pixels
     for (let i = 0; i < 3; i += 1) {
-      const prog = ((timeSec * 0.7 + i * 0.33) % 1);
+      const prog = (timeSec * 0.7 + i * 0.33) % 1;
       px(c, cx - 6 + i * 6, cy - 14 - prog * 18, 4, 4, `rgba(253, 164, 175, ${1 - prog})`);
     }
-    // Herb planter box next to cauldron
+
     px(c, x + w + 8, y + 26, 28, 12, '#5c3a1a');
     px(c, x + w + 10, y + 28, 24, 6, '#3b2416');
     px(c, x + w + 12, y + 22, 4, 6, '#22c55e');
     px(c, x + w + 18, y + 20, 4, 8, '#a855f7');
     px(c, x + w + 24, y + 22, 4, 6, '#ef4444');
 
-    // Wooden crate of vials by door
     px(c, shop.doorX - 30, y + h + 8, 14, 12, '#78350f');
     px(c, shop.doorX - 28, y + h + 10, 10, 8, '#a16207');
     px(c, shop.doorX - 26, y + h + 4, 4, 6, '#ef4444');
 
-    // Animated Alchemist shopkeeper
     drawPixelShopkeeper(c, shop.doorX + 20, y + h - 4, 'alchemist', timeSec);
   }
 }
@@ -546,16 +608,13 @@ function drawTree(c, tree, timeSec, idx) {
   const sway = Math.round(Math.sin(timeSec * 1.4 + idx * 1.3) * 2);
   const cx = tree.x + tree.w / 2;
 
-  // Ground shadow
   px(c, cx - 22, tree.y + tree.h - 18, 46, 12, 'rgba(0,0,0,0.34)');
-  // 2.5D Trunk with bark highlight
   px(c, cx - 10, tree.y + 48, 22, 38, '#3b2416');
   px(c, cx - 8, tree.y + 48, 12, 36, '#6b4423');
   px(c, cx - 4, tree.y + 62, 4, 10, '#4a2d18');
-  px(c, cx - 12, tree.y + 80, 6, 6, '#4a2d18'); // root left
-  px(c, cx + 8, tree.y + 80, 6, 6, '#3b2416'); // root right
+  px(c, cx - 12, tree.y + 80, 6, 6, '#4a2d18');
+  px(c, cx + 8, tree.y + 80, 6, 6, '#3b2416');
 
-  // Stepped pixel canopy clusters
   px(c, cx - 28 + sway, tree.y + 22, 56, 30, '#143828');
   px(c, cx - 24 + sway, tree.y + 10, 48, 36, '#1e523a');
   px(c, cx - 20 + sway, tree.y + 6, 38, 28, '#2d7a55');
@@ -574,7 +633,6 @@ function drawDummy(c, d) {
   px(c, x + 8, y + 12, 16, 18, d.hurtTimer > 0 ? '#fca5a5' : '#ca9e67');
   px(c, x + 10, y + 14, 12, 14, d.hurtTimer > 0 ? '#fecaca' : '#e2c08d');
   px(c, x + 10, y + 2, 12, 12, d.hurtTimer > 0 ? '#fca5a5' : '#e2c08d');
-  // Target X stitched on chest
   px(c, x + 14, y + 18, 4, 4, '#dc2626');
 }
 
@@ -644,7 +702,6 @@ function drawMobPixel(c, m, timeSec) {
     const step = m.alive && moving ? Math.floor(Math.sin(timeSec * 14) * 3) : 0;
     px(c, x - 16, y + 6, 32, 8, 'rgba(0,0,0,0.36)');
 
-    // Pixel 8 legs with joints
     const legCol = flash ? '#fca5a5' : '#0f172a';
     for (const side of [-1, 1]) {
       for (let i = 0; i < 4; i += 1) {
@@ -656,17 +713,14 @@ function drawMobPixel(c, m, timeSec) {
       }
     }
 
-    // Abdomen + crimson hourglass
     px(c, x - 12, y - 12, 24, 16, flash ? '#fca5a5' : '#0f172a');
     px(c, x - 10, y - 10, 20, 12, flash ? '#fecaca' : cfg.bodyColor);
     px(c, x - 4, y - 8, 8, 2, '#ef4444');
     px(c, x - 2, y - 6, 4, 2, '#ef4444');
     px(c, x - 4, y - 4, 8, 2, '#ef4444');
-    // Head & fangs
     px(c, x - 6, y + 2, 12, 8, '#1e1b4b');
     px(c, x - 4, y + 10, 2, 4, '#e2e8f0');
     px(c, x + 2, y + 10, 2, 4, '#e2e8f0');
-    // Glowing red spider eyes
     if (m.alive) {
       px(c, x - 4, y + 4, 2, 2, m.aggro ? '#ff4444' : '#dc2626');
       px(c, x + 2, y + 4, 2, 2, m.aggro ? '#ff4444' : '#dc2626');
@@ -680,19 +734,15 @@ function drawMobPixel(c, m, timeSec) {
     const by = y + 8 - bodyH - hop;
 
     px(c, x - bodyW / 2, y + 6, bodyW, 8, 'rgba(0,0,0,0.34)');
-    // Outer outline
     px(c, bx - 2, by + 2, bodyW + 4, bodyH - 2, flash ? '#fca5a5' : cfg.rimColor);
     px(c, bx, by, bodyW, bodyH, flash ? '#fecaca' : cfg.bodyColor);
     px(c, bx + 2, by + 2, bodyW - 4, bodyH - 4, flash ? '#ffffff' : cfg.bodyColor);
-    // D-tier silver-ice mini crest
     if (isD && m.alive) {
       px(c, x - 6, by - 4, 4, 4, '#bae6fd');
       px(c, x - 2, by - 6, 4, 6, '#e0f2fe');
       px(c, x + 2, by - 4, 4, 4, '#bae6fd');
     }
-    // Glossy pixel highlight
     px(c, bx + 4, by + 4, 6, 4, cfg.glossColor);
-    // Eyes
     if (m.alive) {
       const lx = Math.max(-2, Math.min(2, Math.round((m.vx || 0) * 0.04)));
       px(c, x - 6 + lx, by + bodyH - 8, 4, 4, m.aggro ? '#991b1b' : '#0f172a');
@@ -727,18 +777,15 @@ function drawPlayerPixel(c, p, opts, timeSec) {
   }
 
   const stride = fall > 0 ? 0 : Math.round(Math.sin(p.walkPhase) * 4);
-  // Boots
   px(c, x + 8, y + 30 + Math.round(stride * 0.5), 6, 8, '#3b2416');
   px(c, x + 18, y + 30 - Math.round(stride * 0.5), 6, 8, '#3b2416');
 
-  // Back quiver for Archer
   if (cls.id === 'archer' && fall <= 0) {
     px(c, x + 2, y + 12, 6, 14, '#78350f');
     px(c, x + 2, y + 8, 2, 4, '#f8fafc');
     px(c, x + 6, y + 10, 2, 4, '#cbd5e1');
   }
 
-  // Armor / Body with pixel bevel & belt
   if (!armorId) {
     px(c, x + 6, y + 14, 20, 18, flash ? '#fda4af' : '#475569');
     px(c, x + 8, y + 16, 16, 12, flash ? '#fecaca' : '#64748b');
@@ -755,7 +802,6 @@ function drawPlayerPixel(c, p, opts, timeSec) {
     px(c, x + 14, y + 26, 4, 4, '#facc15');
   }
 
-  // Head & hair/hood/hat
   px(c, x + 8, y + 2, 16, 14, flash ? '#fecaca' : '#f1c27d');
   px(c, x + 8, y + 12, 16, 2, '#d99b66');
   const blink = Math.sin(timeSec * 0.8 + x * 0.01) > 0.96;
@@ -776,7 +822,6 @@ function drawPlayerPixel(c, p, opts, timeSec) {
   }
 
   if (fall <= 0) {
-    // Spawn shield & active block shield rings
     if (opts.shielded) {
       c.strokeStyle = 'rgba(56, 189, 248, 0.9)';
       c.lineWidth = 2;
@@ -788,7 +833,6 @@ function drawPlayerPixel(c, p, opts, timeSec) {
       c.strokeRect(x - 4, y - 6, 40, 48);
     }
 
-    // Held Pixel Weapon
     c.save();
     c.translate(x + p.w / 2, y + 20);
     if (!weaponId) {
@@ -847,16 +891,16 @@ function drawAimLine(c, state) {
   const startX = player.x + player.w / 2;
   const startY = player.y + 20;
 
+  // Archer line preview: Green -> Yellow (middle) -> Red (max charge)
   if (isBowWeapon(activeWeapon) && player.chargeSec > 0) {
     const maxC = activeWeapon.maxChargeSec || 2.5;
     const ratio = Math.min(1, player.chargeSec / maxC);
     const length = getBowRange(activeWeapon, player.chargeSec);
 
-    let stroke = 'rgba(74, 222, 128, 0.85)'; // Green
-    if (ratio >= 0.99) stroke = 'rgba(239, 68, 68, 0.92)'; // Red
-    else if (ratio >= 0.42) stroke = 'rgba(250, 204, 21, 0.88)'; // Yellow
+    let stroke = 'rgba(74, 222, 128, 0.85)';
+    if (ratio >= 0.99) stroke = 'rgba(239, 68, 68, 0.92)';
+    else if (ratio >= 0.42) stroke = 'rgba(250, 204, 21, 0.88)';
 
-    // Dotted pixel line preview
     for (let d = 14; d <= length; d += 12) {
       px(c, startX + Math.cos(shotAngle) * d - 2, startY + Math.sin(shotAngle) * d - 2, 4, 4, stroke);
     }
@@ -868,6 +912,7 @@ function drawAimLine(c, state) {
 }
 
 function drawSpiderWebOverlay(c, cx, cy, webHp) {
+  const displayHp = Math.round(webHp * 10) / 10;
   c.save();
   c.strokeStyle = 'rgba(241, 245, 249, 0.9)';
   c.lineWidth = 1.6;
@@ -892,10 +937,9 @@ function drawSpiderWebOverlay(c, cx, cy, webHp) {
   c.font = 'bold 9.5px "Courier New", monospace';
   c.textAlign = 'center';
   c.fillStyle = '#fef08a';
-  c.fillText(`WEB ${webHp}/${SPIDER_WEB_MAX_HP}`, cx, cy + 42);
+  c.fillText(`WEB ${displayHp}/${SPIDER_WEB_MAX_HP}`, cx, cy + 42);
 }
 
-// Sharp HUD text / HP bars drawn AFTER pixel blit so labels stay crisp and legible
 function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor, extraText = '') {
   const ratio = Math.max(0, Math.min(1, maxHp > 0 ? hp / maxHp : 0));
   const barW = 38;
@@ -927,7 +971,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const targetH = isCompact ? 420 : 574;
   const screenScale = Math.max(0.65, Math.min(2.1, Math.min(canvas.width / targetW, canvas.height / targetH)));
 
-  // Integer pixel-block factor -> every sprite pixel looks crisp & retro!
   const pxBlock = canvas.width >= 1650 ? 3 : 2;
   const bufW = Math.max(200, Math.ceil(canvas.width / pxBlock));
   const bufH = Math.max(150, Math.ceil(canvas.height / pxBlock));
@@ -944,8 +987,10 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
   const camX = Math.round(Math.max(halfViewW, Math.min(WORLD_W - halfViewW, targetX)));
   const camY = Math.round(Math.max(halfViewH, Math.min(WORLD_H - halfViewH, targetY)));
-  const offsetX = canvas.width / 2 - camX * screenScale;
-  const offsetY = canvas.height / 2 - camY * screenScale;
+  const bufOriginX = Math.round(bufW / 2 - camX * bufScale);
+  const bufOriginY = Math.round(bufH / 2 - camY * bufScale);
+  const offsetX = bufOriginX * pxBlock;
+  const offsetY = bufOriginY * pxBlock;
 
   // --- 1) Draw entire world onto low-res pixel buffer ---
   pctx.imageSmoothingEnabled = false;
@@ -953,7 +998,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   pctx.fillRect(0, 0, bufW, bufH);
 
   pctx.save();
-  pctx.translate(Math.round(bufW / 2 - camX * bufScale), Math.round(bufH / 2 - camY * bufScale));
+  pctx.translate(bufOriginX, bufOriginY);
   pctx.scale(bufScale, bufScale);
 
   const minX = camX - halfViewW - 100;
@@ -977,6 +1022,8 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     for (const shop of SHOPS) {
       drawables.push({ kind: 'shop', sortY: shop.y + shop.h, data: shop });
     }
+    drawables.push({ kind: 'quest_master', sortY: QUEST_MASTER.y + QUEST_MASTER.h, data: QUEST_MASTER });
+
     for (let i = 0; i < TREES.length; i += 1) {
       const t = TREES[i];
       if (t.x + t.w >= minX && t.x <= maxX && t.y + t.h >= minY && t.y <= maxY) {
@@ -1006,12 +1053,19 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     drawables.sort((a, b) => a.sortY - b.sortY);
 
     for (const item of drawables) {
-      if (item.kind === 'shop') draw25DShop(pctx, item.data, state.nearShop?.id === item.data.id, timeSec);
-      else if (item.kind === 'tree') drawTree(pctx, item.data, timeSec, item.idx);
-      else if (item.kind === 'rock') drawRock(pctx, item.data);
-      else if (item.kind === 'dummy') drawDummy(pctx, item.data);
-      else if (item.kind === 'mob') drawMobPixel(pctx, item.data, timeSec);
-      else if (item.kind === 'remote') {
+      if (item.kind === 'shop') {
+        draw25DShop(pctx, item.data, state.nearShop?.id === item.data.id, timeSec);
+      } else if (item.kind === 'quest_master') {
+        drawQuestMaster(pctx, item.data, state.nearQuestMaster, timeSec);
+      } else if (item.kind === 'tree') {
+        drawTree(pctx, item.data, timeSec, item.idx);
+      } else if (item.kind === 'rock') {
+        drawRock(pctx, item.data);
+      } else if (item.kind === 'dummy') {
+        drawDummy(pctx, item.data);
+      } else if (item.kind === 'mob') {
+        drawMobPixel(pctx, item.data, timeSec);
+      } else if (item.kind === 'remote') {
         const rp = item.data;
         const cls = CLASSES[rp.classId] || CLASSES.basic_swordsman;
         drawPlayerPixel(
@@ -1057,7 +1111,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       }
     }
 
-    // Pixel projectiles
     for (const pr of state.projectiles) {
       pctx.save();
       pctx.translate(Math.round(pr.x), Math.round(pr.y));
@@ -1073,7 +1126,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       pctx.restore();
     }
 
-    // Pixel spell bursts
     for (const b of state.spellBursts) {
       const r = Math.round(8 + (1 - b.life / b.maxLife) * b.radius);
       pctx.strokeStyle = b.color;
@@ -1081,7 +1133,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       pctx.strokeRect(Math.round(b.x - r), Math.round(b.y - r), r * 2, r * 2);
     }
 
-    // Debug hitboxes (H)
     if (state.showHitboxes) {
       pctx.lineWidth = 2;
       pctx.strokeStyle = '#fb7185';
@@ -1107,12 +1158,11 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(pixelCanvas, 0, 0, bufW, bufH, 0, 0, bufW * pxBlock, bufH * pxBlock);
 
-  // --- 3) Crisp readable text, shop signs, HP bars, webs & damage popups ---
+  // --- 3) Crisp readable text, shop/quest signs, HP bars, webs & damage popups ---
   if (state.isLoggedIn) {
     const toScreenX = (wx) => wx * screenScale + offsetX;
     const toScreenY = (wy) => wy * screenScale + offsetY;
 
-    // Safe Town banner text
     if (SAFE_ZONE.y + 40 >= minY && SAFE_ZONE.y <= maxY) {
       ctx.font = 'bold 12px "Courier New", monospace';
       ctx.textAlign = 'center';
@@ -1129,7 +1179,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       const sy = toScreenY(shop.y - 32);
       ctx.font = 'bold 11px "Courier New", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
       ctx.fillRect(sx - 38, sy - 11, 76, 15);
       ctx.strokeStyle = shop.roofTrim;
       ctx.lineWidth = 1;
@@ -1138,7 +1188,32 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       ctx.fillText(shop.signText, sx, sy);
     }
 
-    // Dropped item & coin quantity tags
+    // Quest Master floating label + bobbing ! / ? marker
+    const qx = toScreenX(QUEST_MASTER.x + 68);
+    const qy = toScreenY(QUEST_MASTER.y - 26);
+    const markerBob = Math.sin(timeSec * 5) * 3;
+    const questSymbol = state.questReady ? '?' : state.hasActiveQuest ? '?' : '!';
+    const questSymColor = state.questReady ? '#4ade80' : state.hasActiveQuest ? '#cbd5e1' : '#facc15';
+
+    ctx.font = 'bold 18px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#000';
+    ctx.fillText(questSymbol, qx + 1, qy - 11 + markerBob + 1);
+    ctx.fillStyle = questSymColor;
+    ctx.fillText(questSymbol, qx, qy - 11 + markerBob);
+
+    const qsX = toScreenX(QUEST_MASTER.x + QUEST_MASTER.w / 2);
+    const qsY = toScreenY(QUEST_MASTER.y - 34);
+    ctx.font = 'bold 11px "Courier New", monospace';
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(qsX - 34, qsY - 11, 68, 15);
+    ctx.strokeStyle = state.questReady ? '#4ade80' : '#facc15';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(qsX - 34, qsY - 11, 68, 15);
+    ctx.fillStyle = state.questReady ? '#86efac' : '#fde047';
+    ctx.fillText(QUEST_MASTER.signText, qsX, qsY);
+
+    // Dropped item & coin tags
     ctx.font = 'bold 10px "Courier New", monospace';
     ctx.textAlign = 'center';
     for (const d of state.droppedItems.values()) {
@@ -1171,7 +1246,16 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       if (mx < minX || mx > maxX || my < minY || my > maxY) continue;
       const cfg = MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E;
       const lColor = cfg.kind === 'spider' ? '#fda4af' : cfg.tier === 'D' ? '#7dd3fc' : '#e2e8f0';
-      drawEntityOverlayUI(ctx, toScreenX(mx), toScreenY(my - cfg.radius - 16), m.hp ?? cfg.maxHp, m.maxHp || cfg.maxHp, cfg.label, lColor, m.aggro ? '!' : '');
+      drawEntityOverlayUI(
+        ctx,
+        toScreenX(mx),
+        toScreenY(my - cfg.radius - 16),
+        m.hp ?? cfg.maxHp,
+        m.maxHp || cfg.maxHp,
+        cfg.label,
+        lColor,
+        m.aggro ? '!' : ''
+      );
     }
 
     // Remote player HP bars, names & webs
@@ -1190,10 +1274,12 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       const pyTop = state.player.y;
       const name = state.isSpawnProtected ? `${state.username} [SHIELD]` : state.username;
       drawEntityOverlayUI(ctx, toScreenX(pxMid), toScreenY(pyTop - 24), state.player.hp, state.player.maxHp, name, '#ffffff');
-      if ((state.player.webHp || 0) > 0) drawSpiderWebOverlay(ctx, toScreenX(pxMid), toScreenY(pyTop + 20), state.player.webHp);
+      if ((state.player.webHp || 0) > 0) {
+        drawSpiderWebOverlay(ctx, toScreenX(pxMid), toScreenY(pyTop + 20), state.player.webHp);
+      }
     }
 
-    // Floating damage & block counters
+    // Floating damage, XP, coin & heal popups
     ctx.font = 'bold 14px "Courier New", monospace';
     ctx.textAlign = 'center';
     for (const pop of state.damagePopups) {
@@ -1208,7 +1294,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       ctx.restore();
     }
 
-    // Crisp desktop reticle
+    // Desktop reticle for ranged weapons
     if (!state.touchMode && !state.anyMenuOpen && !isMeleeWeapon(state.activeWeapon)) {
       const mx = Math.round(state.mouseWorldX * screenScale + offsetX);
       const my = Math.round(state.mouseWorldY * screenScale + offsetY);
@@ -1241,10 +1327,19 @@ export function renderMinimap(mctx, mCanvas, state) {
   mctx.fillStyle = '#0d1f16';
   mctx.fillRect(0, 0, mw, mh);
 
-  // Outer spider zone ring hint
-  mctx.strokeStyle = 'rgba(244, 63, 94, 0.3)';
-  mctx.lineWidth = 6;
-  mctx.strokeRect(3, 3, mw - 6, mh - 6);
+  // Mid-wilds (D Slime) & Deep-wilds (Spider) subtle zone guide bands
+  mctx.strokeStyle = 'rgba(244, 63, 94, 0.25)';
+  mctx.lineWidth = 8;
+  mctx.strokeRect(4, 4, mw - 8, mh - 8);
+
+  mctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+  mctx.lineWidth = 1;
+  mctx.strokeRect(
+    Math.round((SAFE_ZONE.x - 180) * sx),
+    Math.round((SAFE_ZONE.y - 180) * sy),
+    Math.round((SAFE_ZONE.w + 360) * sx),
+    Math.round((SAFE_ZONE.h + 360) * sy)
+  );
 
   // Roads
   mctx.fillStyle = 'rgba(139, 107, 74, 0.55)';
@@ -1253,16 +1348,30 @@ export function renderMinimap(mctx, mCanvas, state) {
 
   // Safe Zone box
   mctx.fillStyle = 'rgba(74, 222, 128, 0.25)';
-  mctx.fillRect(Math.round(SAFE_ZONE.x * sx), Math.round(SAFE_ZONE.y * sy), Math.round(SAFE_ZONE.w * sx), Math.round(SAFE_ZONE.h * sy));
+  mctx.fillRect(
+    Math.round(SAFE_ZONE.x * sx),
+    Math.round(SAFE_ZONE.y * sy),
+    Math.round(SAFE_ZONE.w * sx),
+    Math.round(SAFE_ZONE.h * sy)
+  );
   mctx.strokeStyle = state.inCombat ? '#f87171' : '#4ade80';
   mctx.lineWidth = 1;
-  mctx.strokeRect(Math.round(SAFE_ZONE.x * sx), Math.round(SAFE_ZONE.y * sy), Math.round(SAFE_ZONE.w * sx), Math.round(SAFE_ZONE.h * sy));
+  mctx.strokeRect(
+    Math.round(SAFE_ZONE.x * sx),
+    Math.round(SAFE_ZONE.y * sy),
+    Math.round(SAFE_ZONE.w * sx),
+    Math.round(SAFE_ZONE.h * sy)
+  );
 
-  // Shop roofs on minimap
+  // Shop roofs inside town
   for (const shop of SHOPS) {
     mctx.fillStyle = shop.id === 'weapon_shop' ? '#60a5fa' : '#fb7185';
-    mctx.fillRect(Math.round(shop.x * sx), Math.round(shop.y * sy), 5, 4);
+    mctx.fillRect(Math.round(shop.x * sx), Math.round(shop.y * sy), 4, 3);
   }
+
+  // Quest Master dot (gold = quests / green = ready to turn in)
+  mctx.fillStyle = state.questReady ? '#4ade80' : '#facc15';
+  mctx.fillRect(Math.round((QUEST_MASTER.x + 42) * sx) - 2, Math.round((QUEST_MASTER.y + 21) * sy) - 2, 4, 4);
 
   // Dropped coins
   mctx.fillStyle = '#fbbf24';
@@ -1282,10 +1391,15 @@ export function renderMinimap(mctx, mCanvas, state) {
   mctx.fillStyle = '#f97316';
   for (const rp of state.remotePlayers.values()) {
     if (rp.dead) continue;
-    mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 2, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 2, 4, 4);
+    mctx.fillRect(
+      Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 2,
+      Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 2,
+      4,
+      4
+    );
   }
 
-  // Local player square marker
+  // Local player marker
   if (state.isLoggedIn && !state.isDead) {
     const pxPos = Math.round((state.player.x + state.player.w / 2) * sx);
     const pyPos = Math.round((state.player.y + state.player.h / 2) * sy);

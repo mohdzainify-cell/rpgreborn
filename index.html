@@ -10,7 +10,7 @@
   <body>
     <div id="app"></div>
 
-    <!-- Top-Left Minimap + Status + Inventory Button -->
+    <!-- Top-Left Minimap + Status + Inventory Button + Quest Tracker -->
     <div class="top-left-hud">
       <div class="minimap-frame">
         <canvas id="minimap-canvas" width="144" height="94"></canvas>
@@ -22,12 +22,13 @@
           Inventory <span class="key-hint">(E)</span>
         </button>
       </div>
+      <div id="quest-tracker" class="quest-tracker hidden"></div>
       <div id="combat-badge" class="combat-badge hidden">PvP/Combat: 30s</div>
     </div>
 
-    <!-- Contextual Shop Interaction Prompt (appears near Weapon or Potion Shop) -->
+    <!-- Contextual Shop / Quest Master Interaction Prompt -->
     <button type="button" id="interact-prompt" class="interact-prompt hidden">
-      Press <strong>E</strong> to open Shop
+      Press <strong>E</strong> to interact
     </button>
 
     <!-- 5-Slot Quick Access Hotbar (1-5 on PC, tappable on mobile) -->
@@ -63,7 +64,7 @@
             </div>
           </div>
 
-          <button type="button" id="credentials-submit-btn" class="hud-btn primary">Log In &amp; Enter Arena</button>
+          <button type="button" id="credentials-submit-btn" class="hud-btn primary">Log In &amp; Enter Town</button>
           <button type="button" id="cancel-reset-btn" class="text-link-btn hidden">Back to Log In</button>
         </div>
 
@@ -136,6 +137,24 @@
         <div id="store-items-list" class="store-items-list"></div>
         <p id="store-msg" class="inv-msg"></p>
         <button type="button" id="close-store-btn" class="hud-btn">Close</button>
+      </div>
+    </div>
+
+    <div id="quest-menu" class="modal-backdrop inv-backdrop hidden">
+      <div class="modal-card quest-modal">
+        <div class="inv-header">
+          <div>
+            <h2>Quest Master</h2>
+            <p class="inv-subtitle">Accept bounties, hunt monsters, return here to claim coins &amp; XP. Press <strong>E</strong> to close.</p>
+          </div>
+          <span id="quest-status-pill" class="inv-count-pill quest-pill">No Active Quest</span>
+        </div>
+
+        <div id="quest-active-box" class="quest-active-box hidden"></div>
+        <div class="inv-section-label">Available Quests</div>
+        <div id="quest-list" class="quest-list"></div>
+        <p id="quest-msg" class="inv-msg"></p>
+        <button type="button" id="close-quest-btn" class="hud-btn">Close</button>
       </div>
     </div>
 

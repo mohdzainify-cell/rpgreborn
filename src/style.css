@@ -31,7 +31,7 @@ body.playing-ranged #game-canvas {
   display: none !important;
 }
 
-/* --- Top-Left Minimap & Status --- */
+/* --- Top-Left Minimap, Status & Quest Tracker --- */
 .top-left-hud {
   position: fixed;
   top: 12px;
@@ -123,6 +123,59 @@ body.playing-ranged #game-canvas {
   border-color: #fde047;
 }
 
+/* Live Quest Tracker under top-left buttons */
+.quest-tracker {
+  min-width: 168px;
+  max-width: 224px;
+  padding: 7px 9px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid #facc15;
+  border-radius: 4px;
+  box-shadow: 0 3px 0 rgba(2, 6, 23, 0.75);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10px;
+  color: #e2e8f0;
+}
+
+.quest-tracker.ready {
+  border-color: #4ade80;
+}
+
+.quest-tracker-title {
+  font-weight: 700;
+  color: #fde047;
+  font-size: 10.5px;
+}
+
+.quest-tracker.ready .quest-tracker-title {
+  color: #4ade80;
+}
+
+.quest-tracker-sub {
+  color: #cbd5e1;
+  font-size: 9.5px;
+}
+
+.quest-progress-track {
+  width: 100%;
+  height: 5px;
+  background: #0b1220;
+  border: 1px solid #334155;
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.quest-progress-fill {
+  height: 100%;
+  background: #facc15;
+}
+
+.quest-progress-fill.ready {
+  background: #4ade80;
+}
+
 .combat-badge {
   padding: 5px 10px;
   background: rgba(127, 29, 29, 0.95);
@@ -135,7 +188,7 @@ body.playing-ranged #game-canvas {
   box-shadow: 0 3px 0 rgba(2, 6, 23, 0.7);
 }
 
-/* --- Contextual Shop Prompt --- */
+/* --- Contextual Shop / Quest Master Prompt --- */
 .interact-prompt {
   position: fixed;
   bottom: 92px;
@@ -157,6 +210,14 @@ body.playing-ranged #game-canvas {
 
 .interact-prompt strong {
   color: #4ade80;
+}
+
+.interact-prompt.quest-prompt {
+  border-color: #facc15;
+}
+
+.interact-prompt.quest-prompt strong {
+  color: #fde047;
 }
 
 /* --- 5-Slot Quick Access Hotbar --- */
@@ -340,9 +401,10 @@ body.playing-ranged #game-canvas {
   line-height: 1.4;
 }
 
-/* --- Inventory & Store Modals --- */
+/* --- Inventory, Store & Quest Modals --- */
 .inv-modal,
-.store-modal {
+.store-modal,
+.quest-modal {
   max-width: 560px;
   max-height: 92vh;
   overflow-y: auto;
@@ -354,6 +416,11 @@ body.playing-ranged #game-canvas {
 .store-modal {
   max-width: 480px;
   border-color: #4ade80;
+}
+
+.quest-modal {
+  max-width: 540px;
+  border-color: #facc15;
 }
 
 .inv-header {
@@ -371,6 +438,10 @@ body.playing-ranged #game-canvas {
 
 .store-modal .inv-header h2 {
   color: #4ade80;
+}
+
+.quest-modal .inv-header h2 {
+  color: #fde047;
 }
 
 .inv-subtitle {
@@ -394,6 +465,144 @@ body.playing-ranged #game-canvas {
   color: #fde68a;
   border-color: #fbbf24;
   font-weight: 700;
+}
+
+.quest-pill {
+  color: #fde047;
+  border-color: #facc15;
+  font-weight: 700;
+}
+
+.quest-pill.ready {
+  color: #86efac;
+  border-color: #4ade80;
+}
+
+.quest-active-box {
+  padding: 12px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, rgba(113, 63, 18, 0.35), #1e293b);
+  border: 2px solid #facc15;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quest-active-box.ready {
+  background: linear-gradient(180deg, rgba(20, 83, 45, 0.45), #1e293b);
+  border-color: #4ade80;
+}
+
+.quest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quest-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: #1e293b;
+  border: 2px solid #334155;
+}
+
+.quest-card.active {
+  border-color: #facc15;
+  background: #273449;
+}
+
+.quest-card-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.quest-card-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quest-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.quest-done-tag {
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: rgba(74, 222, 128, 0.22);
+  color: #86efac;
+  border: 1px solid rgba(74, 222, 128, 0.5);
+}
+
+.quest-card-desc {
+  text-align: left !important;
+  font-size: 11px !important;
+  color: #cbd5e1 !important;
+}
+
+.quest-card-reward {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.quest-card-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.quest-btn {
+  padding: 7px 12px;
+  border-radius: 4px;
+  border: 2px solid #475569;
+  background: #1e293b;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quest-btn.accept {
+  background: #ca8a04;
+  border-color: #fde047;
+  color: #0f172a;
+  box-shadow: 0 3px 0 #713f12;
+}
+
+.quest-btn.claim {
+  background: #16a34a;
+  border-color: #4ade80;
+  color: #f8fafc;
+  box-shadow: 0 3px 0 #14532d;
+}
+
+.quest-btn.abandon {
+  background: #7f1d1d;
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.quest-btn:disabled {
+  background: #1e293b;
+  border-color: #475569;
+  color: #64748b;
+  box-shadow: none;
+  cursor: not-allowed;
 }
 
 .store-items-list {
@@ -1212,6 +1421,21 @@ body.playing-ranged #game-canvas {
     display: none;
   }
 
+  .quest-tracker {
+    min-width: 132px;
+    max-width: 180px;
+    padding: 5px 7px;
+    font-size: 9px;
+  }
+
+  .quest-tracker-title {
+    font-size: 9.5px;
+  }
+
+  .quest-tracker-sub {
+    font-size: 8.5px;
+  }
+
   .combat-badge {
     padding: 4px 8px;
     font-size: 9px;
@@ -1242,9 +1466,20 @@ body.playing-ranged #game-canvas {
   }
 
   .inv-modal,
-  .store-modal {
+  .store-modal,
+  .quest-modal {
     padding: 12px;
     gap: 8px;
+  }
+
+  .quest-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .quest-card-actions {
+    justify-content: flex-end;
   }
 
   .inv-bag-grid {
