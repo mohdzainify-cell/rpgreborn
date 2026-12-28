@@ -12,30 +12,34 @@
     <div id="mp-status" class="mp-status"></div>
 
     <div id="auth-menu" class="modal-backdrop">
-      <div class="modal-card">
-        <h2>Player Sign In</h2>
-        <p id="auth-subtitle">Sign in with Google first to unlock username &amp; password setup.</p>
+      <div class="modal-card auth-card">
+        <h2 id="auth-title">Player Sign In</h2>
+        <p id="auth-subtitle">Sign in with Google first to continue.</p>
 
-        <div id="google-btn-wrap"></div>
+        <div id="google-btn-wrap" class="google-btn-wrap"></div>
         <button type="button" id="google-fallback-btn" class="hud-btn">Continue with Google</button>
 
-        <div id="credentials-section" class="hidden">
-          <label for="username-input">Username</label>
-          <input id="username-input" type="text" maxlength="20" placeholder="Enter username" />
-
-          <label for="password-input">Password</label>
-          <div class="password-row">
-            <input id="password-input" type="password" autocomplete="new-password" placeholder="Create or enter password" />
-            <button type="button" id="toggle-password-btn" class="eye-btn" aria-label="Show password">👁</button>
+        <div id="credentials-section" class="credentials-section hidden">
+          <div id="username-field">
+            <label for="username-input">Username</label>
+            <input id="username-input" type="text" maxlength="20" placeholder="Enter username" />
           </div>
 
-          <label for="confirm-password-input">Confirm Password</label>
+          <label id="password-label" for="password-input">Password</label>
           <div class="password-row">
-            <input id="confirm-password-input" type="password" autocomplete="new-password" placeholder="Confirm password" />
-            <button type="button" id="toggle-confirm-password-btn" class="eye-btn" aria-label="Show confirm password">👁</button>
+            <input id="password-input" type="password" autocomplete="current-password" placeholder="Enter password" />
+            <button type="button" id="toggle-password-btn" class="eye-btn" aria-label="Show password"></button>
           </div>
 
-          <button type="button" id="credentials-submit-btn" class="hud-btn primary">Save &amp; Enter Arena</button>
+          <div id="confirm-password-group">
+            <label for="confirm-password-input">Confirm Password</label>
+            <div class="password-row">
+              <input id="confirm-password-input" type="password" autocomplete="new-password" placeholder="Confirm password" />
+              <button type="button" id="toggle-confirm-password-btn" class="eye-btn" aria-label="Show confirm password"></button>
+            </div>
+          </div>
+
+          <button type="button" id="credentials-submit-btn" class="hud-btn primary">Log In &amp; Enter Arena</button>
         </div>
 
         <div class="hud-row">
@@ -47,21 +51,121 @@
     </div>
 
     <div id="class-menu" class="modal-backdrop hidden">
-      <div class="modal-card">
-        <h2>Choose Your Class</h2>
-        <div class="class-list">
-          <button type="button" class="hud-btn class-card" data-class="basic_swordsman">Basic Swordsman</button>
-          <button type="button" class="hud-btn class-card" data-class="archer">Archer</button>
-          <button type="button" class="hud-btn class-card" data-class="wizard">Wizard</button>
+      <div class="modal-card class-modal">
+        <div class="class-modal-header">
+          <h2>Choose Your Class</h2>
+          <p>Pick your combat style. Press <strong>C</strong> anytime in the arena to switch.</p>
         </div>
+
+        <div class="class-grid">
+          <button type="button" class="class-card" data-class="basic_swordsman">
+            <span class="selected-badge">SELECTED</span>
+            <div class="class-icon swordsman-icon">
+              <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+                <circle cx="32" cy="19" r="9" fill="#f1c27d" />
+                <path d="M23 18a9 9 0 0 1 18 0z" fill="#3b2416" />
+                <rect x="21" y="29" width="22" height="20" rx="5" fill="#8b5a2b" />
+                <rect x="22" y="42" width="20" height="4" fill="#5c3a1a" />
+                <rect x="44" y="10" width="5" height="26" rx="2" fill="#b8844c" transform="rotate(28 46 23)" />
+                <rect x="38" y="29" width="14" height="4" rx="1" fill="#4a2e14" transform="rotate(28 45 31)" />
+              </svg>
+            </div>
+            <div class="class-card-top">
+              <h3>Basic Swordsman</h3>
+              <span class="role-pill melee">MELEE</span>
+            </div>
+            <p class="class-desc">Fast close-range fighter with strong physical guard.</p>
+            <div class="class-specs">
+              <div><strong>Weapon:</strong> Wooden Sword (3 dmg · 1s CD)</div>
+              <div><strong>Armor:</strong> Leather (2% Phys)</div>
+              <div><strong>Block:</strong> 50% Phys · 0% Magic</div>
+            </div>
+            <div class="stat-bars">
+              <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:95%;"></div></div></div>
+              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:72%;"></div></div></div>
+              <div class="stat-row"><span>RNG</span><div class="stat-track"><div class="stat-fill" style="width:28%;"></div></div></div>
+            </div>
+          </button>
+
+          <button type="button" class="class-card" data-class="archer">
+            <span class="selected-badge">SELECTED</span>
+            <div class="class-icon archer-icon">
+              <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+                <circle cx="30" cy="19" r="9" fill="#f1c27d" />
+                <path d="M21 18a9 9 0 0 1 18 0z" fill="#166534" />
+                <rect x="19" y="29" width="22" height="20" rx="5" fill="#8b5a2b" />
+                <rect x="20" y="42" width="20" height="4" fill="#5c3a1a" />
+                <path d="M44 12 C56 20, 56 42, 44 50" fill="none" stroke="#92400e" stroke-width="4" stroke-linecap="round" />
+                <line x1="44" y1="13" x2="44" y2="49" stroke="#e2e8f0" stroke-width="1.5" />
+                <line x1="34" y1="31" x2="54" y2="31" stroke="#b8844c" stroke-width="2.5" />
+                <polygon points="56,31 50,27 50,35" fill="#e2e8f0" />
+              </svg>
+            </div>
+            <div class="class-card-top">
+              <h3>Archer</h3>
+              <span class="role-pill ranged">RANGED</span>
+            </div>
+            <p class="class-desc">Hold to charge shots for longer range and bonus damage.</p>
+            <div class="class-specs">
+              <div><strong>Weapon:</strong> Wooden Bow (3 dmg · 3s CD)</div>
+              <div><strong>Armor:</strong> Leather (2% Phys)</div>
+              <div><strong>Block:</strong> 50% Phys · 0% Magic</div>
+            </div>
+            <div class="stat-bars">
+              <div class="stat-row"><span>SPD</span><div class="stat-fill-wrap"><div class="stat-track"><div class="stat-fill" style="width:76%;"></div></div></div></div>
+              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:82%;"></div></div></div>
+              <div class="stat-row"><span>RNG</span><div class="stat-track"><div class="stat-fill" style="width:98%;"></div></div></div>
+            </div>
+          </button>
+
+          <button type="button" class="class-card" data-class="wizard">
+            <span class="selected-badge">SELECTED</span>
+            <div class="class-icon wizard-icon">
+              <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+                <circle cx="30" cy="24" r="8.5" fill="#f1c27d" />
+                <ellipse cx="30" cy="18" rx="14" ry="4" fill="#3b0764" />
+                <polygon points="20,18 30,3 40,18" fill="#3b0764" />
+                <rect x="22" y="15" width="16" height="3" fill="#facc15" />
+                <rect x="19" y="32" width="22" height="22" rx="5" fill="#4c1d95" />
+                <rect x="28" y="33" width="4" height="20" fill="#facc15" />
+                <rect x="46" y="18" width="4" height="34" rx="2" fill="#713f12" />
+                <circle cx="48" cy="15" r="7" fill="rgba(192,132,252,0.35)" />
+                <circle cx="48" cy="15" r="4.5" fill="#c084fc" />
+                <circle cx="48" cy="15" r="2" fill="#e0f2fe" />
+              </svg>
+            </div>
+            <div class="class-card-top">
+              <h3>Wizard</h3>
+              <span class="role-pill magic">MAGIC</span>
+            </div>
+            <p class="class-desc">Arcane bolts with splash bursts and balanced ward block.</p>
+            <div class="class-specs">
+              <div><strong>Weapon:</strong> Oak Staff (3.5 magic · 2s CD)</div>
+              <div><strong>Armor:</strong> Robe (5% Magic)</div>
+              <div><strong>Block:</strong> 40% Phys · 40% Magic</div>
+            </div>
+            <div class="stat-bars">
+              <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:58%;"></div></div></div>
+              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:94%;"></div></div></div>
+              <div class="stat-row"><span>RNG</span><div class="stat-track"><div class="stat-fill" style="width:85%;"></div></div></div>
+            </div>
+          </button>
+        </div>
+
         <button type="button" id="close-menu-btn" class="hud-btn hidden">Close</button>
       </div>
     </div>
 
-    <div id="tablet-controls" class="hidden">
-      <div id="move-joystick" class="joystick"><div id="move-joystick-knob" class="joystick-knob"></div></div>
-      <div id="aim-joystick" class="joystick"><div id="aim-joystick-knob" class="joystick-knob"></div></div>
-      <button type="button" id="btn-block" class="hud-btn">Block</button>
+    <div id="tablet-controls" class="tablet-controls hidden">
+      <div id="move-joystick" class="joystick move-joystick">
+        <div id="move-joystick-knob" class="joystick-knob"></div>
+      </div>
+      <div class="right-touch-cluster">
+        <button type="button" id="btn-block" class="hud-btn touch-block-btn">BLOCK</button>
+        <div id="aim-joystick" class="joystick aim-joystick">
+          <div id="aim-joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>
