@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>rpgreborn</title>
+    <link rel="stylesheet" href="/src/style.css" />
     <script src="https://accounts.google.com/gsi/client" async defer></script>
   </head>
   <body>
@@ -43,6 +44,24 @@
         </div>
         <p id="auth-status" class="auth-status"></p>
       </div>
+    </div>
+
+    <div id="class-menu" class="modal-backdrop hidden">
+      <div class="modal-card">
+        <h2>Choose Your Class</h2>
+        <div class="class-list">
+          <button type="button" class="hud-btn class-card" data-class="basic_swordsman">Basic Swordsman</button>
+          <button type="button" class="hud-btn class-card" data-class="archer">Archer</button>
+          <button type="button" class="hud-btn class-card" data-class="wizard">Wizard</button>
+        </div>
+        <button type="button" id="close-menu-btn" class="hud-btn hidden">Close</button>
+      </div>
+    </div>
+
+    <div id="tablet-controls" class="hidden">
+      <div id="move-joystick" class="joystick"><div id="move-joystick-knob" class="joystick-knob"></div></div>
+      <div id="aim-joystick" class="joystick"><div id="aim-joystick-knob" class="joystick-knob"></div></div>
+      <button type="button" id="btn-block" class="hud-btn">Block</button>
     </div>
 
     <script type="module" src="/src/main.js"></script>
