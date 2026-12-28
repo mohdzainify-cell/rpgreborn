@@ -53,11 +53,20 @@
       </div>
     </div>
 
+    <div id="death-menu" class="modal-backdrop death-backdrop hidden">
+      <div class="modal-card death-card">
+        <h2>You Died</h2>
+        <p id="death-killer" class="death-killer">Defeated in the arena.</p>
+        <p id="death-loss" class="death-loss">Lost Level 1 · 0 XP</p>
+        <button type="button" id="respawn-btn" class="hud-btn danger-primary">Respawn (3s Shield)</button>
+      </div>
+    </div>
+
     <div id="class-menu" class="modal-backdrop hidden">
       <div class="modal-card class-modal">
         <div class="class-modal-header">
           <h2>Choose Your Class</h2>
-          <p>Pick your combat style. Press <strong>C</strong> anytime in the arena to switch.</p>
+          <p>Switching to a different class resets level, XP, HP, and cooldowns.</p>
         </div>
 
         <div class="class-grid">
@@ -77,11 +86,11 @@
               <h3>Basic Swordsman</h3>
               <span class="role-pill melee">MELEE</span>
             </div>
-            <p class="class-desc">Fast close-range fighter with strong physical guard.</p>
+            <p class="class-desc">Fast close-range fighter with quick sword swings.</p>
             <div class="class-specs">
               <div><strong>Weapon:</strong> Wooden Sword (3 dmg · 1s CD)</div>
               <div><strong>Armor:</strong> Leather (2% Phys)</div>
-              <div><strong>Block:</strong> 50% Phys · 0% Magic</div>
+              <div><strong>Shield:</strong> 10% all dmg (+1%/lvl)</div>
             </div>
             <div class="stat-bars">
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:95%;"></div></div></div>
@@ -112,7 +121,7 @@
             <div class="class-specs">
               <div><strong>Weapon:</strong> Wooden Bow (3 dmg · 3s CD)</div>
               <div><strong>Armor:</strong> Leather (2% Phys)</div>
-              <div><strong>Block:</strong> 50% Phys · 0% Magic</div>
+              <div><strong>Shield:</strong> 10% all dmg (+1%/lvl)</div>
             </div>
             <div class="stat-bars">
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:76%;"></div></div></div>
@@ -141,11 +150,11 @@
               <h3>Wizard</h3>
               <span class="role-pill magic">MAGIC</span>
             </div>
-            <p class="class-desc">Arcane bolts with splash bursts and balanced ward block.</p>
+            <p class="class-desc">Arcane bolts with splash bursts and ranged magic.</p>
             <div class="class-specs">
               <div><strong>Weapon:</strong> Oak Staff (3.5 magic · 2s CD)</div>
               <div><strong>Armor:</strong> Robe (5% Magic)</div>
-              <div><strong>Block:</strong> 40% Phys · 40% Magic</div>
+              <div><strong>Shield:</strong> 10% all dmg (+1%/lvl)</div>
             </div>
             <div class="stat-bars">
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:58%;"></div></div></div>
@@ -163,11 +172,9 @@
       <div id="move-joystick" class="joystick move-joystick">
         <div id="move-joystick-knob" class="joystick-knob"></div>
       </div>
-      <div class="right-touch-cluster">
-        <button type="button" id="btn-block" class="hud-btn touch-block-btn">BLOCK</button>
-        <div id="aim-joystick" class="joystick aim-joystick">
-          <div id="aim-joystick-knob" class="joystick-knob"></div>
-        </div>
+      <button type="button" id="btn-block" class="hud-btn touch-block-btn" data-state="ready">BLOCK</button>
+      <div id="aim-joystick" class="joystick aim-joystick">
+        <div id="aim-joystick-knob" class="joystick-knob"></div>
       </div>
     </div>
 

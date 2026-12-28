@@ -15,8 +15,11 @@ const ARENA_WS_URL = (
 const MAX_LOGIN_ATTEMPTS = 7;
 const LOCKOUT_DURATION_MS = 5 * 60 * 1000;
 const SPAWN_PROTECTION_MS = 3000;
+const BLOCK_DURATION_SEC = 0.75;
+const BLOCK_COOLDOWN_SEC = 1.0;
 const STALE_PLAYER_MS = 45000;
 const HEARTBEAT_INTERVAL_SEC = 2.5;
+const KILL_CREDIT_WINDOW_MS = 15000;
 
 const EYE_OPEN_SVG =
   '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -30,9 +33,7 @@ const CLASSES = {
     speed: 235,
     armor: { name: 'Leather Armor', physicalReduction: 0.02, magicalReduction: 0.0 },
     weapon: { name: 'Wooden Sword', damage: 3, damageType: 'physical', cooldown: 1.0, range: 46 },
-    blockPhysical: 0.5,
-    blockMagical: 0.0,
-    blockColor: 'rgba(96, 165, 250, 0.9)',
+    blockColor: 'rgba(96, 165, 250, 0.92)',
   },
   archer: {
     id: 'archer',
@@ -48,9 +49,7 @@ const CLASSES = {
       minRange: 110,
       maxRange: 275,
     },
-    blockPhysical: 0.5,
-    blockMagical: 0.0,
-    blockColor: 'rgba(96, 165, 250, 0.9)',
+    blockColor: 'rgba(96, 165, 250, 0.92)',
   },
   wizard: {
     id: 'wizard',
@@ -58,11 +57,29 @@ const CLASSES = {
     speed: 160,
     armor: { name: 'Apprentice Robe', physicalReduction: 0.0, magicalReduction: 0.05 },
     weapon: { name: 'Oak Staff', damage: 3.5, damageType: 'magical', cooldown: 2.0, range: 235, splashRadius: 34 },
-    blockPhysical: 0.4,
-    blockMagical: 0.4,
-    blockColor: 'rgba(192, 132, 252, 0.9)',
+    blockColor: 'rgba(192, 132, 252, 0.92)',
   },
 };
+
+function getXpToNext(level) {
+  let req = 25;
+  for (let l = 1; l < level; l += 1) req = Math.round(req * 1.4);
+  return req;
+}
+
+function getTotalXp(level, xp) {
+  let total = 0;
+  let req = 25;
+  for (let l = 1; l < level; l += 1) {
+    total += req;
+    req = Math.round(req * 1.4);
+  }
+  return total + Math.max(0, Math.floor(Number(xp) || 0));
+}
+
+function getShieldReductionPct(level) {
+  return Math.min(85, 10 + Math.max(0, Math.floor(Number(level) || 1) - 1));
+}
 
 function readJson(key, fallback) {
   try {
@@ -173,10 +190,14 @@ let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClas
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
 let classMenuOpen = false;
+let isDead = false;
 let spawnProtectedUntil = 0;
 let wasSpawnProtected = false;
 
-// Tracks whether Google OAuth succeeded freshly in this page load (required for password resets)
+let lastAttackerId = '';
+let lastAttackerName = '';
+let lastAttackerAt = 0;
+
 let freshGoogleVerified = false;
 let resetPasswordMode = false;
 let needGoogleReverifyForReset = false;
@@ -190,13 +211,18 @@ let viewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
 let touchAimAngle = 0;
 let hasTouchAimed = false;
 let touchAimActive = false;
+let aimStickPulled = false;
 
 function isSpawnProtected() {
   return !isLoggedIn || Date.now() < spawnProtectedUntil;
 }
 
+function isBlockingNow() {
+  return player.blockTimer > 0;
+}
+
 function isAnyMenuOpen() {
-  return !isLoggedIn || authOpen || classMenuOpen;
+  return !isLoggedIn || authOpen || classMenuOpen || isDead;
 }
 
 function isTabletOrTouchDevice() {
@@ -213,6 +239,7 @@ function getSwordsmanAngle(p) {
 }
 
 const tabletControls = document.getElementById('tablet-controls');
+const btnBlock = document.getElementById('btn-block');
 const touchMode = isTabletOrTouchDevice();
 
 const app = document.querySelector('#app');
@@ -237,8 +264,9 @@ app.innerHTML = `
         <span id="weapon-label"></span>
         <span id="ping-label" style="color:#38bdf8; font-weight:700; white-space:nowrap;">PING --ms</span>
       </div>
-      <div style="font-size:10px; line-height:1.4; margin-top:2px;">
+      <div style="display:flex; justify-content:space-between; font-size:10px; line-height:1.4; margin-top:2px;">
         <span id="cd-label" style="color:#4ade80;">Ready</span>
+        <span id="shield-label" style="color:#60a5fa; white-space:nowrap;">Shield: 10%</span>
       </div>
       <div class="hud-row">
         <button type="button" id="open-class-btn" class="hud-btn">Class (C)</button>
@@ -254,6 +282,7 @@ const classLabelEl = document.getElementById('class-label');
 const weaponLabelEl = document.getElementById('weapon-label');
 const pingLabelEl = document.getElementById('ping-label');
 const cdLabelEl = document.getElementById('cd-label');
+const shieldLabelEl = document.getElementById('shield-label');
 const hpTextEl = document.getElementById('hp-text');
 const hpFillEl = document.getElementById('hp-fill');
 const levelTextEl = document.getElementById('level-text');
@@ -280,6 +309,11 @@ const cancelResetBtn = document.getElementById('cancel-reset-btn');
 const switchAccountBtn = document.getElementById('switch-account-btn');
 const closeAuthBtn = document.getElementById('close-auth-btn');
 const authStatusEl = document.getElementById('auth-status');
+
+const deathMenuEl = document.getElementById('death-menu');
+const deathKillerEl = document.getElementById('death-killer');
+const deathLossEl = document.getElementById('death-loss');
+const respawnBtn = document.getElementById('respawn-btn');
 
 const classMenuEl = document.getElementById('class-menu');
 const closeMenuBtn = document.getElementById('close-menu-btn');
@@ -317,7 +351,9 @@ const player = {
   hit: { ox: 8, oy: 26, w: 16, h: 11 },
   hurt: { ox: 6, oy: 4, w: 20, h: 34 },
   facing: 'right', aimAngle: 0, hp: 100, maxHp: 100, level: 1, xp: 0, xpToNext: 25,
-  walkPhase: 0, swingTimer: 0, cooldownTimer: 0, chargeSec: 0, wasAttackHeld: false, hitAppliedThisSwing: false,
+  walkPhase: 0, swingTimer: 0, cooldownTimer: 0, chargeSec: 0,
+  blockTimer: 0, blockCooldownTimer: 0,
+  wasAttackHeld: false, hitAppliedThisSwing: false,
 };
 
 const projectiles = [];
@@ -354,6 +390,57 @@ function setPingDisplay(ms) {
   pingLabelEl.style.color = ms < 120 ? '#4ade80' : ms < 300 ? '#facc15' : '#f87171';
 }
 
+function saveProgressToProfile() {
+  if (!profile) return;
+  profile = {
+    ...profile,
+    classId: activeClass.id,
+    hasChosenClass,
+    level: player.level,
+    xp: player.xp,
+    xpToNext: player.xpToNext,
+  };
+  persistAccount(profile);
+}
+
+function updateHpUI() {
+  const displayHp = Number.isInteger(player.hp) ? player.hp : player.hp.toFixed(1);
+  hpTextEl.textContent = `${displayHp} / ${player.maxHp}`;
+  hpFillEl.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+}
+
+function updateXpUI() {
+  levelTextEl.textContent = `LVL ${player.level}`;
+  xpTextEl.textContent = `XP ${player.xp} / ${player.xpToNext}`;
+  xpFillEl.style.width = `${Math.min(100, (player.xp / player.xpToNext) * 100)}%`;
+}
+
+function syncBlockButtonUI() {
+  const pct = getShieldReductionPct(player.level);
+  if (player.blockTimer > 0) {
+    shieldLabelEl.textContent = `Shield ON (${pct}%): ${player.blockTimer.toFixed(1)}s`;
+    shieldLabelEl.style.color = '#38bdf8';
+    if (btnBlock) {
+      btnBlock.dataset.state = 'active';
+      btnBlock.textContent = `SHD ${player.blockTimer.toFixed(1)}s`;
+    }
+  } else if (player.blockCooldownTimer > 0) {
+    shieldLabelEl.textContent = `Shield CD: ${player.blockCooldownTimer.toFixed(1)}s`;
+    shieldLabelEl.style.color = '#94a3b8';
+    if (btnBlock) {
+      btnBlock.dataset.state = 'cooldown';
+      btnBlock.textContent = `CD ${player.blockCooldownTimer.toFixed(1)}s`;
+    }
+  } else {
+    shieldLabelEl.textContent = `Shield: ${pct}%`;
+    shieldLabelEl.style.color = '#60a5fa';
+    if (btnBlock) {
+      btnBlock.dataset.state = 'ready';
+      btnBlock.textContent = 'BLOCK';
+    }
+  }
+}
+
 function pruneStaleRemotePlayers() {
   const now = Date.now();
   for (const [id, rp] of remotePlayers.entries()) {
@@ -382,9 +469,9 @@ function updateLobbyStatus() {
     return;
   }
   pruneStaleRemotePlayers();
-  const shieldTxt = isSpawnProtected() ? ' · Shield 3s' : '';
+  const stateTxt = isDead ? ' · Dead' : isSpawnProtected() ? ' · Shield 3s' : '';
   const pingTxt = mpPingMs != null ? ` · ${Math.round(mpPingMs)}ms` : '';
-  mpStatusEl.textContent = `Global Arena · ${remotePlayers.size + 1} online${pingTxt}${shieldTxt}`;
+  mpStatusEl.textContent = `Global Arena · ${remotePlayers.size + 1} online${pingTxt}${stateTxt}`;
 }
 
 function upsertRemotePlayer(id, rp) {
@@ -398,6 +485,7 @@ function upsertRemotePlayer(id, rp) {
     renderAim: prev?.renderAim ?? rp.aimAngle ?? 0,
     renderWalk: prev?.renderWalk ?? rp.walkPhase ?? 0,
     useAimAngle: Boolean(rp.useAimAngle ?? prev?.useAimAngle ?? false),
+    dead: Boolean(rp.dead),
     updatedAt: Date.now(),
   });
 }
@@ -426,16 +514,19 @@ function publishPlayerState(force = false) {
     vy: Number(player.vy.toFixed(1)),
     hp: Number(player.hp.toFixed(1)),
     maxHp: player.maxHp,
+    level: player.level,
+    xp: player.xp,
+    dead: isDead,
     facing: player.facing,
     classId: activeClass.id,
     walkPhase: Number(player.walkPhase.toFixed(2)),
     aimAngle: Number(player.aimAngle.toFixed(3)),
     useAimAngle,
     swingTimer: Number(player.swingTimer.toFixed(2)),
-    block: Boolean(input.block),
+    block: isBlockingNow(),
     spawnProtected: isSpawnProtected(),
   };
-  const sig = `${payload.x},${payload.y},${payload.vx},${payload.vy},${payload.facing},${payload.classId},${payload.aimAngle},${payload.useAimAngle},${payload.swingTimer},${payload.block},${payload.hp},${payload.spawnProtected}`;
+  const sig = `${payload.x},${payload.y},${payload.vx},${payload.vy},${payload.facing},${payload.classId},${payload.aimAngle},${payload.useAimAngle},${payload.swingTimer},${payload.block},${payload.hp},${payload.level},${payload.xp},${payload.dead},${payload.spawnProtected}`;
   if (!force && sig === lastPublishedSig) return;
   if (sendWs(payload)) {
     lastPublishedSig = sig;
@@ -443,7 +534,7 @@ function publishPlayerState(force = false) {
 }
 
 function publishProjectile(proj) {
-  if (isSpawnProtected()) return;
+  if (isDead || isSpawnProtected() || isBlockingNow()) return;
   sendWs({
     type: 'projectile',
     kind: proj.kind,
@@ -460,8 +551,9 @@ function publishProjectile(proj) {
   });
 }
 
-function publishHitToPlayer(targetId, amount, damageType) {
-  if (isSpawnProtected() || !targetId || targetId === clientId) return;
+function publishHitToPlayer(targetId, amount, damageType, hitKind = 'projectile') {
+  if (isDead || isSpawnProtected() || !targetId || targetId === clientId) return;
+  if (hitKind === 'melee' && isBlockingNow()) return;
   const hitId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   sendWs({
     type: 'hit',
@@ -469,6 +561,7 @@ function publishHitToPlayer(targetId, amount, damageType) {
     targetId,
     amount,
     damageType,
+    hitKind,
   });
 }
 
@@ -573,9 +666,45 @@ function connectArenaSocket() {
     }
 
     if (msg.type === 'hit') {
-      if (msg.targetId === clientId && !isSpawnProtected()) {
-        applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical');
+      if (msg.targetId === clientId && !isDead && !isSpawnProtected()) {
+        const result = applyDamageToPlayer(
+          Number(msg.amount) || 3,
+          msg.damageType === 'magical' ? 'magical' : 'physical',
+          String(msg.attackerId || ''),
+          String(msg.attackerName || 'Opponent')
+        );
+        sendWs({
+          type: 'hit_result',
+          attackerId: msg.attackerId,
+          targetId: clientId,
+          finalDamage: result.finalDamage,
+          blockedPct: result.blockedPct,
+          damageType: msg.damageType === 'magical' ? 'magical' : 'physical',
+          x: Math.round(player.x + player.w / 2),
+          y: Math.round(player.y - 8),
+        });
         publishPlayerState(true);
+      }
+      return;
+    }
+
+    if (msg.type === 'hit_result') {
+      const rp = remotePlayers.get(msg.targetId);
+      const px = rp ? (rp.renderX ?? rp.x) + player.w / 2 : Number(msg.x) || player.x;
+      const py = rp ? (rp.renderY ?? rp.y) - 8 : Number(msg.y) || player.y;
+      spawnHitPopups(px, py, Number(msg.finalDamage) || 0, Number(msg.blockedPct) || 0, msg.damageType);
+      return;
+    }
+
+    if (msg.type === 'kill_reward') {
+      if (isDead) return;
+      const xpGained = Math.max(0, Math.floor(Number(msg.xpGained) || 0));
+      const vName = String(msg.victimName || 'Opponent');
+      if (xpGained > 0) {
+        gainXP(xpGained);
+        spawnPopup(player.x + player.w / 2, player.y - 30, `KILL! +${xpGained} XP`, '#4ade80');
+      } else {
+        spawnPopup(player.x + player.w / 2, player.y - 30, `KO ${vName}`, '#4ade80');
       }
       return;
     }
@@ -706,6 +835,7 @@ function syncHudClassInfo() {
   document.querySelectorAll('.class-card').forEach((card) => {
     card.classList.toggle('selected', card.dataset.class === activeClass.id);
   });
+  syncBlockButtonUI();
   refreshCursorState();
 }
 
@@ -716,8 +846,10 @@ function refreshCursorState() {
 
   if (isAnyMenuOpen()) {
     input.up = input.down = input.left = input.right = false;
-    input.attack = input.block = false;
+    input.attack = false;
     player.chargeSec = 0;
+    aimStickPulled = false;
+    touchAimActive = false;
   }
 }
 
@@ -750,7 +882,7 @@ function setAuthOpen(open) {
 }
 
 function setClassMenuOpen(open) {
-  if (!isLoggedIn || authOpen || wsKicked) {
+  if (!isLoggedIn || authOpen || wsKicked || isDead) {
     classMenuOpen = false;
     classMenuEl.classList.add('hidden');
     refreshCursorState();
@@ -828,12 +960,23 @@ function enterArenaAfterAuth(acct, popupMsg = 'SHIELD 3s') {
   profile = acct;
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman;
   hasChosenClass = Boolean(acct.hasChosenClass);
+  player.level = Math.max(1, Math.floor(Number(acct.level) || 1));
+  player.xp = Math.max(0, Math.floor(Number(acct.xp) || 0));
+  player.xpToNext = getXpToNext(player.level);
+  player.hp = player.maxHp;
+  player.blockTimer = 0;
+  player.blockCooldownTimer = 0;
+  input.block = false;
+  isDead = false;
+  deathMenuEl.classList.add('hidden');
   isLoggedIn = true;
   resetPasswordMode = false;
   needGoogleReverifyForReset = false;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
   wasSpawnProtected = true;
   clearLockoutState();
+  updateHpUI();
+  updateXpUI();
   syncHudClassInfo();
   setAuthOpen(false);
   setClassMenuOpen(!hasChosenClass);
@@ -872,6 +1015,9 @@ function handleGoogleCredentialResponse(response) {
       credentialsReady: Boolean(existing?.passwordHash && existing?.username),
       classId: existing?.classId || 'basic_swordsman',
       hasChosenClass: Boolean(existing?.hasChosenClass),
+      level: existing?.level || 1,
+      xp: existing?.xp || 0,
+      xpToNext: existing?.xpToNext || 25,
     };
 
     resetPasswordMode = Boolean(wasReverifyingForReset && pendingGoogleAccount.credentialsReady);
@@ -1023,7 +1169,6 @@ credentialsSubmitBtn.addEventListener('click', async () => {
     return;
   }
 
-  // Fresh Google-verified password reset (allowed even if the password lockout was active)
   if (isReturningAccount && resetPasswordMode) {
     if (!freshGoogleVerified) {
       needGoogleReverifyForReset = true;
@@ -1137,6 +1282,9 @@ credentialsSubmitBtn.addEventListener('click', async () => {
     credentialsReady: true,
     classId: existing?.classId || pendingGoogleAccount.classId || 'basic_swordsman',
     hasChosenClass: Boolean(existing?.hasChosenClass),
+    level: 1,
+    xp: 0,
+    xpToNext: 25,
   };
 
   persistAccount(finalAcct);
@@ -1148,6 +1296,8 @@ switchAccountBtn.addEventListener('click', () => {
   window.google?.accounts?.id?.disableAutoSelect?.();
   wsKicked = false;
   isLoggedIn = false;
+  isDead = false;
+  deathMenuEl.classList.add('hidden');
   profile = null;
   pendingGoogleAccount = null;
   freshGoogleVerified = false;
@@ -1164,22 +1314,50 @@ closeAuthBtn.addEventListener('click', () => {
   if (isLoggedIn) {
     wsKicked = false;
     setAuthOpen(false);
-    if (!hasChosenClass) setClassMenuOpen(true);
+    if (!hasChosenClass && !isDead) setClassMenuOpen(true);
   }
 });
 
+// Changing class resets level, XP, HP, cooldowns, shield timers, and own projectiles
 document.querySelectorAll('.class-card').forEach((card) => {
   card.addEventListener('click', () => {
-    if (!isLoggedIn || authOpen || !profile) return;
+    if (!isLoggedIn || authOpen || isDead || !profile) return;
     const id = card.dataset.class;
     if (!CLASSES[id]) return;
+
+    const isSwitching = hasChosenClass && id !== activeClass.id;
     activeClass = CLASSES[id];
     hasChosenClass = true;
-    profile = { ...profile, classId: id, hasChosenClass: true };
-    persistAccount(profile);
-    player.cooldownTimer = 0;
-    player.chargeSec = 0;
-    player.swingTimer = 0;
+
+    if (isSwitching) {
+      player.level = 1;
+      player.xp = 0;
+      player.xpToNext = 25;
+      player.hp = player.maxHp;
+      player.cooldownTimer = 0;
+      player.chargeSec = 0;
+      player.swingTimer = 0;
+      player.blockTimer = 0;
+      player.blockCooldownTimer = 0;
+      input.block = false;
+      input.attack = false;
+      aimStickPulled = false;
+      hasTouchAimed = false;
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        if (!projectiles[i].ownerId || projectiles[i].ownerId === clientId) {
+          projectiles.splice(i, 1);
+        }
+      }
+      spawnPopup(player.x + player.w / 2, player.y - 20, 'CLASS RESET · LVL 1', '#facc15');
+    } else {
+      player.cooldownTimer = 0;
+      player.chargeSec = 0;
+      player.swingTimer = 0;
+    }
+
+    saveProgressToProfile();
+    updateHpUI();
+    updateXpUI();
     closeMenuBtn.classList.remove('hidden');
     syncHudClassInfo();
     publishPlayerState(true);
@@ -1193,21 +1371,50 @@ closeMenuBtn.addEventListener('click', () => {
 openClassBtn.addEventListener('click', () => setClassMenuOpen(true));
 openAuthBtn.addEventListener('click', () => setAuthOpen(true));
 
-if (hasChosenClass) closeMenuBtn.classList.remove('hidden');
-syncHudClassInfo();
-syncAuthStageUI();
-if (isLoggedIn) {
-  setAuthOpen(false);
-  setClassMenuOpen(!hasChosenClass);
+respawnBtn.addEventListener('click', () => {
+  if (!isLoggedIn || !isDead) return;
+  isDead = false;
+  deathMenuEl.classList.add('hidden');
+  player.hp = player.maxHp;
+  player.x = 200;
+  player.y = 256;
+  player.vx = 0;
+  player.vy = 0;
+  player.cooldownTimer = 0;
+  player.chargeSec = 0;
+  player.swingTimer = 0;
+  player.blockTimer = 0;
+  player.blockCooldownTimer = 0;
+  input.block = false;
+  input.attack = false;
+  aimStickPulled = false;
+  lastAttackerId = '';
+  lastAttackerName = '';
+  lastAttackerAt = 0;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
   wasSpawnProtected = true;
-  connectArenaSocket();
-} else {
-  setClassMenuOpen(false);
-  setAuthOpen(true);
+  updateHpUI();
+  updateXpUI();
+  syncBlockButtonUI();
+  refreshCursorState();
+  sendWs({ type: 'respawn' });
+  publishPlayerState(true);
   updateLobbyStatus();
+  spawnPopup(player.x + player.w / 2, player.y - 18, 'RESPAWNED · SHIELD 3s', '#38bdf8');
+});
+
+function triggerBlock() {
+  if (isAnyMenuOpen() || wsKicked || isDead) return;
+  if (player.blockTimer > 0 || player.blockCooldownTimer > 0) return;
+  player.blockTimer = BLOCK_DURATION_SEC;
+  input.block = true;
+  // Cannot attack while shield is active; cancel any ongoing charge/aim release
+  input.attack = false;
+  player.chargeSec = 0;
+  aimStickPulled = false;
+  syncBlockButtonUI();
+  publishPlayerState(true);
 }
-initGoogleSignIn(0);
 
 // --- Dual-Stick Touch Controls ---
 function setupTouchJoystick(el, knobEl, onMove, onEnd) {
@@ -1274,88 +1481,200 @@ setupTouchJoystick(
   document.getElementById('aim-joystick'),
   document.getElementById('aim-joystick-knob'),
   (_nx, _ny, dist, angle) => {
-    if (dist > 6) {
-      touchAimAngle = angle;
-      player.aimAngle = angle;
-      hasTouchAimed = true;
-      touchAimActive = true;
-      if (Math.abs(Math.cos(angle)) >= Math.abs(Math.sin(angle))) {
-        player.facing = Math.cos(angle) < 0 ? 'left' : 'right';
+    if (dist <= 6) return;
+    touchAimAngle = angle;
+    player.aimAngle = angle;
+    hasTouchAimed = true;
+    touchAimActive = true;
+    if (Math.abs(Math.cos(angle)) >= Math.abs(Math.sin(angle))) {
+      player.facing = Math.cos(angle) < 0 ? 'left' : 'right';
+    } else {
+      player.facing = Math.sin(angle) < 0 ? 'up' : 'down';
+    }
+
+    if (isDead || isSpawnProtected() || isBlockingNow()) {
+      input.attack = false;
+      aimStickPulled = false;
+      return;
+    }
+
+    if (dist > 10) {
+      aimStickPulled = true;
+      if (activeClass.id === 'basic_swordsman') {
+        // Melee attacks right away while dragging
+        input.attack = true;
+      } else if (activeClass.id === 'archer') {
+        // Bow charges while dragging; shoots ONLY on release
+        input.attack = true;
       } else {
-        player.facing = Math.sin(angle) < 0 ? 'up' : 'down';
+        // Wizard aims while dragging; shoots ONLY on release
+        input.attack = false;
       }
-      input.attack = dist > 10;
     }
   },
   () => {
+    const canShootOnRelease =
+      aimStickPulled && !isAnyMenuOpen() && !isDead && !isSpawnProtected() && !isBlockingNow();
+
+    if (canShootOnRelease) {
+      if (activeClass.id === 'archer' && player.cooldownTimer <= 0 && player.chargeSec > 0) {
+        fireArrow(player.chargeSec);
+        player.chargeSec = 0;
+        player.wasAttackHeld = false;
+      } else if (activeClass.id === 'wizard' && player.cooldownTimer <= 0) {
+        castArcaneBolt();
+      }
+    }
+
+    aimStickPulled = false;
     touchAimActive = false;
     input.attack = false;
+    player.chargeSec = 0;
+    player.wasAttackHeld = false;
   }
 );
 
-const btnBlock = document.getElementById('btn-block');
 if (btnBlock) {
   btnBlock.addEventListener('touchstart', (e) => {
     e.preventDefault();
-    input.block = true;
-    publishPlayerState(true);
+    triggerBlock();
   }, { passive: false });
-  btnBlock.addEventListener('touchend', () => {
-    input.block = false;
-    publishPlayerState(true);
+  btnBlock.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    triggerBlock();
   });
 }
 
-function spawnPopup(x, y, text, color) { damagePopups.push({ x, y, text, color, life: 0.85, maxLife: 0.85 }); }
-function spawnBurst(x, y, radius, color) { spellBursts.push({ x, y, radius, color, life: 0.28, maxLife: 0.28 }); }
+// --- Non-overlapping Floating Popups ---
+function spawnPopup(x, y, text, color) {
+  let adjustedY = y;
+  const minYGap = 18;
+  const minXGap = 68;
+  for (let pass = 0; pass < 8; pass += 1) {
+    const collides = damagePopups.some(
+      (p) => Math.abs(p.x - x) < minXGap && Math.abs(p.y - adjustedY) < minYGap
+    );
+    if (!collides) break;
+    adjustedY -= minYGap;
+  }
+  damagePopups.push({ x, y: adjustedY, text, color, life: 0.95, maxLife: 0.95 });
+}
 
-function updateHpUI() {
-  const displayHp = Number.isInteger(player.hp) ? player.hp : player.hp.toFixed(1);
-  hpTextEl.textContent = `${displayHp} / ${player.maxHp}`;
-  hpFillEl.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+function spawnHitPopups(x, y, finalDamage, blockedPct, damageType) {
+  const dmgColor = damageType === 'magical' ? '#c084fc' : blockedPct > 0 ? '#fb7185' : '#facc15';
+  spawnPopup(x, y, `-${finalDamage}`, dmgColor);
+  if (blockedPct > 0) {
+    spawnPopup(x, y - 20, `BLOCKED ${blockedPct}%`, '#60a5fa');
+  }
+}
+
+function spawnBurst(x, y, radius, color) {
+  spellBursts.push({ x, y, radius, color, life: 0.28, maxLife: 0.28 });
 }
 
 function gainXP(amount) {
-  player.xp += amount;
+  const whole = Math.floor(amount);
+  if (whole <= 0) return;
+  player.xp += whole;
   while (player.xp >= player.xpToNext) {
     player.xp -= player.xpToNext;
     player.level += 1;
-    player.xpToNext = Math.round(player.xpToNext * 1.4);
-    spawnPopup(player.x + player.w / 2, player.y - 22, `LEVEL ${player.level}!`, '#4ade80');
+    player.xpToNext = getXpToNext(player.level);
+    spawnPopup(player.x + player.w / 2, player.y - 26, `LEVEL ${player.level}!`, '#4ade80');
   }
-  levelTextEl.textContent = `LVL ${player.level}`;
-  xpTextEl.textContent = `XP ${player.xp} / ${player.xpToNext}`;
-  xpFillEl.style.width = `${Math.min(100, (player.xp / player.xpToNext) * 100)}%`;
+  saveProgressToProfile();
+  updateXpUI();
+  syncBlockButtonUI();
+  publishPlayerState(true);
 }
 
-function applyDamageToPlayer(rawAmount, damageType = 'physical') {
+function handlePlayerDeath(killerId, killerName) {
+  if (isDead) return;
+  const lostLevel = player.level;
+  const lostTotalXp = getTotalXp(player.level, player.xp);
+  const creditedKillerId =
+    killerId && killerId !== clientId && Date.now() - lastAttackerAt < KILL_CREDIT_WINDOW_MS
+      ? killerId
+      : '';
+  const displayKiller = killerName || lastAttackerName || 'Arena Hazard';
+
+  isDead = true;
+  classMenuOpen = false;
+  classMenuEl.classList.add('hidden');
+  player.hp = 0;
+  player.vx = 0;
+  player.vy = 0;
+  player.blockTimer = 0;
+  player.blockCooldownTimer = 0;
+  player.chargeSec = 0;
+  player.swingTimer = 0;
+  input.block = false;
+  input.attack = false;
+  aimStickPulled = false;
+
+  // Lose all levels and XP upon death
+  player.level = 1;
+  player.xp = 0;
+  player.xpToNext = 25;
+  saveProgressToProfile();
+  updateHpUI();
+  updateXpUI();
+  syncBlockButtonUI();
+
+  deathKillerEl.textContent = creditedKillerId
+    ? `Slain by ${displayKiller}`
+    : `Defeated (${displayKiller})`;
+  deathLossEl.textContent = `Lost Level ${lostLevel} · ${lostTotalXp} XP`;
+  deathMenuEl.classList.remove('hidden');
+
+  sendWs({
+    type: 'died',
+    killerId: creditedKillerId,
+    totalXp: lostTotalXp,
+    victimName: profile?.username || 'Player',
+  });
+
+  refreshCursorState();
+  updateLobbyStatus();
+}
+
+function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = '', attackerName = '') {
+  if (isDead) return { finalDamage: 0, blockedPct: 0, died: false };
   if (isSpawnProtected()) {
     spawnPopup(player.x + player.w / 2, player.y - 10, 'SHIELDED', '#38bdf8');
-    return;
+    return { finalDamage: 0, blockedPct: 0, died: false };
   }
+
   let finalDamage = rawAmount;
-  let blocked = false;
   if (damageType === 'physical') {
     finalDamage *= 1 - activeClass.armor.physicalReduction;
-    if (input.block && activeClass.blockPhysical > 0) { finalDamage *= 1 - activeClass.blockPhysical; blocked = true; }
   } else if (damageType === 'magical') {
     finalDamage *= 1 - activeClass.armor.magicalReduction;
-    if (input.block && activeClass.blockMagical > 0) { finalDamage *= 1 - activeClass.blockMagical; blocked = true; }
   }
-  finalDamage = Math.round(finalDamage * 10) / 10;
+
+  let blockedPct = 0;
+  if (isBlockingNow()) {
+    blockedPct = getShieldReductionPct(player.level);
+    finalDamage *= 1 - blockedPct / 100;
+  }
+
+  finalDamage = Math.max(0, Math.round(finalDamage * 10) / 10);
   player.hp = Math.max(0, Math.round((player.hp - finalDamage) * 10) / 10);
-  if (player.hp <= 0) {
-    player.hp = player.maxHp;
-    player.x = 200;
-    player.y = 256;
-    spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
-    wasSpawnProtected = true;
-    spawnPopup(player.x + player.w / 2, player.y - 16, 'RESPAWNED · SHIELD 3s', '#38bdf8');
+
+  if (attackerId) {
+    lastAttackerId = attackerId;
+    lastAttackerName = attackerName || 'Opponent';
+    lastAttackerAt = Date.now();
   }
+
   updateHpUI();
-  const label = blocked ? `-${finalDamage} BLK` : `-${finalDamage}`;
-  const color = damageType === 'magical' ? '#c084fc' : blocked ? '#60a5fa' : '#fb7185';
-  spawnPopup(player.x + player.w / 2, player.y - 6, label, color);
+  spawnHitPopups(player.x + player.w / 2, player.y - 6, finalDamage, blockedPct, damageType);
+
+  if (player.hp <= 0) {
+    handlePlayerDeath(attackerId || lastAttackerId, attackerName || lastAttackerName);
+    return { finalDamage, blockedPct, died: true };
+  }
+  return { finalDamage, blockedPct, died: false };
 }
 
 const keyMap = {
@@ -1365,13 +1684,16 @@ const keyMap = {
   KeyD: 'right', ArrowRight: 'right',
 };
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked) { setClassMenuOpen(!classMenuOpen); return; }
+  if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked && !isDead) {
+    setClassMenuOpen(!classMenuOpen);
+    return;
+  }
   if (isAnyMenuOpen()) return;
   if (keyMap[e.code]) input[keyMap[e.code]] = true;
   if (e.code === 'Space') { e.preventDefault(); input.attack = true; }
   if (e.code === 'KeyH') showHitboxes = !showHitboxes;
-  if (e.code === 'KeyT') applyDamageToPlayer(10, 'physical');
-  if (e.code === 'KeyM') applyDamageToPlayer(10, 'magical');
+  if (e.code === 'KeyT') applyDamageToPlayer(10, 'physical', '', 'Training Test');
+  if (e.code === 'KeyM') applyDamageToPlayer(10, 'magical', '', 'Training Test');
 });
 window.addEventListener('keyup', (e) => {
   if (keyMap[e.code]) input[keyMap[e.code]] = false;
@@ -1385,12 +1707,11 @@ window.addEventListener('mousemove', (e) => {
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (e) => {
   if (isAnyMenuOpen() || wsKicked) return;
-  if (e.button === 0) input.attack = true;
-  if (e.button === 2) { input.block = true; publishPlayerState(true); }
+  if (e.button === 0 && !isBlockingNow()) input.attack = true;
+  if (e.button === 2) triggerBlock();
 });
 window.addEventListener('mouseup', (e) => {
   if (e.button === 0) input.attack = false;
-  if (e.button === 2) { input.block = false; publishPlayerState(true); }
 });
 
 // --- Detailed Arena Ground & Cobblestone Road Cache ---
@@ -1517,7 +1838,7 @@ function getShotAngle() {
 }
 
 function fireArrow(chargeSec) {
-  if (isSpawnProtected()) return;
+  if (isDead || isSpawnProtected() || isBlockingNow()) return;
   const shotAngle = getShotAngle();
   const dmg = Math.round(activeClass.weapon.damage * getChargeBonusMultiplier(chargeSec) * 100) / 100;
   const speed = 320 + (Math.min(3, chargeSec) / 3) * 240;
@@ -1533,7 +1854,7 @@ function fireArrow(chargeSec) {
 }
 
 function castArcaneBolt() {
-  if (isSpawnProtected()) return;
+  if (isDead || isSpawnProtected() || isBlockingNow()) return;
   const shotAngle = getShotAngle();
   const speed = 310;
   const proj = {
@@ -1627,22 +1948,35 @@ function drawDummy(d) {
 }
 
 function drawAimLine() {
-  if (activeClass.id !== 'archer' || player.chargeSec <= 0) return;
-  const isFullyCharged = player.chargeSec >= 3.0;
-  const length = getArrowRange(player.chargeSec);
+  if (isDead || isBlockingNow()) return;
   const startX = player.x + player.w / 2;
   const startY = player.y + 20;
   const angle = getShotAngle();
 
-  ctx.save();
-  ctx.strokeStyle = isFullyCharged ? 'rgba(239, 68, 68, 0.7)' : 'rgba(74, 222, 128, 0.65)';
-  ctx.lineWidth = isFullyCharged ? 3.5 : 2.5;
-  ctx.setLineDash([8, 6]);
-  ctx.beginPath();
-  ctx.moveTo(startX, startY);
-  ctx.lineTo(startX + Math.cos(angle) * length, startY + Math.sin(angle) * length);
-  ctx.stroke();
-  ctx.restore();
+  if (activeClass.id === 'archer' && player.chargeSec > 0) {
+    const isFullyCharged = player.chargeSec >= 3.0;
+    const length = getArrowRange(player.chargeSec);
+    ctx.save();
+    ctx.strokeStyle = isFullyCharged ? 'rgba(239, 68, 68, 0.72)' : 'rgba(74, 222, 128, 0.65)';
+    ctx.lineWidth = isFullyCharged ? 3.5 : 2.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(startX + Math.cos(angle) * length, startY + Math.sin(angle) * length);
+    ctx.stroke();
+    ctx.restore();
+  } else if (touchMode && activeClass.id === 'wizard' && aimStickPulled && player.cooldownTimer <= 0 && !isSpawnProtected()) {
+    const length = activeClass.weapon.range;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(192, 132, 252, 0.65)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(startX + Math.cos(angle) * length, startY + Math.sin(angle) * length);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 function drawReticle() {
@@ -1662,7 +1996,7 @@ function drawReticle() {
 
 function drawPlayer(p, opts = {}) {
   const cls = opts.classObj || activeClass;
-  const isBlocking = opts.blocking ?? input.block;
+  const isBlocking = opts.blocking ?? isBlockingNow();
   const labelName = opts.username ?? profile?.username ?? '';
   const shielded = Boolean(opts.shielded);
   const bob = Math.abs(Math.sin(p.walkPhase)) * 2.2;
@@ -1736,10 +2070,12 @@ function drawPlayer(p, opts = {}) {
 
   if (isBlocking) {
     ctx.save();
+    ctx.fillStyle = 'rgba(96, 165, 250, 0.16)';
     ctx.strokeStyle = cls.blockColor;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(x + p.w / 2, y + p.h / 2, 27, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
     ctx.restore();
   }
@@ -1829,6 +2165,7 @@ function drawPlayer(p, opts = {}) {
 }
 
 function drawRemotePlayer(rp) {
+  if (rp.dead) return;
   const cls = CLASSES[rp.classId] || CLASSES.basic_swordsman;
   const rx = rp.renderX ?? rp.x;
   const ry = rp.renderY ?? rp.y;
@@ -1920,7 +2257,7 @@ function drawSpellBursts() {
 
 function drawPopups() {
   ctx.save();
-  ctx.font = 'bold 16px "Courier New", monospace';
+  ctx.font = 'bold 14px "Courier New", monospace';
   ctx.textAlign = 'center';
   for (const pop of damagePopups) {
     ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
@@ -1953,9 +2290,49 @@ function drawHitboxes(solids) {
 }
 
 function update(dt) {
+  // Always tick floating popups and bursts so death/hit feedback finishes cleanly
+  for (let i = spellBursts.length - 1; i >= 0; i--) {
+    spellBursts[i].life -= dt;
+    if (spellBursts[i].life <= 0) spellBursts.splice(i, 1);
+  }
+  for (let i = damagePopups.length - 1; i >= 0; i--) {
+    damagePopups[i].y -= 32 * dt;
+    damagePopups[i].life -= dt;
+    if (damagePopups[i].life <= 0) damagePopups.splice(i, 1);
+  }
+
+  // Smooth remote players even while menus/death screen are open
+  const posAlpha = Math.min(1, dt * 16);
+  const aimAlpha = Math.min(1, dt * 20);
+  for (const rp of remotePlayers.values()) {
+    const speed = Math.hypot(rp.vx || 0, rp.vy || 0);
+    const targetX = (rp.x ?? 0) + (rp.vx || 0) * Math.min(dt, 0.05);
+    const targetY = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05);
+    rp.renderX = (rp.renderX ?? targetX) + (targetX - (rp.renderX ?? targetX)) * posAlpha;
+    rp.renderY = (rp.renderY ?? targetY) + (targetY - (rp.renderY ?? targetY)) * posAlpha;
+    rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimAlpha;
+    rp.renderWalk = speed > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0;
+    if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
+  }
+
   if (isAnyMenuOpen() || wsKicked) return;
+
   if (player.cooldownTimer > 0) player.cooldownTimer = Math.max(0, player.cooldownTimer - dt);
   if (dummy.hurtTimer > 0) dummy.hurtTimer = Math.max(0, dummy.hurtTimer - dt);
+
+  // Automatic 0.75s block shield + 1.0s cooldown
+  if (player.blockTimer > 0) {
+    player.blockTimer -= dt;
+    if (player.blockTimer <= 0) {
+      player.blockTimer = 0;
+      input.block = false;
+      player.blockCooldownTimer = BLOCK_COOLDOWN_SEC;
+      publishPlayerState(true);
+    }
+  } else if (player.blockCooldownTimer > 0) {
+    player.blockCooldownTimer = Math.max(0, player.blockCooldownTimer - dt);
+  }
+  syncBlockButtonUI();
 
   const shieldedNow = isSpawnProtected();
   if (wasSpawnProtected && !shieldedNow) {
@@ -1973,6 +2350,9 @@ function update(dt) {
   if (shieldedNow) {
     cdLabelEl.textContent = `Spawn Shield: ${((spawnProtectedUntil - Date.now()) / 1000).toFixed(1)}s`;
     cdLabelEl.style.color = '#38bdf8';
+  } else if (isBlockingNow()) {
+    cdLabelEl.textContent = 'Attack Locked (Shield)';
+    cdLabelEl.style.color = '#60a5fa';
   } else if (player.cooldownTimer > 0) {
     cdLabelEl.textContent = `Cooldown: ${player.cooldownTimer.toFixed(1)}s`;
     cdLabelEl.style.color = '#fb7185';
@@ -1985,9 +2365,11 @@ function update(dt) {
     cdLabelEl.style.color = '#4ade80';
   }
 
-  if (!shieldedNow) {
+  const canAttack = !shieldedNow && !isBlockingNow() && !isDead;
+
+  if (canAttack) {
     if (activeClass.id === 'basic_swordsman') {
-      if (input.attack && !input.block && player.swingTimer <= 0 && player.cooldownTimer <= 0) {
+      if (input.attack && player.swingTimer <= 0 && player.cooldownTimer <= 0) {
         player.swingTimer = 0.2;
         player.cooldownTimer = activeClass.weapon.cooldown;
         player.hitAppliedThisSwing = false;
@@ -2003,14 +2385,13 @@ function update(dt) {
             spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${activeClass.weapon.damage}`, '#facc15');
           }
           for (const [rpId, rp] of remotePlayers.entries()) {
-            if (rp.spawnProtected) continue;
+            if (rp.spawnProtected || rp.dead) continue;
             const rx = rp.renderX ?? rp.x;
             const ry = rp.renderY ?? rp.y;
             const rpBox = { x: rx + 4, y: ry + 2, w: 24, h: 36 };
             if (rectsOverlap(atkBox, rpBox)) {
               didHit = true;
-              publishHitToPlayer(rpId, activeClass.weapon.damage, activeClass.weapon.damageType);
-              spawnPopup(rx + player.w / 2, ry - 8, `-${activeClass.weapon.damage}`, '#facc15');
+              publishHitToPlayer(rpId, activeClass.weapon.damage, activeClass.weapon.damageType, 'melee');
             }
           }
           if (didHit) {
@@ -2021,16 +2402,21 @@ function update(dt) {
         player.swingTimer = Math.max(0, player.swingTimer - dt);
       }
     } else if (activeClass.id === 'archer') {
-      if (input.attack && !input.block && player.cooldownTimer <= 0) {
+      if (input.attack && player.cooldownTimer <= 0) {
         player.chargeSec = Math.min(3.0, player.chargeSec + dt);
-      } else if (player.wasAttackHeld && !input.attack && player.chargeSec > 0 && player.cooldownTimer <= 0) {
+      } else if (!touchMode && player.wasAttackHeld && !input.attack && player.chargeSec > 0 && player.cooldownTimer <= 0) {
         fireArrow(player.chargeSec);
         player.chargeSec = 0;
       } else if (!input.attack) {
         player.chargeSec = 0;
       }
-    } else if (activeClass.id === 'wizard' && input.attack && !input.block && player.cooldownTimer <= 0) {
+    } else if (activeClass.id === 'wizard' && !touchMode && input.attack && player.cooldownTimer <= 0) {
       castArcaneBolt();
+    }
+  } else {
+    player.chargeSec = 0;
+    if (player.swingTimer > 0 && isBlockingNow()) {
+      player.swingTimer = 0;
     }
   }
   player.wasAttackHeld = input.attack;
@@ -2058,13 +2444,12 @@ function update(dt) {
     if (isOwnProj && !shieldedNow) {
       let hitRemote = false;
       for (const [rpId, rp] of remotePlayers.entries()) {
-        if (rp.spawnProtected) continue;
+        if (rp.spawnProtected || rp.dead) continue;
         const rx = rp.renderX ?? rp.x;
         const ry = rp.renderY ?? rp.y;
         const rpBox = { x: rx + 4, y: ry + 2, w: 24, h: 36 };
         if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(rpBox, pr.radius))) {
-          publishHitToPlayer(rpId, pr.damage, pr.damageType);
-          spawnPopup(rx + player.w / 2, ry - 8, `-${pr.damage}`, pr.damageType === 'magical' ? '#c084fc' : '#facc15');
+          publishHitToPlayer(rpId, pr.damage, pr.damageType, 'projectile');
           if (pr.kind === 'arcane_bolt') spawnBurst(pr.x, pr.y, pr.splashRadius, '#c084fc');
           gainXP(5);
           hitRemote = true;
@@ -2089,16 +2474,6 @@ function update(dt) {
     }
   }
 
-  for (let i = spellBursts.length - 1; i >= 0; i--) {
-    spellBursts[i].life -= dt;
-    if (spellBursts[i].life <= 0) spellBursts.splice(i, 1);
-  }
-  for (let i = damagePopups.length - 1; i >= 0; i--) {
-    damagePopups[i].y -= 32 * dt;
-    damagePopups[i].life -= dt;
-    if (damagePopups[i].life <= 0) damagePopups.splice(i, 1);
-  }
-
   let dx = 0;
   let dy = 0;
   if (input.left) dx -= 1;
@@ -2106,7 +2481,7 @@ function update(dt) {
   if (input.up) dy -= 1;
   if (input.down) dy += 1;
   const solids = getSolidBoxes();
-  const moveSpeed = input.block ? activeClass.speed * 0.55 : activeClass.speed;
+  const moveSpeed = isBlockingNow() ? activeClass.speed * 0.55 : activeClass.speed;
   player.vx = 0;
   player.vy = 0;
 
@@ -2132,19 +2507,6 @@ function update(dt) {
     player.walkPhase += 12 * dt;
   } else {
     player.walkPhase = 0;
-  }
-
-  const posAlpha = Math.min(1, dt * 16);
-  const aimAlpha = Math.min(1, dt * 20);
-  for (const rp of remotePlayers.values()) {
-    const speed = Math.hypot(rp.vx || 0, rp.vy || 0);
-    const targetX = (rp.x ?? 0) + (rp.vx || 0) * Math.min(dt, 0.05);
-    const targetY = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05);
-    rp.renderX = (rp.renderX ?? targetX) + (targetX - (rp.renderX ?? targetX)) * posAlpha;
-    rp.renderY = (rp.renderY ?? targetY) + (targetY - (rp.renderY ?? targetY)) * posAlpha;
-    rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimAlpha;
-    rp.renderWalk = speed > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0;
-    if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
   }
 
   mpSendTimer += dt;
@@ -2187,9 +2549,15 @@ function render(nowMs) {
       ...trees.map((t, i) => ({ kind: 'tree', sortY: t.hit.oy + t.hit.h + t.y, data: t, idx: i })),
       ...rocks.map((r) => ({ kind: 'rock', sortY: r.hit.oy + r.hit.h + r.y, data: r })),
       { kind: 'dummy', sortY: dummy.hit.oy + dummy.hit.h + dummy.y, data: dummy },
-      ...[...remotePlayers.values()].map((rp) => ({ kind: 'remote', sortY: (rp.renderY ?? rp.y) + 37, data: rp })),
-      { kind: 'player', sortY: player.hit.oy + player.hit.h + player.y, data: player },
-    ].sort((a, b) => a.sortY - b.sortY);
+      ...[...remotePlayers.values()]
+        .filter((rp) => !rp.dead)
+        .map((rp) => ({ kind: 'remote', sortY: (rp.renderY ?? rp.y) + 37, data: rp })),
+    ];
+
+    if (!isDead) {
+      drawables.push({ kind: 'player', sortY: player.hit.oy + player.hit.h + player.y, data: player });
+    }
+    drawables.sort((a, b) => a.sortY - b.sortY);
 
     for (const item of drawables) {
       if (item.kind === 'tree') drawTree(item.data, timeSec, item.idx);
@@ -2215,6 +2583,31 @@ function render(nowMs) {
 
   ctx.restore();
 }
+
+// --- Startup Initialization ---
+if (hasChosenClass) closeMenuBtn.classList.remove('hidden');
+if (profile) {
+  player.level = Math.max(1, Math.floor(Number(profile.level) || 1));
+  player.xp = Math.max(0, Math.floor(Number(profile.xp) || 0));
+  player.xpToNext = getXpToNext(player.level);
+}
+updateHpUI();
+updateXpUI();
+syncHudClassInfo();
+syncAuthStageUI();
+
+if (isLoggedIn) {
+  setAuthOpen(false);
+  setClassMenuOpen(!hasChosenClass);
+  spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
+  wasSpawnProtected = true;
+  connectArenaSocket();
+} else {
+  setClassMenuOpen(false);
+  setAuthOpen(true);
+  updateLobbyStatus();
+}
+initGoogleSignIn(0);
 
 let lastTime = performance.now();
 function loop(nowMs) {
