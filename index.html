@@ -10,18 +10,28 @@
   <body>
     <div id="app"></div>
 
+    <!-- Top-Left Minimap + Status + Inventory Button -->
     <div class="top-left-hud">
+      <div class="minimap-frame">
+        <canvas id="minimap-canvas" width="144" height="94"></canvas>
+        <span id="zone-label" class="zone-label">SAFE TOWN</span>
+      </div>
       <div id="mp-status" class="mp-status"></div>
       <div class="top-left-btn-row">
         <button type="button" id="open-inv-btn" class="hud-btn top-inv-btn">
-          Inventory <span class="key-hint">(I)</span>
-        </button>
-        <button type="button" id="open-store-btn" class="hud-btn top-store-btn">
-          Store <span class="key-hint">(B)</span>
+          Inventory <span class="key-hint">(E)</span>
         </button>
       </div>
       <div id="combat-badge" class="combat-badge hidden">PvP/Combat: 30s</div>
     </div>
+
+    <!-- Contextual Shop Interaction Prompt (appears near Weapon or Potion Shop) -->
+    <button type="button" id="interact-prompt" class="interact-prompt hidden">
+      Press <strong>E</strong> to open Shop
+    </button>
+
+    <!-- 5-Slot Quick Access Hotbar (1-5 on PC, tappable on mobile) -->
+    <div id="hotbar" class="hotbar hidden"></div>
 
     <div id="auth-menu" class="modal-backdrop auth-backdrop">
       <div class="modal-card auth-card">
@@ -68,9 +78,9 @@
     <div id="death-menu" class="modal-backdrop death-backdrop hidden">
       <div class="modal-card death-card">
         <h2>You Died</h2>
-        <p id="death-killer" class="death-killer">Defeated in the arena.</p>
+        <p id="death-killer" class="death-killer">Defeated in the wilderness.</p>
         <p id="death-loss" class="death-loss">Kept 25% XP &amp; 75% coins · Dropped all items</p>
-        <button type="button" id="respawn-btn" class="hud-btn danger-primary">Respawn (3s Shield)</button>
+        <button type="button" id="respawn-btn" class="hud-btn danger-primary">Respawn in Town (3s Shield)</button>
       </div>
     </div>
 
@@ -79,7 +89,7 @@
         <div class="inv-header">
           <div>
             <h2>Inventory</h2>
-            <p class="inv-subtitle">Click an item to equip, unequip, or drop. Press <strong>I</strong> to close.</p>
+            <p class="inv-subtitle">Click an item to equip, use, bind to hotbar (1-5), or drop. Press <strong>E</strong> to close.</p>
           </div>
           <span id="inv-bag-count" class="inv-count-pill">0 / 24</span>
         </div>
@@ -117,8 +127,8 @@
       <div class="modal-card store-modal">
         <div class="inv-header">
           <div>
-            <h2>Class Store</h2>
-            <p class="inv-subtitle">Upgraded weapons for your current class. Press <strong>B</strong> to close.</p>
+            <h2 id="store-title">Weapon Shop</h2>
+            <p id="store-subtitle" class="inv-subtitle">Press <strong>E</strong> or <strong>Esc</strong> to close.</p>
           </div>
           <span id="store-coins" class="inv-count-pill coin-pill">Coins: 0</span>
         </div>
@@ -133,7 +143,7 @@
       <div class="modal-card class-modal">
         <div class="class-modal-header">
           <h2>Choose Your Class</h2>
-          <p id="class-modal-desc">Choose your starting class to enter the arena.</p>
+          <p id="class-modal-desc">Choose your starting class to enter the town.</p>
         </div>
 
         <div id="class-grid" class="class-grid">
