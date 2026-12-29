@@ -12,6 +12,7 @@ export const BLOCK_COOLDOWN_SEC = 1.0;
 export const SHIELD_CAP_PCT = 35;
 export const COMBAT_TAG_MS = 15000;
 export const QUEST_REFRESH_MS = 20 * 60 * 1000;
+export const AFK_COIN_INTERVAL_SEC = 60;
 export const DEATH_ANIM_SEC = 0.85;
 export const REMOTE_DEATH_ANIM_SEC = 1.1;
 export const STALE_PLAYER_MS = 45000;
@@ -38,6 +39,7 @@ export const WORLD_W = 6400;
 export const WORLD_H = 4200;
 export const WORLD_BORDER = { x: 48, y: 48, w: WORLD_W - 96, h: WORLD_H - 96 };
 export const SAFE_ZONE = { x: 2720, y: 1830, w: 960, h: 540 };
+export const AFK_ZONE = { x: 3564, y: 1846, w: 96, h: 78 };
 export const TOWN_CENTER = { x: 3200, y: 2100 };
 export const SPAWN_POS = { x: 3184, y: 2146 };
 
@@ -187,7 +189,7 @@ export function formatCountdown(ms) {
 
 export const TREES = [
   { x: 2780, y: 1850, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3544, y: 1850, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3576, y: 1958, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } }, // Shifted below top-right AFK Box
   { x: 2790, y: 2200, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 3534, y: 2200, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 1620, y: 1140, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
@@ -308,9 +310,11 @@ export function isBowWeapon(w) { return w.id === 'wooden_bow' || w.id === 'reinf
 export function isStaffWeapon(w) { return Boolean(w.id && w.id.includes('staff')); }
 export function ceilCoins(val) { const num = Number(val); return !Number.isFinite(num) || num <= 0 ? 0 : Math.ceil(num); }
 export function isPointInSafeZone(x, y, pad = 0) { return x >= SAFE_ZONE.x - pad && x <= SAFE_ZONE.x + SAFE_ZONE.w + pad && y >= SAFE_ZONE.y - pad && y <= SAFE_ZONE.y + SAFE_ZONE.h + pad; }
+export function isPointInAfkZone(x, y) { return x >= AFK_ZONE.x && x <= AFK_ZONE.x + AFK_ZONE.w && y >= AFK_ZONE.y && y <= AFK_ZONE.y + AFK_ZONE.h; }
 export function distanceOutsideSafeZone(x, y) { const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w)), dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h)); return Math.hypot(dx, dy); }
 
 export function getZoneInfo(x, y) {
+  if (isPointInAfkZone(x, y)) return { label: 'AFK BOX (1c/min)', danger: false };
   if (isPointInSafeZone(x, y, 0)) return { label: 'SAFE TOWN', danger: false };
   const dOut = distanceOutsideSafeZone(x, y);
   if (dOut < 180) return { label: 'OUTSKIRTS (E)', danger: true };

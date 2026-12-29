@@ -1,6 +1,7 @@
 import './style.css';
 import {
   ACTIVE_SESSION_KEY,
+  AFK_COIN_INTERVAL_SEC,
   ARCHER_UNLOCK_COINS,
   ARCHER_UNLOCK_LEVEL,
   BLOCK_COOLDOWN_SEC,
@@ -61,6 +62,7 @@ import {
   hashPassword,
   isBowWeapon,
   isMeleeWeapon,
+  isPointInAfkZone,
   isPointInSafeZone,
   isStaffWeapon,
   loadAccounts,
@@ -115,6 +117,9 @@ try {
 } catch {
   serverSwitchCooldownUntil = 0;
 }
+
+// AFK Box progress tracker (server awards 1 coin per 60s inside top-right AFK Box)
+let afkElapsedSec = 0;
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
@@ -394,6 +399,7 @@ const shopScene = createShopSceneController({
   yesBtnEl: document.getElementById('shop-yes-btn'),
   noBtnEl: document.getElementById('shop-no-btn'),
   browsePanelEl: document.getElementById('shop-browse-panel'),
+  itemCardEl: document.getElementById('shop-item-card'),
   prevBtnEl: document.getElementById('shop-prev-btn'),
   nextBtnEl: document.getElementById('shop-next-btn'),
   counterEl: document.getElementById('shop-item-counter'),
@@ -444,6 +450,10 @@ function syncMaxHpFromArmor(healDelta = false) {
 
 function isPlayerInSafeZone() {
   return isPointInSafeZone(player.x + player.w / 2, player.y + player.h / 2, 0);
+}
+
+function isPlayerInAfkZone() {
+  return isLoggedIn && !isDead && !isDying && isPointInAfkZone(player.x + player.w / 2, player.y + player.h / 2);
 }
 
 function isSpeedBoosted() {
@@ -597,6 +607,7 @@ function clearTransientCombatState() {
   speedBoostUntil = 0;
   poisonUntil = 0;
   poisonDps = 0;
+  afkElapsedSec = 0;
   drinkAnim.timer = 0;
   player.webHp = 0;
 }
@@ -1256,7 +1267,6 @@ async function fetchAndRenderServers() {
           return;
         }
 
-        // Apply 10s switch cooldown and teleport straight to Safe Town of the target server
         serverSwitchCooldownUntil = Date.now() + SERVER_SWITCH_COOLDOWN_MS;
         try {
           sessionStorage.setItem(SERVER_SWITCH_CD_KEY, String(serverSwitchCooldownUntil));
@@ -1509,9 +1519,9 @@ function connectArenaSocket() {
         availableQuests = msg.availableQuests;
       }
       mobs.clear();
-      if (msg.serverVersion !== 'v10.0' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v10.1' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v10.0!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v10.1!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
@@ -1539,6 +1549,16 @@ function connectArenaSocket() {
       if (Number.isFinite(Number(msg.hp))) player.hp = Math.min(player.maxHp, Number(msg.hp));
       saveProgressToProfile(); updateHpUI(); updateXpUI(); updateCoinsUI(); syncHudClassInfo(); renderHotbarUI();
       if (invMenuOpen) renderInventoryUI(); if (storeMenuOpen) shopScene.syncState(); if (classMenuOpen) syncClassModalUI(); publishPlayerState(true); return;
+    }
+    if (msg.type === 'afk_coin') {
+      afkElapsedSec = 0;
+      if (Number.isFinite(Number(msg.coins))) {
+        player.coins = ceilCoins(msg.coins);
+        saveProgressToProfile();
+        updateCoinsUI();
+      }
+      spawnPopup(player.x + player.w / 2, player.y - 46, `+${ceilCoins(msg.amount) || 1} AFK COIN!`, '#fbbf24');
+      return;
     }
     if (msg.type === 'tame_success') { spawnPopup(player.x + player.w / 2, player.y - 54, `TAMED ${msg.pet?.label || 'MOB'}! (${msg.chancePct}%)`, '#34d399'); return; }
     if (msg.type === 'tame_fail') { spawnPopup(player.x + player.w / 2, player.y - 46, `Tame failed (${msg.chancePct}%)`, '#94a3b8'); return; }
@@ -1991,7 +2011,7 @@ interactPromptEl.addEventListener('click', () => { if (isAnyMenuOpen()) return; 
 
 respawnBtn.addEventListener('click', () => {
   if (!isLoggedIn || !isDead) return;
-  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; player.webHp = 0; deathMenuEl.classList.add('hidden');
+  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; afkElapsedSec = 0; player.webHp = 0; deathMenuEl.classList.add('hidden');
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y; player.vx = 0; player.vy = 0; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; player.blockTimer = 0; player.blockCooldownTimer = 0;
   input.block = false; input.attack = false; aimStickPulled = false; lastAttackerId = ''; lastAttackerName = ''; lastAttackerAt = 0;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
@@ -2072,7 +2092,7 @@ function startPlayerDeath(killerId, killerName) {
     keptInventory.push(entry);
   }
   const keptIds = new Set(keptInventory.map((i) => i.uid));
-  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
+  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; afkElapsedSec = 0; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
   player.hp = 0; player.vx = 0; player.vy = 0; player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false; aimStickPulled = false;
   player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
   player.inventory = keptInventory; player.equipped = { weapon: keptIds.has(player.equipped.weapon) ? player.equipped.weapon : null, armor: keptIds.has(player.equipped.armor) ? player.equipped.armor : null }; player.hotbar = player.hotbar.map((uid) => (uid && keptIds.has(uid) ? uid : null));
@@ -2170,6 +2190,14 @@ function update(dt) {
   if (player.hurtFlashTimer > 0) player.hurtFlashTimer = Math.max(0, player.hurtFlashTimer - dt);
   if (drinkAnim.timer > 0) drinkAnim.timer = Math.max(0, drinkAnim.timer - dt);
 
+  // Track visual AFK Box 60-second timer while standing inside (server authoritatively pays +1 coin)
+  const inAfkNow = isPlayerInAfkZone();
+  if (inAfkNow) {
+    afkElapsedSec = Math.min(AFK_COIN_INTERVAL_SEC, afkElapsedSec + dt);
+  } else {
+    afkElapsedSec = 0;
+  }
+
   if (isPoisoned() && !isDead && !isDying && !isPlayerInSafeZone()) {
     poisonTickAccum += dt;
     if (poisonTickAccum >= 1) {
@@ -2231,7 +2259,8 @@ function update(dt) {
   player.aimAngle = touchMode && (touchAimActive || hasTouchAimed) ? touchAimAngle : Math.atan2(mouseWorldY - (player.y + 20), mouseWorldX - (player.x + player.w / 2));
 
   const w = getActiveWeapon();
-  if (inSafeZone) { cdLabelEl.textContent = 'Safe Town (No PvP)'; cdLabelEl.style.color = '#4ade80'; }
+  if (inAfkNow) { cdLabelEl.textContent = `AFK +1c in ${Math.max(1, Math.ceil(AFK_COIN_INTERVAL_SEC - afkElapsedSec))}s`; cdLabelEl.style.color = '#fde047'; }
+  else if (inSafeZone) { cdLabelEl.textContent = 'Safe Town (No PvP)'; cdLabelEl.style.color = '#4ade80'; }
   else if (isPoisoned()) { cdLabelEl.textContent = `POISONED: ${getPoisonRemainingSec()}s`; cdLabelEl.style.color = '#bef264'; }
   else if (player.webHp > 0) { cdLabelEl.textContent = `Webbed! (${player.webHp} dmg left)`; cdLabelEl.style.color = '#facc15'; }
   else if (shieldedNow) { cdLabelEl.textContent = `Spawn Shield: ${((spawnProtectedUntil - Date.now()) / 1000).toFixed(1)}s`; cdLabelEl.style.color = '#38bdf8'; }
@@ -2340,13 +2369,17 @@ function update(dt) {
 
 function render(nowMs, dt) {
   const eqW = getEquippedItem('weapon'), eqA = getEquippedItem('armor'), activeWeapon = getActiveWeapon();
+  const inAfk = isPlayerInAfkZone();
   const renderState = {
     isLoggedIn, player, dummy, mobs, pets, remotePlayers, droppedCoins, droppedItems, projectiles, spellBursts, damagePopups,
     nearShop, nearQuestMaster, hasActiveQuest: Boolean(activeQuest), questReady: isActiveQuestReady(),
     activeClass, activeWeapon, equippedWeaponId: eqW ? eqW.itemId : null, equippedArmorId: eqA ? eqA.itemId : null,
     isBlockingNow: isBlockingNow(), isSpawnProtected: isSpawnProtected(), speedBoosted: isSpeedBoosted(),
     poisoned: isPoisoned(), drinkAnim,
-    inSafeZone: isPlayerInSafeZone(), inCombat: isInCombat(), isDying, isDead, deathAnimElapsed,
+    inSafeZone: isPlayerInSafeZone(), inAfkZone: inAfk,
+    afkProgress: Math.min(1, afkElapsedSec / AFK_COIN_INTERVAL_SEC),
+    afkRemainingSec: Math.max(0, AFK_COIN_INTERVAL_SEC - afkElapsedSec),
+    inCombat: isInCombat(), isDying, isDead, deathAnimElapsed,
     username: profile?.username || '', touchMode, hasTouchAimed, aimStickPulled, shotAngle: getShotAngle(),
     anyMenuOpen: isAnyMenuOpen(), mouseWorldX, mouseWorldY, showHitboxes, solids: getSolidBoxes(),
     attackBox: player.swingTimer > 0 && isMeleeWeapon(activeWeapon) ? getAttackBox() : null,

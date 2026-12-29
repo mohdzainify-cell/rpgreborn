@@ -1,716 +1,650 @@
-import { ITEM_DEFS, WORLD_BORDER, WORLD_H, WORLD_W } from './gameData.js';
+import {
+  AFK_ZONE,
+  CLASSES,
+  DEATH_ANIM_SEC,
+  MOB_VISUALS,
+  QUEST_MASTER,
+  REMOTE_DEATH_ANIM_SEC,
+  ROCKS,
+  RUIN_PILLARS,
+  SAFE_ZONE,
+  SHOPS,
+  TOWN_CENTER,
+  TREES,
+  WORLD_BORDER,
+  WORLD_H,
+  WORLD_W,
+  distanceOutsideSafeZone,
+  getHpBarColor,
+  isMeleeWeapon,
+  isStaffWeapon,
+} from './gameData.js';
+import {
+  draw25DShop,
+  drawAfkBox,
+  drawCoin,
+  drawDroppedItem,
+  drawDummy,
+  drawHighStoneWalls,
+  drawQuestMaster,
+  drawRock,
+  drawRuinPillar,
+  drawTownFountain,
+  drawTree,
+  hash2D,
+  px,
+} from './renderWorldObjects.js';
+import {
+  drawAimLine,
+  drawMobPixel,
+  drawPlayerPixel,
+  drawProjectilePixel,
+  drawSpiderWebOverlay,
+} from './renderEntities.js';
 
-export function hash2D(x, y) {
-  const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
-  return n - Math.floor(n);
-}
+// Native 1:1 world-pixel offscreen buffer scaled up with nearest-neighbor for crisp 16-bit pixel art
+const pixelCanvas = document.createElement('canvas');
+const pctx = pixelCanvas.getContext('2d');
+pctx.imageSmoothingEnabled = false;
 
-// Snaps rectangles to integer coordinates for razor-sharp 16-bit pixel art
-export function px(c, x, y, w, h, color) {
-  if (color) c.fillStyle = color;
-  c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-}
+function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afkProgress, timeSec) {
+  const padMinX = Math.max(0, Math.floor(minX));
+  const padMinY = Math.max(0, Math.floor(minY));
+  const padMaxX = Math.min(WORLD_W, Math.ceil(maxX));
+  const padMaxY = Math.min(WORLD_H, Math.ceil(maxY));
 
-function drawWallTorch(c, x, y, timeSec, seed) {
-  const flicker = Math.sin(timeSec * 14 + seed) > 0;
-  const glowR = 20 + Math.sin(timeSec * 8 + seed) * 2.5;
-  c.fillStyle = 'rgba(251, 146, 60, 0.16)';
-  c.beginPath();
-  c.arc(x + 2, y - 2, glowR, 0, Math.PI * 2);
-  c.fill();
+  px(c, padMinX, padMinY, padMaxX - padMinX, padMaxY - padMinY, '#1f5434');
 
-  px(c, x, y, 4, 8, '#1e293b');
-  px(c, x + 1, y - 2, 2, 4, '#475569');
-  px(c, x - 1, y - 6, 6, 5, '#ea580c');
-  px(c, x, y - (flicker ? 9 : 8), 4, 5, '#facc15');
-  px(c, x + 1, y - 6, 2, 3, '#fef9c3');
-}
+  const cell = 110;
+  const cxStart = Math.max(-1, Math.floor(minX / cell) - 1);
+  const cyStart = Math.max(-1, Math.floor(minY / cell) - 1);
+  const cxEnd = Math.ceil(maxX / cell) + 1;
+  const cyEnd = Math.ceil(maxY / cell) + 1;
 
-function drawCornerTower(c, tx, ty, timeSec) {
-  const size = 64;
-  px(c, tx - 6, ty - 4, size + 12, size + 12, 'rgba(2, 6, 23, 0.55)');
-  px(c, tx, ty, size, size, '#0f172a');
-  px(c, tx + 3, ty + 3, size - 6, size - 6, '#334155');
-  px(c, tx + 6, ty + 6, size - 12, size - 12, '#475569');
-  px(c, tx + 9, ty + 9, size - 18, size - 18, '#64748b');
+  const grassPal = ['#1d4f31', '#225d3a', '#266840', '#19452a', '#2a7046'];
+  const midPal = ['#174038', '#1b4a41', '#143831', '#1f5248', '#163d35'];
+  const deepPal = ['#11251f', '#152e26', '#0e1f1a', '#18352c', '#10221c'];
+  const ruinsPal = ['#2d333b', '#363d47', '#242930', '#3f4752', '#1e2329'];
+  const marshPal = ['#1a241b', '#222d20', '#151c16', '#283324', '#1d271c'];
 
-  // Roof stone flagstones inside tower top
-  for (let row = 0; row < 3; row += 1) {
-    for (let col = 0; col < 3; col += 1) {
-      const bx = tx + 11 + col * 14;
-      const by = ty + 11 + row * 14;
-      px(c, bx, by, 12, 12, (row + col) % 2 === 0 ? '#526071' : '#64748b');
-      px(c, bx, by, 12, 2, '#94a3b8');
-    }
-  }
+  for (let cy = cyStart; cy <= cyEnd; cy += 1) {
+    for (let cx = cxStart; cx <= cxEnd; cx += 1) {
+      const seed = hash2D(cx * 3.1, cy * 4.7);
+      const jitterX = (hash2D(cx + 11, cy) - 0.5) * 64;
+      const jitterY = (hash2D(cx, cy + 17) - 0.5) * 64;
+      const wx = cx * cell + cell / 2 + jitterX;
+      const wy = cy * cell + cell / 2 + jitterY;
+      const dOut = distanceOutsideSafeZone(wx, wy);
+      const isMarsh = dOut >= 1150;
+      const isRuins = !isMarsh && dOut >= 720;
+      const isDeep = !isMarsh && !isRuins && dOut >= 420;
+      const isMid = !isMarsh && !isRuins && !isDeep && dOut >= 180;
+      const pal = isMarsh ? marshPal : isRuins ? ruinsPal : isDeep ? deepPal : isMid ? midPal : grassPal;
+      const col = pal[Math.floor(seed * pal.length) % pal.length];
 
-  // Battlement merlons around the perimeter of the tower
-  const merlons = [
-    [tx + 2, ty + 2], [tx + 24, ty + 2], [tx + 46, ty + 2],
-    [tx + 2, ty + 46], [tx + 24, ty + 46], [tx + 46, ty + 46],
-    [tx + 2, ty + 24], [tx + 46, ty + 24],
-  ];
-  for (const [mx, my] of merlons) {
-    px(c, mx, my, 16, 16, '#1e293b');
-    px(c, mx + 2, my + 2, 12, 12, '#94a3b8');
-    px(c, mx + 2, my + 2, 12, 3, '#cbd5e1');
-  }
+      const rx = 46 + seed * 42;
+      const ry = 34 + hash2D(cx + 5, cy + 9) * 34;
 
-  // Central beacon brazier
-  px(c, tx + 24, ty + 24, 16, 16, '#1e293b');
-  px(c, tx + 26, ty + 26, 12, 12, '#334155');
-  drawWallTorch(c, tx + 30, ty + 30, timeSec, tx * 0.01 + ty * 0.01);
-}
+      px(c, wx - rx * 0.72, wy - ry, rx * 1.44, ry * 2, col);
+      px(c, wx - rx, wy - ry * 0.68, rx * 2, ry * 1.36, col);
 
-// High medieval stone fortress walls replacing the old yellow world border
-export function drawHighStoneWalls(c, minX, minY, maxX, maxY, timeSec) {
-  const left = WORLD_BORDER.x;
-  const top = WORLD_BORDER.y;
-  const right = WORLD_BORDER.x + WORLD_BORDER.w;
-  const bottom = WORLD_BORDER.y + WORLD_BORDER.h;
-  const wallT = 48;
-  const seg = 32;
-
-  // --- NORTH WALL (full height face facing south into the world) ---
-  if (minY <= top + 28) {
-    const sx0 = Math.max(0, Math.floor((minX - 64) / seg) * seg);
-    const sx1 = Math.min(WORLD_W, Math.ceil((maxX + 64) / seg) * seg);
-    px(c, sx0, 0, sx1 - sx0, top, '#0f172a');
-    px(c, sx0, top, sx1 - sx0, 12, 'rgba(2, 6, 23, 0.48)');
-
-    for (let x = sx0; x < sx1; x += seg) {
-      const h = hash2D(x * 0.1, 1);
-      // Top stone parapet walkway
-      px(c, x, 0, seg, 16, '#475569');
-      px(c, x + 2, 2, seg - 4, 12, '#64748b');
-      px(c, x + 2, 2, seg - 4, 2, '#94a3b8');
-
-      // Raised battlements (merlons)
-      if ((x / seg) % 2 === 0) {
-        px(c, x + 2, 12, seg - 4, 10, '#1e293b');
-        px(c, x + 4, 12, seg - 8, 7, '#94a3b8');
-        px(c, x + 4, 12, seg - 8, 2, '#e2e8f0');
-      }
-
-      // Vertical brick wall face (3 courses)
-      px(c, x, 20, seg, top - 20, '#334155');
-      px(c, x + 1, 22, 14, 8, h > 0.5 ? '#526071' : '#475569');
-      px(c, x + 17, 22, 14, 8, h > 0.3 ? '#475569' : '#58697e');
-      px(c, x + 1, 22, 13, 2, '#7a8ea6');
-      px(c, x + 17, 22, 13, 2, '#7a8ea6');
-
-      px(c, x + 8, 32, 16, 7, '#475569');
-      px(c, x + 8, 32, 15, 2, '#64748b');
-      px(c, x + 1, 41, 30, 6, '#1e293b');
-
-      // Moss & hanging vines
-      if (h > 0.72) {
-        px(c, x + 6, 20, 6, 8, '#3f6212');
-        px(c, x + 8, 26, 3, 7, '#65a30d');
-      }
-      // Periodic wall torches
-      if ((x / seg) % 8 === 4 && x > left + 60 && x < right - 60) {
-        drawWallTorch(c, x + 14, 34, timeSec, x * 0.03);
+      if (isMarsh && seed > 0.42) {
+        px(c, wx - rx * 0.5, wy - ry * 0.4, rx, ry * 0.8, '#263820');
+        px(c, wx - rx * 0.35, wy - ry * 0.25, rx * 0.7, ry * 0.45, '#3f6212');
+        if (Math.sin(timeSec * 3.2 + wx * 0.1) > 0.35) {
+          px(c, wx - 6, wy - 2, 4, 4, '#a3e635');
+          px(c, wx - 5, wy - 1, 2, 2, '#ecfccb');
+        }
+      } else if (isRuins && seed > 0.35) {
+        px(c, wx - rx * 0.55, wy - ry * 0.55, rx * 1.1, ry * 1.1, '#475569');
+        px(c, wx - rx * 0.45, wy - ry * 0.45, rx * 0.9, 3, '#94a3b8');
+        px(c, wx - 4, wy - ry * 0.3, 4, ry * 0.6, '#1e293b');
+        px(c, wx + 8, wy - 6, 10, 4, '#4d7c0f');
+      } else if (seed > 0.45) {
+        const hi = isDeep ? '#1e4237' : isMid ? '#266358' : '#317c4f';
+        px(c, wx - rx * 0.4, wy - ry * 0.45, rx * 0.8, ry * 0.75, hi);
       }
     }
   }
 
-  // --- SOUTH WALL ---
-  if (maxY >= bottom - 28) {
-    const sx0 = Math.max(0, Math.floor((minX - 64) / seg) * seg);
-    const sx1 = Math.min(WORLD_W, Math.ceil((maxX + 64) / seg) * seg);
-    px(c, sx0, bottom - 12, sx1 - sx0, 12, 'rgba(2, 6, 23, 0.35)');
-    px(c, sx0, bottom, sx1 - sx0, WORLD_H - bottom, '#0f172a');
+  const grassCell = 44;
+  const gxStart = Math.max(0, Math.floor(minX / grassCell));
+  const gyStart = Math.max(0, Math.floor(minY / grassCell));
+  const gxEnd = Math.ceil(maxX / grassCell);
+  const gyEnd = Math.ceil(maxY / grassCell);
 
-    for (let x = sx0; x < sx1; x += seg) {
-      const h = hash2D(x * 0.1, 2);
-      px(c, x, bottom, seg, wallT, '#334155');
-      // Crenellations along inner lip
-      if ((x / seg) % 2 === 0) {
-        px(c, x + 2, bottom - 4, seg - 4, 12, '#1e293b');
-        px(c, x + 4, bottom - 2, seg - 8, 8, '#94a3b8');
-        px(c, x + 4, bottom - 2, seg - 8, 2, '#e2e8f0');
+  for (let gy = gyStart; gy <= gyEnd; gy += 1) {
+    for (let gx = gxStart; gx <= gxEnd; gx += 1) {
+      const h = hash2D(gx * 7.3, gy * 5.9);
+      if (h < 0.22) continue;
+
+      const x = gx * grassCell + Math.floor(hash2D(gx + 2, gy) * (grassCell - 8));
+      const y = gy * grassCell + Math.floor(hash2D(gx, gy + 4) * (grassCell - 8));
+      const dOut = distanceOutsideSafeZone(x, y);
+      const isMarsh = dOut >= 1150;
+      const isRuins = !isMarsh && dOut >= 720;
+      const isDeep = !isMarsh && !isRuins && dOut >= 420;
+      const isMid = !isMarsh && !isRuins && !isDeep && dOut >= 180;
+      const sway = Math.round(Math.sin(timeSec * 2.1 + x * 0.025 + y * 0.02));
+
+      const bladeMain = isMarsh ? '#65a30d' : isRuins ? '#4d7c0f' : isDeep ? '#2a6350' : isMid ? '#34d399' : '#4ade80';
+      const bladeTip = isMarsh ? '#bef264' : isRuins ? '#a3e635' : isDeep ? '#3d876d' : isMid ? '#a7f3d0' : '#bbf7d0';
+      const bladeDark = isMarsh ? '#1a2e05' : isRuins ? '#1a2e05' : isDeep ? '#0c1a15' : isMid ? '#0f4c42' : '#14532d';
+
+      px(c, x, y + 4, 8, 2, bladeDark);
+      px(c, x + sway, y, 2, 6, bladeMain);
+      px(c, x + 3 + sway, y - 2, 2, 8, bladeTip);
+      px(c, x + 6 + sway, y + 1, 2, 5, bladeMain);
+
+      if (h > 0.68) {
+        const fx = x + 10 + Math.floor(hash2D(gx + 9, gy + 3) * 10);
+        const fy = y - 2 + Math.floor(hash2D(gx + 5, gy + 8) * 10);
+        if (isMarsh) {
+          px(c, fx, fy, 4, 4, '#581c87');
+          px(c, fx + 1, fy - 2, 2, 2, '#a3e635');
+        } else if (isRuins) {
+          px(c, fx, fy, 4, 2, '#64748b');
+          px(c, fx + 1, fy - 2, 2, 2, '#cbd5e1');
+        } else if (isDeep) {
+          px(c, fx, fy, 4, 2, '#6d28d9');
+          px(c, fx + 1, fy - 2, 2, 2, '#e879f9');
+        } else if (isMid) {
+          px(c, fx, fy, 2, 4, '#2dd4bf');
+          px(c, fx - 1, fy - 2, 4, 2, '#bae6fd');
+        } else {
+          px(c, fx, fy + 2, 2, 4, '#16a34a');
+          px(c, fx - 1, fy, 4, 2, h > 0.85 ? '#fde047' : h > 0.76 ? '#fb7185' : '#e0f2fe');
+        }
+      }
+    }
+  }
+
+  const roadW = 60;
+  const rx = WORLD_BORDER.x;
+  const ry = TOWN_CENTER.y - roadW / 2;
+  const vx = TOWN_CENTER.x - roadW / 2;
+  const vy = WORLD_BORDER.y;
+
+  px(c, rx, ry - 4, WORLD_BORDER.w, roadW + 8, '#3f3021');
+  px(c, vx - 4, vy, roadW + 8, WORLD_BORDER.h, '#3f3021');
+  px(c, rx, ry, WORLD_BORDER.w, roadW, '#6e5237');
+  px(c, vx, vy, roadW, WORLD_BORDER.h, '#6e5237');
+  px(c, rx, ry + 6, WORLD_BORDER.w, roadW - 12, '#8b6b4a');
+  px(c, vx + 6, vy, roadW - 12, WORLD_BORDER.h, '#8b6b4a');
+
+  const stepCell = 48;
+  const rsx0 = Math.max(rx + 8, Math.floor(minX / stepCell) * stepCell);
+  const rsx1 = Math.min(rx + WORLD_BORDER.w - 16, Math.ceil(maxX / stepCell) * stepCell);
+  if (ry + roadW >= minY && ry <= maxY) {
+    for (let sx = rsx0; sx <= rsx1; sx += stepCell) {
+      const sh = hash2D(sx, 77);
+      px(c, sx + 6, ry + 12 + Math.floor(sh * 24), 10, 6, '#a07d59');
+      px(c, sx + 22, ry + 14 + Math.floor((1 - sh) * 20), 6, 4, '#5c432c');
+    }
+  }
+  const rsy0 = Math.max(vy + 8, Math.floor(minY / stepCell) * stepCell);
+  const rsy1 = Math.min(vy + WORLD_BORDER.h - 16, Math.ceil(maxY / stepCell) * stepCell);
+  if (vx + roadW >= minX && vx <= maxX) {
+    for (let sy = rsy0; sy <= rsy1; sy += stepCell) {
+      const sh = hash2D(88, sy);
+      px(c, vx + 12 + Math.floor(sh * 24), sy + 6, 8, 8, '#a07d59');
+      px(c, vx + 14 + Math.floor((1 - sh) * 20), sy + 24, 6, 6, '#5c432c');
+    }
+  }
+
+  // Safe Town stone courtyard, central fountain & top-right AFK Box
+  if (
+    SAFE_ZONE.x + SAFE_ZONE.w >= minX &&
+    SAFE_ZONE.x <= maxX &&
+    SAFE_ZONE.y + SAFE_ZONE.h >= minY &&
+    SAFE_ZONE.y <= maxY
+  ) {
+    px(c, SAFE_ZONE.x, SAFE_ZONE.y, SAFE_ZONE.w, SAFE_ZONE.h, 'rgba(34, 197, 94, 0.08)');
+    const courtX = TOWN_CENTER.x - 320;
+    const courtY = TOWN_CENTER.y - 102;
+    px(c, courtX - 4, courtY - 4, 648, 212, '#334155');
+    px(c, courtX, courtY, 640, 204, '#58697e');
+
+    for (let cy = courtY + 4; cy < courtY + 194; cy += 14) {
+      const offset = ((cy - courtY) / 14) % 2 === 0 ? 0 : 12;
+      for (let cx = courtX + 4 + offset; cx < courtX + 622; cx += 24) {
+        const shade = hash2D(cx, cy);
+        px(c, cx, cy, 20, 10, shade > 0.65 ? '#7a8ea6' : shade > 0.25 ? '#64748b' : '#536378');
+        px(c, cx, cy, 18, 2, 'rgba(226, 232, 240, 0.22)');
+      }
+    }
+
+    drawTownFountain(c, TOWN_CENTER.x, TOWN_CENTER.y, timeSec);
+    drawAfkBox(c, AFK_ZONE, Boolean(inAfkZone), Number(afkProgress) || 0, timeSec);
+  }
+
+  const bColor = isInCombat ? '#f87171' : '#4ade80';
+  for (let x = SAFE_ZONE.x; x < SAFE_ZONE.x + SAFE_ZONE.w; x += 24) {
+    if (x >= vx && x <= vx + roadW) continue;
+    px(c, x, SAFE_ZONE.y, 14, 4, bColor);
+    px(c, x, SAFE_ZONE.y + SAFE_ZONE.h - 4, 14, 4, bColor);
+  }
+  for (let y = SAFE_ZONE.y; y < SAFE_ZONE.y + SAFE_ZONE.h; y += 24) {
+    if (y >= ry && y <= ry + roadW) continue;
+    px(c, SAFE_ZONE.x, y, 4, 14, bColor);
+    px(c, SAFE_ZONE.x + SAFE_ZONE.w - 4, y, 4, 14, bColor);
+  }
+
+  drawHighStoneWalls(c, minX, minY, maxX, maxY, timeSec);
+}
+
+function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor, extraText = '', poisoned = false) {
+  const ratio = Math.max(0, Math.min(1, maxHp > 0 ? hp / maxHp : 0));
+  const barW = 40;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillRect(screenX - barW / 2 - 1, screenY - 1, barW + 2, 7);
+  ctx.fillStyle = poisoned ? '#84cc16' : getHpBarColor(ratio);
+  ctx.fillRect(screenX - barW / 2, screenY, barW * ratio, 5);
+  if (label) {
+    ctx.font = 'bold 11px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#000';
+    ctx.fillText(label, screenX + 1, screenY - 4);
+    ctx.fillStyle = labelColor || '#f8fafc';
+    ctx.fillText(label, screenX, screenY - 5);
+  }
+  if (poisoned) {
+    ctx.font = 'bold 9.5px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0f172a';
+    ctx.fillText('POISONED', screenX + 1, screenY - 16);
+    ctx.fillStyle = '#bef264';
+    ctx.fillText('POISONED', screenX, screenY - 17);
+  }
+  if (extraText) {
+    ctx.font = 'bold 11px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f87171';
+    ctx.fillText(extraText, screenX + barW / 2 + 8, screenY + 4);
+  }
+}
+
+export function renderWorld(ctx, canvas, state, nowMs) {
+  const timeSec = nowMs / 1000;
+
+  const cssW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
+  const cssH = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
+  if (canvas.width !== cssW || canvas.height !== cssH) {
+    canvas.width = cssW;
+    canvas.height = cssH;
+  }
+
+  const isCompact = cssW < 780 || cssH < 520 || state.touchMode;
+  // Wider mobile view (520x340 baseline, min 0.88) for clear visibility; original 960x540 view on PC
+  const screenScale = isCompact
+    ? Math.max(0.88, Math.min(1.65, Math.min(cssW / 520, cssH / 340)))
+    : Math.max(0.6, Math.min(1.9, Math.min(cssW / 960, cssH / 540)));
+
+  const bufW = Math.max(160, Math.ceil(cssW / screenScale) + 2);
+  const bufH = Math.max(120, Math.ceil(cssH / screenScale) + 2);
+  if (pixelCanvas.width !== bufW || pixelCanvas.height !== bufH) {
+    pixelCanvas.width = bufW;
+    pixelCanvas.height = bufH;
+  }
+
+  const halfViewW = bufW / 2;
+  const halfViewH = bufH / 2;
+  const targetX = state.isLoggedIn ? state.player.x + state.player.w / 2 : TOWN_CENTER.x;
+  const targetY = state.isLoggedIn ? state.player.y + state.player.h / 2 : TOWN_CENTER.y;
+
+  const camX = Math.round(Math.max(halfViewW, Math.min(WORLD_W - halfViewW, targetX)));
+  const camY = Math.round(Math.max(halfViewH, Math.min(WORLD_H - halfViewH, targetY)));
+  const bufOriginX = Math.floor(halfViewW - camX);
+  const bufOriginY = Math.floor(halfViewH - camY);
+  const offsetX = bufOriginX * screenScale;
+  const offsetY = bufOriginY * screenScale;
+
+  pctx.imageSmoothingEnabled = false;
+  pctx.fillStyle = '#070d16';
+  pctx.fillRect(0, 0, bufW, bufH);
+  pctx.save();
+  pctx.translate(bufOriginX, bufOriginY);
+
+  const minX = camX - halfViewW - 96;
+  const maxX = camX + halfViewW + 96;
+  const minY = camY - halfViewH - 96;
+  const maxY = camY + halfViewH + 96;
+
+  drawOrganicMeadow(pctx, minX, minY, maxX, maxY, state.inCombat, state.inAfkZone, state.afkProgress, timeSec);
+
+  if (state.isLoggedIn) {
+    for (const c of state.droppedCoins.values()) {
+      if (c.x >= minX && c.x <= maxX && c.y >= minY && c.y <= maxY) drawCoin(pctx, c, timeSec);
+    }
+    for (const d of state.droppedItems.values()) {
+      if (d.x >= minX && d.x <= maxX && d.y >= minY && d.y <= maxY) drawDroppedItem(pctx, d, timeSec);
+    }
+    drawAimLine(pctx, state);
+
+    const drawables = [];
+    for (const shop of SHOPS) {
+      if (shop.x + shop.w + 40 >= minX && shop.x - 40 <= maxX && shop.y + shop.h + 40 >= minY && shop.y - 40 <= maxY) {
+        drawables.push({ kind: 'shop', sortY: shop.y + shop.h, data: shop });
+      }
+    }
+    drawables.push({ kind: 'quest_master', sortY: QUEST_MASTER.y + QUEST_MASTER.h, data: QUEST_MASTER });
+    for (let i = 0; i < TREES.length; i += 1) {
+      const t = TREES[i];
+      if (t.x + t.w >= minX && t.x <= maxX && t.y + t.h >= minY && t.y <= maxY) {
+        drawables.push({ kind: 'tree', sortY: t.hit.oy + t.hit.h + t.y, data: t, idx: i });
+      }
+    }
+    for (const p of RUIN_PILLARS) {
+      if (p.x + p.w >= minX && p.x <= maxX && p.y + p.h >= minY && p.y <= maxY) {
+        drawables.push({ kind: 'pillar', sortY: p.y + p.h, data: p });
+      }
+    }
+    for (const r of ROCKS) {
+      if (r.x + r.w >= minX && r.x <= maxX && r.y + r.h >= minY && r.y <= maxY) {
+        drawables.push({ kind: 'rock', sortY: r.hit.oy + r.hit.h + r.y, data: r });
+      }
+    }
+    drawables.push({ kind: 'dummy', sortY: state.dummy.hit.oy + state.dummy.hit.h + state.dummy.y, data: state.dummy });
+
+    for (const m of state.mobs.values()) {
+      if (!m.alive && (m.deathFade || 0) <= 0) continue;
+      const mx = m.renderX ?? m.x;
+      const my = m.renderY ?? m.y;
+      if (mx >= minX && mx <= maxX && my >= minY && my <= maxY) {
+        drawables.push({ kind: 'mob', sortY: my + 12, data: m });
+      }
+    }
+    for (const pet of state.pets || []) {
+      drawables.push({ kind: 'pet', sortY: (pet.renderY ?? pet.y) + 12, data: pet });
+    }
+    for (const rp of state.remotePlayers.values()) {
+      if (rp.dead && (rp.deathAnim ?? REMOTE_DEATH_ANIM_SEC) >= REMOTE_DEATH_ANIM_SEC) continue;
+      drawables.push({ kind: 'remote', sortY: (rp.renderY ?? rp.y) + 37, data: rp });
+      for (const rpet of rp.pets || []) {
+        drawables.push({ kind: 'pet', sortY: rpet.y + 12, data: rpet });
+      }
+    }
+    drawables.push({ kind: 'player', sortY: state.player.hit.oy + state.player.hit.h + state.player.y, data: state.player });
+    drawables.sort((a, b) => a.sortY - b.sortY);
+
+    for (const item of drawables) {
+      if (item.kind === 'shop') draw25DShop(pctx, item.data, state.nearShop?.id === item.data.id, timeSec);
+      else if (item.kind === 'quest_master') drawQuestMaster(pctx, item.data, state.nearQuestMaster, timeSec);
+      else if (item.kind === 'tree') drawTree(pctx, item.data, timeSec, item.idx);
+      else if (item.kind === 'pillar') drawRuinPillar(pctx, item.data);
+      else if (item.kind === 'rock') drawRock(pctx, item.data);
+      else if (item.kind === 'dummy') drawDummy(pctx, item.data);
+      else if (item.kind === 'mob') drawMobPixel(pctx, item.data, timeSec, false);
+      else if (item.kind === 'pet') drawMobPixel(pctx, item.data, timeSec, true);
+      else if (item.kind === 'remote') {
+        const rp = item.data;
+        const cls = CLASSES[rp.classId] || CLASSES.basic_swordsman;
+        drawPlayerPixel(
+          pctx,
+          {
+            x: rp.renderX ?? rp.x,
+            y: rp.renderY ?? rp.y,
+            w: state.player.w,
+            h: state.player.h,
+            facing: rp.facing,
+            aimAngle: rp.renderAim ?? rp.aimAngle,
+            useAimAngle: Boolean(rp.useAimAngle),
+            walkPhase: rp.renderWalk ?? rp.walkPhase,
+            swingTimer: rp.swingTimer,
+            chargeSec: 0,
+            cooldownTimer: 0,
+          },
+          {
+            classObj: cls,
+            weaponId: rp.weaponId ?? cls.starterWeapon,
+            armorId: rp.armorId ?? cls.starterArmor,
+            blocking: Boolean(rp.block),
+            shielded: Boolean(rp.spawnProtected),
+            speedBoosted: Boolean(rp.speedBoosted),
+            poisoned: Boolean(rp.poisoned),
+            fallProgress: rp.dead ? Math.min(1, (rp.deathAnim || 0) / DEATH_ANIM_SEC) : 0,
+          },
+          timeSec
+        );
       } else {
-        px(c, x + 2, bottom + 2, seg - 4, 8, '#475569');
+        drawPlayerPixel(
+          pctx,
+          { ...item.data, useAimAngle: state.touchMode && state.hasTouchAimed },
+          {
+            classObj: state.activeClass,
+            weaponId: state.equippedWeaponId,
+            armorId: state.equippedArmorId,
+            blocking: state.isBlockingNow,
+            shielded: !state.isDying && !state.isDead && state.isSpawnProtected,
+            speedBoosted: state.speedBoosted,
+            poisoned: state.poisoned,
+            drinkAnim: state.drinkAnim,
+            fallProgress: state.isDying ? Math.min(1, state.deathAnimElapsed / DEATH_ANIM_SEC) : state.isDead ? 1 : 0,
+            hurtFlash: state.player.hurtFlashTimer > 0,
+          },
+          timeSec
+        );
       }
-      // Walkway flagstones
-      px(c, x + 2, bottom + 12, seg - 4, 16, h > 0.5 ? '#64748b' : '#58697e');
-      px(c, x + 2, bottom + 12, seg - 4, 2, '#94a3b8');
-      px(c, x + 2, bottom + 30, seg - 4, 14, '#1e293b');
-      if ((x / seg) % 8 === 4 && x > left + 60 && x < right - 60) {
-        drawWallTorch(c, x + 14, bottom + 14, timeSec, x * 0.05 + 3);
-      }
+    }
+
+    for (const pr of state.projectiles) {
+      drawProjectilePixel(pctx, pr, timeSec);
+    }
+    for (const b of state.spellBursts) {
+      const r = Math.round(8 + (1 - b.life / b.maxLife) * b.radius);
+      pctx.strokeStyle = b.color;
+      pctx.lineWidth = 3;
+      pctx.strokeRect(Math.round(b.x - r), Math.round(b.y - r), r * 2, r * 2);
     }
   }
 
-  // --- WEST WALL ---
-  if (minX <= left + 28) {
-    const sy0 = Math.max(0, Math.floor((minY - 64) / seg) * seg);
-    const sy1 = Math.min(WORLD_H, Math.ceil((maxY + 64) / seg) * seg);
-    px(c, 0, sy0, left, sy1 - sy0, '#0f172a');
-    px(c, left, sy0, 12, sy1 - sy0, 'rgba(2, 6, 23, 0.45)');
+  pctx.restore();
 
-    for (let y = sy0; y < sy1; y += seg) {
-      const h = hash2D(3, y * 0.1);
-      px(c, 0, y, left, seg, '#334155');
-      px(c, 6, y + 2, 22, seg - 4, h > 0.5 ? '#64748b' : '#58697e');
-      px(c, 6, y + 2, 22, 2, '#94a3b8');
-      // Inner crenellation edge
-      if ((y / seg) % 2 === 0) {
-        px(c, left - 16, y + 2, 16, seg - 4, '#1e293b');
-        px(c, left - 14, y + 4, 12, seg - 8, '#94a3b8');
-        px(c, left - 14, y + 4, 12, 2, '#e2e8f0');
-      } else {
-        px(c, left - 12, y + 2, 12, seg - 4, '#475569');
-      }
-      if ((y / seg) % 8 === 4 && y > top + 60 && y < bottom - 60) {
-        drawWallTorch(c, left - 10, y + 16, timeSec, y * 0.04 + 1);
-      }
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#070d16';
+  ctx.fillRect(0, 0, cssW, cssH);
+  ctx.drawImage(pixelCanvas, 0, 0, bufW, bufH, 0, 0, bufW * screenScale, bufH * screenScale);
+
+  if (state.isLoggedIn && state.poisoned && !state.isDead && !state.isDying) {
+    const pulse = 0.22 + Math.sin(timeSec * 6) * 0.08;
+    const grad = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.28, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.7);
+    grad.addColorStop(0, 'rgba(132, 204, 22, 0)');
+    grad.addColorStop(1, `rgba(101, 163, 13, ${pulse.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, cssW, cssH);
+  }
+
+  if (state.isLoggedIn) {
+    const toScreenX = (wx) => wx * screenScale + offsetX;
+    const toScreenY = (wy) => wy * screenScale + offsetY;
+
+    for (const shop of SHOPS) {
+      const sx = toScreenX(shop.x + shop.w / 2);
+      const sy = toScreenY(shop.y - 26);
+      if (sx < -90 || sx > cssW + 90 || sy < -40 || sy > cssH + 40) continue;
+      ctx.font = 'bold 11px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(sx - 50, sy - 13, 100, 17);
+      ctx.strokeStyle = shop.roofTrim;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx - 50, sy - 13, 100, 17);
+      ctx.fillStyle = shop.roofTrim;
+      ctx.fillText(shop.signText, sx, sy - 1);
+    }
+
+    // Floating AFK Box sign + live countdown while standing inside
+    const ax = toScreenX(AFK_ZONE.x + AFK_ZONE.w / 2);
+    const ay = toScreenY(AFK_ZONE.y - 10);
+    if (ax >= -100 && ax <= cssW + 100 && ay >= -40 && ay <= cssH + 40) {
+      const afkText = state.inAfkZone
+        ? `AFK +1c (${Math.max(1, Math.ceil(state.afkRemainingSec || 60))}s)`
+        : 'AFK BOX · 1c/min';
+      ctx.font = 'bold 10.5px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      const boxW = Math.max(114, ctx.measureText(afkText).width + 14);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(ax - boxW / 2, ay - 13, boxW, 17);
+      ctx.strokeStyle = state.inAfkZone ? '#fef08a' : '#facc15';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ax - boxW / 2, ay - 13, boxW, 17);
+      ctx.fillStyle = state.inAfkZone ? '#fef08a' : '#fbbf24';
+      ctx.fillText(afkText, ax, ay - 1);
+    }
+
+    const qx = toScreenX(QUEST_MASTER.x + 68);
+    const qy = toScreenY(QUEST_MASTER.y - 24);
+    const markerBob = Math.sin(timeSec * 5) * 3;
+    ctx.font = 'bold 18px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = state.questReady ? '#4ade80' : '#facc15';
+    ctx.fillText(state.questReady ? '?' : '!', qx, qy - 10 + markerBob);
+
+    for (const m of state.mobs.values()) {
+      if (!m.alive) continue;
+      const mx = m.renderX ?? m.x;
+      const my = m.renderY ?? m.y;
+      if (mx < minX || mx > maxX || my < minY || my > maxY) continue;
+      const cfg = MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E;
+      drawEntityOverlayUI(
+        ctx,
+        toScreenX(mx),
+        toScreenY(my - cfg.radius - 16),
+        m.hp ?? cfg.maxHp,
+        m.maxHp || cfg.maxHp,
+        cfg.label,
+        cfg.kind === 'witch' ? '#a3e635' : cfg.kind === 'golem' ? '#e2e8f0' : cfg.kind === 'spider' ? '#fda4af' : '#fbbf24',
+        m.aggro ? '!' : ''
+      );
+    }
+
+    for (const pet of state.pets || []) {
+      drawEntityOverlayUI(
+        ctx,
+        toScreenX(pet.renderX ?? pet.x),
+        toScreenY((pet.renderY ?? pet.y) - 26),
+        pet.hp,
+        pet.maxHp,
+        `[PET] ${pet.label}`,
+        '#34d399'
+      );
+    }
+
+    for (const rp of state.remotePlayers.values()) {
+      if (rp.dead) continue;
+      const rx = (rp.renderX ?? rp.x) + state.player.w / 2;
+      const ry = rp.renderY ?? rp.y;
+      drawEntityOverlayUI(
+        ctx,
+        toScreenX(rx),
+        toScreenY(ry - 24),
+        rp.hp ?? rp.maxHp ?? 100,
+        rp.maxHp ?? 100,
+        rp.username || 'Player',
+        '#f8fafc',
+        '',
+        Boolean(rp.poisoned)
+      );
+      if ((rp.webHp || 0) > 0) drawSpiderWebOverlay(ctx, toScreenX(rx), toScreenY(ry + 20), rp.webHp);
+    }
+
+    if (!state.isDying && !state.isDead) {
+      const pxMid = state.player.x + state.player.w / 2;
+      const pyTop = state.player.y;
+      drawEntityOverlayUI(
+        ctx,
+        toScreenX(pxMid),
+        toScreenY(pyTop - 24),
+        state.player.hp,
+        state.player.maxHp,
+        state.username,
+        '#ffffff',
+        '',
+        Boolean(state.poisoned)
+      );
+      if ((state.player.webHp || 0) > 0) drawSpiderWebOverlay(ctx, toScreenX(pxMid), toScreenY(pyTop + 20), state.player.webHp);
+    }
+
+    ctx.font = 'bold 14px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    for (const pop of state.damagePopups) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pop.life / pop.maxLife);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillText(pop.text, toScreenX(pop.x) + 1, toScreenY(pop.y) + 1);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, toScreenX(pop.x), toScreenY(pop.y));
+      ctx.restore();
+    }
+
+    if (!state.touchMode && !state.anyMenuOpen && !isMeleeWeapon(state.activeWeapon)) {
+      const mx = Math.round(state.mouseWorldX * screenScale + offsetX);
+      const my = Math.round(state.mouseWorldY * screenScale + offsetY);
+      ctx.strokeStyle = isStaffWeapon(state.activeWeapon) ? state.activeWeapon.color : '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(mx, my, 6, 0, Math.PI * 2);
+      ctx.stroke();
     }
   }
 
-  // --- EAST WALL ---
-  if (maxX >= right - 28) {
-    const sy0 = Math.max(0, Math.floor((minY - 64) / seg) * seg);
-    const sy1 = Math.min(WORLD_H, Math.ceil((maxY + 64) / seg) * seg);
-    px(c, right - 10, sy0, 10, sy1 - sy0, 'rgba(2, 6, 23, 0.36)');
-    px(c, right, sy0, WORLD_W - right, sy1 - sy0, '#0f172a');
-
-    for (let y = sy0; y < sy1; y += seg) {
-      const h = hash2D(4, y * 0.1);
-      px(c, right, y, wallT, seg, '#334155');
-      if ((y / seg) % 2 === 0) {
-        px(c, right, y + 2, 16, seg - 4, '#1e293b');
-        px(c, right + 2, y + 4, 12, seg - 8, '#94a3b8');
-        px(c, right + 2, y + 4, 12, 2, '#e2e8f0');
-      } else {
-        px(c, right, y + 2, 12, seg - 4, '#475569');
-      }
-      px(c, right + 18, y + 2, 22, seg - 4, h > 0.5 ? '#64748b' : '#58697e');
-      px(c, right + 18, y + 2, 22, 2, '#94a3b8');
-      if ((y / seg) % 8 === 4 && y > top + 60 && y < bottom - 60) {
-        drawWallTorch(c, right + 8, y + 16, timeSec, y * 0.04 + 7);
-      }
-    }
-  }
-
-  // 4 Corner Fortress Watchtowers
-  const corners = [
-    [0, 0],
-    [WORLD_W - 64, 0],
-    [0, WORLD_H - 64],
-    [WORLD_W - 64, WORLD_H - 64],
-  ];
-  for (const [tx, ty] of corners) {
-    if (tx + 72 >= minX && tx - 8 <= maxX && ty + 72 >= minY && ty - 8 <= maxY) {
-      drawCornerTower(c, tx, ty, timeSec);
-    }
-  }
+  return { scale: screenScale, offsetX, offsetY };
 }
 
-export function drawTownFountain(c, cx, cy, timeSec) {
-  px(c, cx - 38, cy - 8, 78, 36, 'rgba(0,0,0,0.38)');
+export function renderMinimap(mctx, mCanvas, state) {
+  const mw = mCanvas.width;
+  const mh = mCanvas.height;
+  const sx = mw / WORLD_W;
+  const sy = mh / WORLD_H;
 
-  // Outer carved octagonal-look stone basin
-  px(c, cx - 34, cy - 24, 68, 48, '#1e293b');
-  px(c, cx - 32, cy - 22, 64, 44, '#475569');
-  px(c, cx - 30, cy - 20, 60, 40, '#64748b');
-  px(c, cx - 30, cy - 22, 60, 3, '#cbd5e1');
-  px(c, cx - 28, cy + 14, 56, 8, '#334155');
-  for (let i = -22; i <= 22; i += 14) {
-    px(c, cx + i, cy + 14, 2, 8, '#1e293b');
-    px(c, cx + i + 1, cy - 22, 2, 3, '#94a3b8');
-  }
+  mctx.imageSmoothingEnabled = false;
+  mctx.fillStyle = '#0d1f16';
+  mctx.fillRect(0, 0, mw, mh);
 
-  // Shimmering water pool
-  px(c, cx - 25, cy - 15, 50, 28, '#075985');
-  px(c, cx - 23, cy - 13, 46, 24, '#0284c7');
-  px(c, cx - 20, cy - 10, 40, 18, '#0ea5e9');
+  mctx.strokeStyle = 'rgba(132, 204, 22, 0.25)';
+  mctx.lineWidth = 10;
+  mctx.strokeRect(6, 6, mw - 12, mh - 12);
 
-  const rip = Math.floor((timeSec * 4) % 3) * 4;
-  px(c, cx - 10 - rip, cy - 4, 20 + rip * 2, 2, 'rgba(186,230,253,0.78)');
-  px(c, cx - 8 - rip, cy + 4, 16 + rip * 2, 2, 'rgba(224,242,254,0.58)');
+  mctx.strokeStyle = '#94a3b8';
+  mctx.lineWidth = 2;
+  mctx.strokeRect(1, 1, mw - 2, mh - 2);
 
-  // Central pedestal & upper bowl
-  px(c, cx - 9, cy - 28, 18, 28, '#334155');
-  px(c, cx - 7, cy - 28, 12, 26, '#64748b');
-  px(c, cx - 5, cy - 28, 6, 24, '#94a3b8');
-  px(c, cx - 12, cy - 32, 24, 6, '#475569');
-  px(c, cx - 10, cy - 32, 20, 3, '#cbd5e1');
+  mctx.fillStyle = 'rgba(74, 222, 128, 0.26)';
+  mctx.fillRect(Math.round(SAFE_ZONE.x * sx), Math.round(SAFE_ZONE.y * sy), Math.round(SAFE_ZONE.w * sx), Math.round(SAFE_ZONE.h * sy));
 
-  // Animated water jet & splashing droplets
-  const jetH = 7 + Math.floor(Math.sin(timeSec * 10) * 2);
-  px(c, cx - 4, cy - 32 - jetH, 8, jetH, '#7dd3fc');
-  px(c, cx - 2, cy - 34 - jetH, 4, 4, '#f0f9ff');
-  const dropOff = Math.floor((timeSec * 16) % 12);
-  px(c, cx - 9 - dropOff, cy - 30 + dropOff, 2, 2, '#bae6fd');
-  px(c, cx + 7 + dropOff, cy - 30 + dropOff, 2, 2, '#bae6fd');
-
-  // Floating green heal sparkles inside Safe Town
-  const plusY = cy - 42 - Math.floor((timeSec * 14) % 18);
-  px(c, cx + 18, plusY, 2, 6, '#4ade80');
-  px(c, cx + 16, plusY + 2, 6, 2, '#4ade80');
-  const plusY2 = cy - 36 - Math.floor(((timeSec + 0.5) * 14) % 18);
-  px(c, cx - 22, plusY2, 2, 6, '#86efac');
-  px(c, cx - 24, plusY2 + 2, 6, 2, '#86efac');
-}
-
-export function drawQuestMaster(c, qm, isNear, timeSec) {
-  const { x, y, w, h } = qm;
-  const bob = Math.floor(Math.sin(timeSec * 2.8) * 1.5);
-  const blink = Math.sin(timeSec * 0.75 + 1.1) > 0.96;
-
-  px(c, x + 2, y + 12, w + 6, h - 4, 'rgba(2, 6, 23, 0.42)');
-  px(c, qm.standX - 20, y + h + 2, 40, 14, isNear ? '#facc15' : '#78350f');
-  px(c, qm.standX - 18, y + h + 4, 36, 10, isNear ? '#a16207' : '#92400e');
-  px(c, qm.standX - 14, y + h + 6, 28, 6, isNear ? '#fde047' : '#b45309');
-
-  // Guild bounty board frame
-  const bx = x + 4;
-  const by = y - 16;
-  const bw = 50;
-  const bh = 42;
-  px(c, bx + 3, y + 22, 7, 20, '#3b2416');
-  px(c, bx + 4, y + 22, 4, 20, '#6b4423');
-  px(c, bx + bw - 10, y + 22, 7, 20, '#3b2416');
-  px(c, bx + bw - 9, y + 22, 4, 20, '#6b4423');
-  px(c, bx, by, bw, bh, '#3d2514');
-  px(c, bx + 2, by + 2, bw - 4, bh - 4, '#6b4423');
-  px(c, bx + 4, by + 6, bw - 8, bh - 12, '#8b5e34');
-  px(c, bx + 6, by + 16, bw - 12, 1, 'rgba(60,36,18,0.35)');
-  px(c, bx + 6, by + 26, bw - 12, 1, 'rgba(60,36,18,0.35)');
-
-  // Pinned quest parchments with colored wax seals
-  const scrolls = [
-    [bx + 7, by + 9, '#fef3c7', '#ef4444'],
-    [bx + 19, by + 7, '#fde68a', '#3b82f6'],
-    [bx + 32, by + 10, '#fef9c3', '#f59e0b'],
-    [bx + 12, by + 22, '#fef3c7', '#a855f7'],
-    [bx + 27, by + 23, '#fde68a', '#22c55e'],
-  ];
-  for (const [sx, sy, paper, seal] of scrolls) {
-    px(c, sx + 1, sy + 1, 9, 11, 'rgba(0,0,0,0.28)');
-    px(c, sx, sy, 9, 11, paper);
-    px(c, sx + 3, sy, 2, 2, seal);
-    px(c, sx + 2, sy + 4, 5, 1, 'rgba(68,48,30,0.55)');
-    px(c, sx + 2, sy + 6, 4, 1, 'rgba(68,48,30,0.45)');
-    px(c, sx + 2, sy + 8, 5, 1, 'rgba(68,48,30,0.35)');
-  }
-
-  // Shingled golden mini roof over the board
-  for (let row = 0; row < 4; row += 1) {
-    const ry = by - row * 3;
-    const rw = bw + 12 - row * 4;
-    const rx = bx - 6 + row * 2;
-    px(c, rx, ry, rw, 4, row % 2 === 0 ? '#b45309' : '#78350f');
-    px(c, rx, ry, 4, 3, '#fbbf24');
-    px(c, rx + rw - 4, ry, 4, 3, '#451a03');
-  }
-  px(c, bx + 4, by - 12, bw - 8, 2, '#fde047');
-
-  // Scroll barrel
-  px(c, bx - 12, y + 36, 16, 6, 'rgba(0,0,0,0.35)');
-  px(c, bx - 11, y + 25, 13, 15, '#4a2e14');
-  px(c, bx - 9, y + 27, 9, 11, '#78350f');
-  px(c, bx - 11, y + 29, 13, 2, '#334155');
-  px(c, bx - 11, y + 35, 13, 2, '#334155');
-  px(c, bx - 8, y + 20, 4, 7, '#fef3c7');
-  px(c, bx - 8, y + 18, 4, 2, '#ef4444');
-  px(c, bx - 3, y + 21, 3, 6, '#fde68a');
-
-  // Warm guild lantern
-  c.fillStyle = 'rgba(250, 204, 21, 0.24)';
-  c.beginPath();
-  c.arc(bx + bw + 2, by + 8, 18 + Math.sin(timeSec * 6) * 2, 0, Math.PI * 2);
-  c.fill();
-  px(c, bx + bw, by, 4, 2, '#334155');
-  px(c, bx + bw - 1, by + 2, 6, 6, '#facc15');
-  px(c, bx + bw + 1, by + 4, 2, 2, '#fef9c3');
-
-  // Animated Elder Aldric NPC
-  const nx = x + 64;
-  const ny = y + 20;
-  px(c, nx - 8, ny + 18, 22, 6, 'rgba(0,0,0,0.42)');
-  px(c, nx - 2, ny + 14, 6, 6, '#27170e');
-  px(c, nx + 6, ny + 14, 6, 6, '#27170e');
-  px(c, nx - 4, ny + bob, 18, 16, '#14532d');
-  px(c, nx - 2, ny + 2 + bob, 14, 14, '#15803d');
-  px(c, nx + 2, ny + 2 + bob, 6, 14, '#facc15');
-  px(c, nx + 4, ny + 2 + bob, 2, 14, '#fef08a');
-  px(c, nx - 2, ny - 12 + bob, 14, 12, '#f1c27d');
-  px(c, nx - 2, ny - 4 + bob, 14, 6, '#e2e8f0');
-  px(c, nx, ny + 2 + bob, 10, 4, '#cbd5e1');
-  if (!blink) {
-    px(c, nx + 2, ny - 8 + bob, 2, 2, '#0f172a');
-    px(c, nx + 8, ny - 8 + bob, 2, 2, '#0f172a');
-  }
-  px(c, nx + 1, ny - 10 + bob, 4, 2, '#e2e8f0');
-  px(c, nx + 7, ny - 10 + bob, 4, 2, '#e2e8f0');
-  px(c, nx - 4, ny - 16 + bob, 18, 4, '#78350f');
-  px(c, nx - 2, ny - 20 + bob, 14, 4, '#b45309');
-  px(c, nx + 10, ny - 22 + bob, 4, 6, '#fde047');
-  px(c, nx - 8, ny + 4 + bob, 6, 4, '#fef3c7');
-  px(c, nx - 6, ny + 4 + bob, 2, 4, '#ef4444');
-  px(c, nx + 14, ny - 10 + bob, 3, 28, '#5c3a1a');
-  px(c, nx + 13, ny - 14 + bob, 5, 5, '#facc15');
-  px(c, nx + 14, ny - 13 + bob, 3, 3, '#fef9c3');
-}
-
-export function drawPixelShopkeeper(c, x, y, type, timeSec) {
-  const bob = Math.floor(Math.sin(timeSec * 3.0) * 1.2);
-  const blink = Math.sin(timeSec * 0.85 + (type === 'smith' ? 0 : type === 'armourer' ? 1.4 : 2.7)) > 0.96;
-
-  if (type === 'smith') {
-    // Garrick the Forgemaster
-    px(c, x - 5, y + 2 + bob, 18, 14, '#334155');
-    px(c, x - 3, y + 4 + bob, 14, 12, '#78350f');
-    px(c, x + 1, y + 7 + bob, 6, 2, '#facc15');
-    px(c, x - 7, y + 4 + bob, 3, 8, '#d99b66');
-    px(c, x + 12, y + 4 + bob, 3, 8, '#d99b66');
-    px(c, x - 3, y - 9 + bob, 14, 11, '#e2a872');
-    px(c, x - 3, y - 2 + bob, 14, 5, '#2d1c12');
-    px(c, x - 3, y - 11 + bob, 14, 4, '#dc2626');
-    px(c, x + 11, y - 9 + bob, 3, 4, '#991b1b');
-    if (!blink) {
-      px(c, x + 1, y - 6 + bob, 2, 2, '#0f172a');
-      px(c, x + 7, y - 6 + bob, 2, 2, '#0f172a');
-    }
-    const lift = Math.sin(timeSec * 5) > 0.5 ? -3 : 0;
-    px(c, x - 10, y + 1 + bob + lift, 2, 8, '#78350f');
-    px(c, x - 12, y - 2 + bob + lift, 6, 4, '#94a3b8');
-  } else if (type === 'armourer') {
-    // Thorne the Ironclad
-    px(c, x - 5, y + 2 + bob, 18, 14, '#334155');
-    px(c, x - 3, y + 4 + bob, 14, 12, '#94a3b8');
-    px(c, x + 1, y + 6 + bob, 6, 4, '#facc15');
-    px(c, x - 3, y - 9 + bob, 14, 11, '#e2a872');
-    px(c, x - 5, y - 13 + bob, 18, 7, '#334155');
-    px(c, x - 3, y - 11 + bob, 14, 3, '#64748b');
-    px(c, x + 1, y - 16 + bob, 6, 3, '#38bdf8');
-    if (!blink) {
-      px(c, x + 1, y - 6 + bob, 2, 2, '#0f172a');
-      px(c, x + 7, y - 6 + bob, 2, 2, '#0f172a');
-    }
-  } else {
-    // Mirella the Apothecary
-    px(c, x - 5, y + 2 + bob, 18, 14, '#581c87');
-    px(c, x - 3, y + 2 + bob, 14, 14, '#7e22ce');
-    px(c, x + 1, y + 2 + bob, 6, 14, '#f8fafc');
-    px(c, x + 3, y + 6 + bob, 2, 8, '#facc15');
-    px(c, x - 3, y - 9 + bob, 14, 11, '#f1c27d');
-    px(c, x - 5, y - 13 + bob, 18, 4, '#3b0764');
-    px(c, x - 1, y - 18 + bob, 10, 5, '#4c1d95');
-    px(c, x + 1, y - 22 + bob, 6, 4, '#6b21a8');
-    px(c, x - 1, y - 13 + bob, 10, 2, '#facc15');
-    if (!blink) {
-      px(c, x + 1, y - 6 + bob, 2, 2, '#0f172a');
-      px(c, x + 7, y - 6 + bob, 2, 2, '#0f172a');
-    }
-    const lift = Math.floor(Math.sin(timeSec * 4) * 1.5);
-    px(c, x + 12, y + 2 + bob + lift, 5, 6, '#ef4444');
-    px(c, x + 13, y + bob + lift, 3, 2, '#e2e8f0');
-  }
-}
-
-// Open-front detailed wooden market stall showing actual merchandise on interior shelves & counter
-export function draw25DShop(c, shop, isNear, timeSec) {
-  const { x, y, w, h } = shop;
-  const isWeapons = shop.id === 'weapon_shop';
-  const isArmoury = shop.id === 'armoury';
-
-  // Ground drop shadow & woven customer rug
-  px(c, x - 4, y + 18, w + 16, h - 2, 'rgba(2, 6, 23, 0.44)');
-  px(c, shop.doorX - 24, y + h + 2, 48, 14, isNear ? '#4ade80' : '#4a2e14');
-  px(c, shop.doorX - 22, y + h + 4, 44, 10, isNear ? '#166534' : '#7c2d12');
-  px(c, shop.doorX - 18, y + h + 6, 36, 6, isNear ? '#86efac' : '#b45309');
-
-  // --- INTERIOR BACK WALL (visible through the open wooden stall front!) ---
-  px(c, x + 4, y + 10, w - 8, h - 18, '#29170b');
-  px(c, x + 6, y + 12, w - 12, h - 22, '#422512');
-  // Horizontal timber planks on back wall
-  for (let py = y + 18; py < y + h - 14; py += 8) {
-    px(c, x + 6, py, w - 12, 1, '#261409');
-    px(c, x + 6, py + 1, w - 12, 1, 'rgba(180, 120, 60, 0.16)');
-  }
-
-  // Interior top & middle wooden display shelves
-  px(c, x + 8, y + 26, w - 16, 4, '#78350f');
-  px(c, x + 8, y + 26, w - 16, 1, '#b45309');
-  px(c, x + 8, y + 40, w - 16, 4, '#78350f');
-  px(c, x + 8, y + 40, w - 16, 1, '#b45309');
-
-  // --- DISPLAY ACTUAL ITEMS BEING SOLD ON THE INTERIOR SHELVES ---
-  if (isWeapons) {
-    // Top shelf: Swords & Bows (Stone, Iron, glowing Obsidian Blade, Shredder/Viper Bow)
-    // Stone Sword
-    px(c, x + 13, y + 14, 3, 12, '#cbd5e1');
-    px(c, x + 11, y + 22, 7, 2, '#475569');
-    // Iron Sword
-    px(c, x + 23, y + 13, 3, 13, '#f8fafc');
-    px(c, x + 21, y + 22, 7, 2, '#facc15');
-    // Obsidian Blade (glowing purple)
-    px(c, x + 33, y + 12, 4, 14, '#3b0764');
-    px(c, x + 34, y + 13, 2, 12, '#c084fc');
-    px(c, x + 31, y + 22, 8, 2, '#facc15');
-    // Viper Longbow & Elemental Staffs
-    px(c, x + 56, y + 13, 3, 13, '#083344');
-    px(c, x + 58, y + 14, 2, 11, '#22d3ee');
-    // Ember, Tide & Storm Staff orbs
-    px(c, x + 68, y + 16, 2, 10, '#78350f');
-    px(c, x + 67, y + 13, 4, 4, '#f97316');
-    px(c, x + 76, y + 16, 2, 10, '#1e3a8a');
-    px(c, x + 75, y + 13, 4, 4, '#38bdf8');
-    px(c, x + 83, y + 16, 2, 10, '#1e293b');
-    px(c, x + 82, y + 13, 4, 4, '#facc15');
-  } else if (isArmoury) {
-    // Interior armor mannequins / tunic hangers visible inside the stall
-    // Chainmail & Knight Plate
-    px(c, x + 12, y + 14, 10, 12, '#64748b');
-    px(c, x + 15, y + 15, 4, 10, '#cbd5e1');
-    // Dragonscale Plate (crimson & gold)
-    px(c, x + 26, y + 14, 12, 12, '#991b1b');
-    px(c, x + 30, y + 15, 4, 10, '#facc15');
-    // Shadowleaf Mantle (emerald)
-    px(c, x + 58, y + 14, 10, 12, '#065f46');
-    px(c, x + 61, y + 15, 4, 10, '#34d399');
-    // Celestial Robe (royal blue & gold)
-    px(c, x + 72, y + 14, 12, 12, '#0284c7');
-    px(c, x + 76, y + 15, 4, 10, '#fef08a');
-  } else {
-    // Potion Shop: rows of glowing crimson, cyan, emerald, and gold bottles
-    const bottleColors = ['#ef4444', '#ef4444', '#38bdf8', '#38bdf8', '#4ade80', '#facc15', '#c084fc'];
-    for (let i = 0; i < bottleColors.length; i += 1) {
-      const bx = x + 12 + i * 11;
-      px(c, bx + 1, y + 16, 3, 2, '#e2e8f0');
-      px(c, bx, y + 18, 5, 8, bottleColors[i]);
-      px(c, bx + 1, y + 19, 2, 2, 'rgba(255,255,255,0.65)');
-    }
-    // Lower shelf potion vials
-    for (let i = 0; i < 6; i += 1) {
-      const bx = x + 14 + i * 12;
-      if (i === 2 || i === 3) continue; // leave space behind Mirella
-      const col = i % 2 === 0 ? '#fb7185' : '#38bdf8';
-      px(c, bx + 1, y + 32, 3, 2, '#cbd5e1');
-      px(c, bx, y + 34, 5, 6, col);
-    }
-  }
-
-  // --- SHOPKEEPER STANDING BEHIND THE OPEN COUNTER ---
-  drawPixelShopkeeper(
-    c,
-    x + w / 2 - 4,
-    y + h - 26,
-    isWeapons ? 'smith' : isArmoury ? 'armourer' : 'alchemist',
-    timeSec
+  // Golden AFK Box marker in top-right corner of Safe Town
+  mctx.fillStyle = '#facc15';
+  mctx.fillRect(
+    Math.round(AFK_ZONE.x * sx),
+    Math.round(AFK_ZONE.y * sy),
+    Math.max(3, Math.round(AFK_ZONE.w * sx)),
+    Math.max(3, Math.round(AFK_ZONE.h * sy))
   );
 
-  // --- FRONT WOODEN STALL COUNTER ---
-  px(c, x + 2, y + h - 22, w - 4, 22, '#3b2416');
-  px(c, x + 4, y + h - 20, w - 8, 18, '#6b4423');
-  // Vertical counter planks
-  for (let cx = x + 12; cx < x + w - 8; cx += 10) {
-    px(c, cx, y + h - 18, 2, 16, '#4a2c16');
-  }
-  // Thick polished wooden countertop ledge
-  px(c, x, y + h - 24, w, 6, '#5c3a1a');
-  px(c, x + 1, y + h - 24, w - 2, 3, '#a16207');
-  px(c, x + 2, y + h - 24, w - 4, 1, '#eab308');
+  mctx.fillStyle = state.questReady ? '#4ade80' : '#facc15';
+  mctx.fillRect(Math.round((QUEST_MASTER.x + 42) * sx) - 2, Math.round((QUEST_MASTER.y + 21) * sy) - 2, 4, 4);
 
-  // Items resting directly on the front wooden counter!
-  if (isWeapons) {
-    px(c, x + 12, y + h - 26, 14, 3, '#e2e8f0');
-    px(c, x + 10, y + h - 27, 3, 5, '#facc15');
-    px(c, x + w - 26, y + h - 27, 12, 3, '#34d399');
-    px(c, x + w - 15, y + h - 28, 4, 4, '#facc15');
-  } else if (isArmoury) {
-    // Steel helmet & kite shield on counter
-    px(c, x + 14, y + h - 29, 8, 6, '#94a3b8');
-    px(c, x + 16, y + h - 31, 4, 2, '#facc15');
-    px(c, x + w - 24, y + h - 29, 8, 7, '#3b82f6');
-    px(c, x + w - 22, y + h - 27, 4, 3, '#facc15');
-  } else {
-    // Glowing health & speed potion flasks on counter
-    px(c, x + 14, y + h - 29, 5, 6, '#ef4444');
-    px(c, x + 15, y + h - 31, 3, 2, '#f8fafc');
-    px(c, x + 22, y + h - 29, 5, 6, '#38bdf8');
-    px(c, x + 23, y + h - 31, 3, 2, '#f8fafc');
-    px(c, x + w - 22, y + h - 28, 7, 4, '#64748b'); // mortar
+  for (const m of state.mobs.values()) {
+    if (!m.alive) continue;
+    const cfg = MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E;
+    mctx.fillStyle = cfg.minimapColor;
+    const sz = cfg.kind === 'golem' ? 4 : 3;
+    mctx.fillRect(Math.round((m.renderX ?? m.x) * sx) - 1, Math.round((m.renderY ?? m.y) * sy) - 1, sz, sz);
   }
 
-  // --- FRONT & BACK WOODEN CORNER POSTS ---
-  px(c, x + 1, y + 6, 6, h - 6, '#3b2416');
-  px(c, x + 2, y + 6, 3, h - 6, '#78350f');
-  px(c, x + w - 7, y + 6, 6, h - 6, '#3b2416');
-  px(c, x + w - 6, y + 6, 3, h - 6, '#78350f');
-
-  // --- SLANTED STRIPED MARKET AWNING ROOF ---
-  const stripeA = isWeapons ? '#1d4ed8' : isArmoury ? '#334155' : '#be123c';
-  const stripeB = isWeapons ? '#dbeafe' : isArmoury ? '#cbd5e1' : '#ffe4e6';
-  const roofTop = isWeapons ? '#1e3a8a' : isArmoury ? '#1e293b' : '#881337';
-
-  // Timber roof ridge & rafters
-  px(c, x - 6, y - 16, w + 12, 26, '#27170e');
-  const numStripes = 8;
-  const sw = Math.floor((w + 12) / numStripes);
-  for (let i = 0; i < numStripes; i += 1) {
-    const sx = x - 6 + i * sw;
-    const col = i % 2 === 0 ? stripeA : stripeB;
-    px(c, sx, y - 14, sw, 22, col);
-    // Shaded top slope & bright lower valance
-    px(c, sx, y - 14, sw, 4, i % 2 === 0 ? roofTop : '#94a3b8');
-    // Scalloped hanging fringe
-    px(c, sx + 1, y + 8, sw - 2, 4, col);
-    px(c, sx + 2, y + 12, sw - 4, 2, '#0f172a');
-  }
-  // Wooden ridge cap beam on top
-  px(c, x - 8, y - 17, w + 16, 4, '#4a2e14');
-  px(c, x - 6, y - 17, w + 12, 2, '#a16207');
-
-  // Hanging glowing lanterns on both front wooden posts
-  for (const lx of [x + 4, x + w - 6]) {
-    const ly = y + 14;
-    c.fillStyle = 'rgba(253, 224, 71, 0.22)';
-    c.beginPath();
-    c.arc(lx + 1, ly + 4, 15 + Math.sin(timeSec * 5 + lx) * 1.5, 0, Math.PI * 2);
-    c.fill();
-    px(c, lx - 1, ly, 5, 6, '#facc15');
-    px(c, lx, ly + 1, 3, 3, '#fef9c3');
+  for (const pet of state.pets || []) {
+    mctx.fillStyle = '#34d399';
+    mctx.fillRect(Math.round((pet.renderX ?? pet.x) * sx) - 1, Math.round((pet.renderY ?? pet.y) * sy) - 1, 2, 2);
   }
 
-  // --- SIDE PROPS SPECIFIC TO EACH STALL ---
-  if (isWeapons) {
-    // Glowing forge brazier & anvil beside Garrick's stall
-    const fx = x - 30;
-    const fy = y + 36;
-    px(c, fx, fy + 22, 24, 6, 'rgba(0,0,0,0.4)');
-    px(c, fx, fy + 2, 22, 22, '#334155');
-    px(c, fx + 3, fy + 5, 16, 14, '#0f172a');
-    const fh = 5 + Math.floor(Math.sin(timeSec * 14) * 2.5);
-    px(c, fx + 5, fy + 19 - fh, 12, fh, '#ea580c');
-    px(c, fx + 7, fy + 19 - fh + 2, 8, Math.max(2, fh - 2), '#facc15');
-    // Anvil
-    px(c, x + w + 6, y + 48, 16, 12, '#5c3a1a');
-    px(c, x + w + 4, y + 42, 20, 6, '#334155');
-    px(c, x + w + 6, y + 40, 14, 3, '#94a3b8');
-  } else if (isArmoury) {
-    // Outdoor armor stand & shield crate
-    px(c, x - 24, y + 36, 16, 20, '#5c3a1a');
-    px(c, x - 26, y + 34, 20, 14, '#cbd5e1');
-    px(c, x - 22, y + 36, 12, 10, '#64748b');
-    px(c, x - 21, y + 27, 10, 7, '#94a3b8');
-    px(c, x + w + 6, y + 44, 16, 16, '#4a2e14');
-    px(c, x + w + 8, y + 46, 12, 12, '#78350f');
-  } else {
-    // Bubbling pink/red alchemy cauldron beside Mirella's stall
-    const cx = x + w + 18;
-    const cy = y + 52;
-    px(c, cx - 12, cy + 6, 24, 6, 'rgba(0,0,0,0.38)');
-    px(c, cx - 6, cy + 2, 12, 5, Math.sin(timeSec * 12) > 0 ? '#f97316' : '#facc15');
-    px(c, cx - 11, cy - 8, 22, 14, '#1e293b');
-    px(c, cx - 9, cy - 6, 18, 10, '#334155');
-    px(c, cx - 10, cy - 10, 20, 4, '#f43f5e');
-    for (let i = 0; i < 3; i += 1) {
-      const prog = (timeSec * 0.7 + i * 0.33) % 1;
-      px(c, cx - 5 + i * 5, cy - 12 - prog * 16, 3, 3, `rgba(253, 164, 175, ${1 - prog})`);
-    }
-    // Wooden herb crate on left
-    px(c, x - 22, y + 46, 16, 14, '#4a2e14');
-    px(c, x - 20, y + 48, 12, 10, '#78350f');
-    px(c, x - 18, y + 43, 8, 4, '#4ade80');
+  for (const rp of state.remotePlayers.values()) {
+    if (rp.dead) continue;
+    mctx.fillStyle = '#38bdf8';
+    mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 1, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 1, 3, 3);
   }
-}
 
-export function drawRuinPillar(c, p) {
-  px(c, p.x + 2, p.y + p.h - 4, p.w, 6, 'rgba(0,0,0,0.46)');
-  px(c, p.x, p.y - 24, p.w, p.h + 20, '#1e293b');
-  px(c, p.x + 3, p.y - 22, p.w - 6, p.h + 16, '#64748b');
-  px(c, p.x + 5, p.y - 22, 6, p.h + 12, '#94a3b8');
-  px(c, p.x + 2, p.y - 26, p.w - 4, 6, '#475569');
-  px(c, p.x + 4, p.y - 26, 12, 4, '#4d7c0f');
-  px(c, p.x + 18, p.y - 22, 6, 4, '#65a30d');
-  px(c, p.x + 12, p.y - 10, 8, 4, '#38bdf8');
-  px(c, p.x + 14, p.y - 6, 4, 4, '#e0f2fe');
-}
-
-export function drawRock(c, rock) {
-  px(c, rock.x + 2, rock.y + rock.h - 4, rock.w, 6, 'rgba(0,0,0,0.34)');
-  px(c, rock.x + 2, rock.y + 4, rock.w - 4, rock.h - 4, '#1e293b');
-  px(c, rock.x + 4, rock.y + 2, rock.w - 8, rock.h - 6, '#475569');
-  px(c, rock.x + 6, rock.y + 2, rock.w - 12, 7, '#64748b');
-  px(c, rock.x + 8, rock.y + 3, 8, 3, '#94a3b8');
-  px(c, rock.x + 6, rock.y + rock.h - 8, 6, 3, '#3f6212');
-}
-
-export function drawTree(c, tree, timeSec, idx) {
-  const sway = Math.round(Math.sin(timeSec * 1.4 + idx * 1.3) * 2);
-  const cx = tree.x + tree.w / 2;
-
-  px(c, cx - 22, tree.y + tree.h - 18, 46, 12, 'rgba(0,0,0,0.38)');
-  px(c, cx - 10, tree.y + 48, 22, 38, '#2b180e');
-  px(c, cx - 8, tree.y + 48, 12, 36, '#5c3a1a');
-  px(c, cx - 6, tree.y + 52, 4, 28, '#784c24');
-  px(c, cx - 13, tree.y + 80, 7, 6, '#3b2416');
-  px(c, cx + 8, tree.y + 80, 7, 6, '#2b180e');
-
-  // Multi-tone pixelated leafy canopy
-  px(c, cx - 32 + sway, tree.y + 22, 64, 30, '#0f2d1e');
-  px(c, cx - 28 + sway, tree.y + 10, 56, 36, '#1a4731');
-  px(c, cx - 24 + sway, tree.y + 6, 46, 28, '#266847');
-  px(c, cx - 18 + sway, tree.y + 4, 32, 18, '#388e60');
-  px(c, cx - 12 + sway, tree.y + 6, 16, 8, '#6ee7b7');
-  px(c, cx + 8 + sway, tree.y + 16, 12, 6, '#4ade80');
-  px(c, cx - 22 + sway, tree.y + 20, 10, 6, '#2d7a55');
-}
-
-export function drawDummy(c, d) {
-  const shake = d.hurtTimer > 0 ? Math.round((Math.random() - 0.5) * 4) : 0;
-  const x = d.x + shake;
-  const y = d.y;
-  px(c, x + 4, y + d.h - 8, 24, 6, 'rgba(0,0,0,0.36)');
-  px(c, x + 12, y + 12, 8, 28, '#4a2e14');
-  px(c, x + 14, y + 12, 4, 26, '#78350f');
-  px(c, x + 4, y + 18, 24, 4, '#78350f');
-  px(c, x + 8, y + 12, 16, 18, d.hurtTimer > 0 ? '#fca5a5' : '#ca9e67');
-  px(c, x + 10, y + 14, 12, 14, d.hurtTimer > 0 ? '#fecaca' : '#e2c08d');
-  px(c, x + 10, y + 2, 12, 12, d.hurtTimer > 0 ? '#fca5a5' : '#e2c08d');
-  px(c, x + 12, y + 16, 8, 8, '#f8fafc');
-  px(c, x + 14, y + 18, 4, 4, '#dc2626');
-}
-
-export function drawCoin(c, coin, timeSec) {
-  const bob = Math.round(Math.sin(timeSec * 4.2 + (coin.bobPhase || 0)) * 2);
-  const frame = Math.floor((timeSec * 6 + (coin.bobPhase || 0)) % 4);
-  const w = frame === 1 || frame === 3 ? 6 : frame === 2 ? 4 : 10;
-  const x = Math.round(coin.x);
-  const y = Math.round(coin.y - 6 + bob);
-
-  px(c, x - 6, coin.y + 2, 12, 4, 'rgba(0,0,0,0.34)');
-  px(c, x - w / 2 - 2, y - 6, w + 4, 12, '#92400e');
-  px(c, x - w / 2, y - 4, w, 8, '#fbbf24');
-  px(c, x - Math.max(2, w / 2 - 2), y - 2, Math.max(2, w - 4), 2, '#fef08a');
-}
-
-export function drawDroppedItem(c, drop, timeSec) {
-  const def = ITEM_DEFS[drop.itemId];
-  if (!def) return;
-  const bob = Math.round(Math.sin(timeSec * 3.5 + (drop.bobPhase || 0)) * 2);
-  const x = Math.round(drop.x);
-  const y = Math.round(drop.y - 6 + bob);
-
-  px(c, x - 8, drop.y + 4, 16, 4, 'rgba(0,0,0,0.35)');
-  px(c, x - 10, y - 10, 20, 20, def.color || '#38bdf8');
-  px(c, x - 8, y - 8, 16, 16, '#0f172a');
-
-  if (drop.itemId === 'health_potion' || drop.itemId === 'speed_potion') {
-    px(c, x - 2, y - 6, 4, 2, '#cbd5e1');
-    px(c, x - 4, y - 4, 8, 8, drop.itemId === 'speed_potion' ? '#38bdf8' : '#dc2626');
-    px(c, x - 2, y - 2, 2, 2, drop.itemId === 'speed_potion' ? '#e0f2fe' : '#fecaca');
-  } else if (def.type === 'weapon') {
-    px(c, x - 1, y - 6, 3, 10, def.color || '#e2e8f0');
-    px(c, x - 4, y + 2, 9, 2, '#facc15');
-    px(c, x - 1, y + 4, 3, 3, '#5c3a1a');
-  } else {
-    px(c, x - 5, y - 5, 10, 10, def.color || '#94a3b8');
-    px(c, x - 2, y - 4, 4, 8, '#f8fafc');
+  if (state.isLoggedIn && !state.isDead) {
+    mctx.fillStyle = '#ffffff';
+    mctx.fillRect(Math.round((state.player.x + 16) * sx) - 2, Math.round((state.player.y + 20) * sy) - 2, 4, 4);
   }
 }
