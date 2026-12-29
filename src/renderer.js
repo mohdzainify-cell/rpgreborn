@@ -473,16 +473,16 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       ctx.fillText(shop.signText, sx, sy - 1);
     }
 
-    // Floating AFK Box sign + live countdown while standing inside
+    // Floating AFK Box sign + live countdown while standing inside (3.5 coins/min)
     const ax = toScreenX(AFK_ZONE.x + AFK_ZONE.w / 2);
     const ay = toScreenY(AFK_ZONE.y - 10);
-    if (ax >= -100 && ax <= cssW + 100 && ay >= -40 && ay <= cssH + 40) {
+    if (ax >= -110 && ax <= cssW + 110 && ay >= -40 && ay <= cssH + 40) {
       const afkText = state.inAfkZone
-        ? `AFK +1c (${Math.max(1, Math.ceil(state.afkRemainingSec || 60))}s)`
-        : 'AFK BOX · 1c/min';
+        ? `AFK +1c (${Math.max(1, Math.ceil(state.afkRemainingSec || 18))}s)`
+        : 'AFK BOX · 3.5c/min';
       ctx.font = 'bold 10.5px "Courier New", monospace';
       ctx.textAlign = 'center';
-      const boxW = Math.max(114, ctx.measureText(afkText).width + 14);
+      const boxW = Math.max(122, ctx.measureText(afkText).width + 14);
       ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
       ctx.fillRect(ax - boxW / 2, ay - 13, boxW, 17);
       ctx.strokeStyle = state.inAfkZone ? '#fef08a' : '#facc15';

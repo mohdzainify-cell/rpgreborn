@@ -12,7 +12,8 @@ export const BLOCK_COOLDOWN_SEC = 1.0;
 export const SHIELD_CAP_PCT = 35;
 export const COMBAT_TAG_MS = 15000;
 export const QUEST_REFRESH_MS = 20 * 60 * 1000;
-export const AFK_COIN_INTERVAL_SEC = 60;
+export const AFK_COINS_PER_MIN = 3.5;
+export const AFK_COIN_INTERVAL_SEC = 60 / AFK_COINS_PER_MIN; // ~17.14s per coin (3.5c/min)
 export const DEATH_ANIM_SEC = 0.85;
 export const REMOTE_DEATH_ANIM_SEC = 1.1;
 export const STALE_PLAYER_MS = 45000;
@@ -314,7 +315,7 @@ export function isPointInAfkZone(x, y) { return x >= AFK_ZONE.x && x <= AFK_ZONE
 export function distanceOutsideSafeZone(x, y) { const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w)), dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h)); return Math.hypot(dx, dy); }
 
 export function getZoneInfo(x, y) {
-  if (isPointInAfkZone(x, y)) return { label: 'AFK BOX (1c/min)', danger: false };
+  if (isPointInAfkZone(x, y)) return { label: 'AFK BOX (3.5c/min)', danger: false };
   if (isPointInSafeZone(x, y, 0)) return { label: 'SAFE TOWN', danger: false };
   const dOut = distanceOutsideSafeZone(x, y);
   if (dOut < 180) return { label: 'OUTSKIRTS (E)', danger: true };
