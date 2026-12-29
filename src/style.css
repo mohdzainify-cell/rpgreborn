@@ -278,6 +278,7 @@ body.playing-ranged #game-canvas {
   font-family: inherit;
   font-size: 12.5px;
   cursor: pointer;
+  white-space: nowrap;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
 }
 
@@ -1404,7 +1405,7 @@ body.playing-ranged #game-canvas {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: 18px;
+  bottom: 16px;
   z-index: 23;
   display: flex;
   align-items: flex-end;
@@ -1415,8 +1416,8 @@ body.playing-ranged #game-canvas {
 
 .joystick {
   position: relative;
-  width: 106px;
-  height: 106px;
+  width: 104px;
+  height: 104px;
   border-radius: 50%;
   background: rgba(15, 23, 42, 0.55);
   border: 2px solid rgba(148, 163, 184, 0.5);
@@ -1445,8 +1446,8 @@ body.playing-ranged #game-canvas {
   flex: 0 0 auto;
   pointer-events: auto;
   width: 76px;
-  height: 44px;
-  margin-bottom: 66px;
+  height: 40px;
+  margin-bottom: 68px;
   border-radius: 999px;
   border: 2px solid #60a5fa;
   background: rgba(30, 58, 138, 0.85);
@@ -1463,16 +1464,127 @@ body.playing-ranged #game-canvas {
   color: #94a3b8;
 }
 
-/* --- Compact / Mobile Screen Layout --- */
+/* --- Touch Devices: Prevent Hotbar / Joystick / Prompt Overlap --- */
+@media (pointer: coarse) {
+  .key-hint {
+    display: none;
+  }
+
+  /* Default tablet touch spacing: hotbar sits between joysticks, BLOCK sits cleanly above hotbar */
+  .hotbar {
+    bottom: 14px;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .hotbar-slot {
+    width: 44px;
+    height: 44px;
+  }
+
+  .interact-prompt {
+    bottom: 134px;
+  }
+}
+
+/* Landscape phones (wide, short touch screens) */
+@media (pointer: coarse) and (min-width: 581px) and (max-height: 520px) {
+  .tablet-controls {
+    bottom: 10px;
+    padding: 0 14px;
+  }
+
+  .joystick {
+    width: 90px;
+    height: 90px;
+  }
+
+  .joystick-knob {
+    width: 38px;
+    height: 38px;
+  }
+
+  .hotbar {
+    bottom: 10px;
+    gap: 6px;
+    padding: 5px 6px;
+  }
+
+  .hotbar-slot {
+    width: 40px;
+    height: 40px;
+  }
+
+  .touch-block-btn {
+    width: 72px;
+    height: 36px;
+    margin-bottom: 60px;
+    font-size: 10.5px;
+  }
+
+  .interact-prompt {
+    bottom: 114px;
+  }
+}
+
+/* Portrait phones (narrow touch screens): stack hotbar cleanly ABOVE both joysticks */
+@media (pointer: coarse) and (max-width: 580px) {
+  .tablet-controls {
+    bottom: 12px;
+    padding: 0 12px;
+  }
+
+  .joystick {
+    width: 92px;
+    height: 92px;
+  }
+
+  .joystick-knob {
+    width: 38px;
+    height: 38px;
+  }
+
+  .touch-block-btn {
+    width: 68px;
+    height: 38px;
+    margin-bottom: 24px;
+    font-size: 10.5px;
+  }
+
+  .hotbar {
+    bottom: 114px;
+    gap: 5px;
+    padding: 5px 6px;
+  }
+
+  .hotbar-slot {
+    width: 40px;
+    height: 40px;
+  }
+
+  .interact-prompt {
+    bottom: 174px;
+    font-size: 11.5px;
+    padding: 7px 12px;
+  }
+}
+
+/* --- Compact / Small Screen General Layout --- */
 @media (max-width: 640px) {
   .hud-top-right {
-    width: 176px;
+    width: 172px;
     padding: 7px 9px;
   }
+  .top-left-hud {
+    max-width: 185px;
+  }
   .minimap-frame {
-    transform: scale(0.84);
+    transform: scale(0.8);
     transform-origin: top left;
-    margin-bottom: -14px;
+    margin-bottom: -18px;
+  }
+  .quest-tracker {
+    width: 170px;
   }
   .shop-scene-modal {
     padding: 8px;
@@ -1497,5 +1609,16 @@ body.playing-ranged #game-canvas {
     right: 8px;
     bottom: 6px;
     padding: 8px 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hud-top-right {
+    width: 156px;
+    padding: 6px 8px;
+  }
+  .minimap-frame {
+    transform: scale(0.74);
+    margin-bottom: -24px;
   }
 }
