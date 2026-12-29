@@ -192,7 +192,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afk
     }
   }
 
-  // Safe Town stone courtyard, central fountain & top-right AFK Box
   if (
     SAFE_ZONE.x + SAFE_ZONE.w >= minX &&
     SAFE_ZONE.x <= maxX &&
@@ -275,7 +274,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   }
 
   const isCompact = cssW < 780 || cssH < 520 || state.touchMode;
-  // Wider mobile view (520x340 baseline, min 0.88) for clear visibility; original 960x540 view on PC
   const screenScale = isCompact
     ? Math.max(0.88, Math.min(1.65, Math.min(cssW / 520, cssH / 340)))
     : Math.max(0.6, Math.min(1.9, Math.min(cssW / 960, cssH / 540)));
@@ -355,13 +353,21 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       }
     }
     for (const pet of state.pets || []) {
-      drawables.push({ kind: 'pet', sortY: (pet.renderY ?? pet.y) + 12, data: pet });
+      const pxPos = pet.renderX ?? pet.x;
+      const pyPos = pet.renderY ?? pet.y;
+      if (pxPos >= minX && pxPos <= maxX && pyPos >= minY && pyPos <= maxY) {
+        drawables.push({ kind: 'pet', sortY: pyPos + 12, data: pet });
+      }
     }
     for (const rp of state.remotePlayers.values()) {
       if (rp.dead && (rp.deathAnim ?? REMOTE_DEATH_ANIM_SEC) >= REMOTE_DEATH_ANIM_SEC) continue;
       drawables.push({ kind: 'remote', sortY: (rp.renderY ?? rp.y) + 37, data: rp });
       for (const rpet of rp.pets || []) {
-        drawables.push({ kind: 'pet', sortY: rpet.y + 12, data: rpet });
+        const rpx = rpet.renderX ?? rpet.x;
+        const rpy = rpet.renderY ?? rpet.y;
+        if (rpx >= minX && rpx <= maxX && rpy >= minY && rpy <= maxY) {
+          drawables.push({ kind: 'pet', sortY: rpy + 12, data: rpet });
+        }
       }
     }
     drawables.push({ kind: 'player', sortY: state.player.hit.oy + state.player.hit.h + state.player.y, data: state.player });
@@ -473,7 +479,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       ctx.fillText(shop.signText, sx, sy - 1);
     }
 
-    // Floating AFK Box sign + live countdown while standing inside (3.5 coins/min)
     const ax = toScreenX(AFK_ZONE.x + AFK_ZONE.w / 2);
     const ay = toScreenY(AFK_ZONE.y - 10);
     if (ax >= -110 && ax <= cssW + 110 && ay >= -40 && ay <= cssH + 40) {
@@ -518,34 +523,58 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       );
     }
 
+    // Live health bars above all of the local Tamer's pets
     for (const pet of state.pets || []) {
+      const pxPos = pet.renderX ?? pet.x;
+      const pyPos = pet.renderY ?? pet.y;
+      if (pxPos < minX || pxPos > maxX || pyPos < minY || pyPos > maxY) continue;
+      const cfg = MOB_VISUALS[pet.typeKey] || MOB_VISUALS.slime_E;
       drawEntityOverlayUI(
         ctx,
-        toScreenX(pet.renderX ?? pet.x),
-        toScreenY((pet.renderY ?? pet.y) - 26),
-        pet.hp,
-        pet.maxHp,
-        `[PET] ${pet.label}`,
+        toScreenX(pxPos),
+        toScreenY(pyPos - cfg.radius - 16),
+        pet.hp ?? cfg.maxHp,
+        pet.maxHp || cfg.maxHp,
+        `[PET] ${pet.label || cfg.label}`,
         '#34d399'
       );
     }
 
+    // Remote players + live health bars above their tamed pets
     for (const rp of state.remotePlayers.values()) {
-      if (rp.dead) continue;
-      const rx = (rp.renderX ?? rp.x) + state.player.w / 2;
-      const ry = rp.renderY ?? rp.y;
-      drawEntityOverlayUI(
-        ctx,
-        toScreenX(rx),
-        toScreenY(ry - 24),
-        rp.hp ?? rp.maxHp ?? 100,
-        rp.maxHp ?? 100,
-        rp.username || 'Player',
-        '#f8fafc',
-        '',
-        Boolean(rp.poisoned)
-      );
-      if ((rp.webHp || 0) > 0) drawSpiderWebOverlay(ctx, toScreenX(rx), toScreenY(ry + 20), rp.webHp);
+      if (!rp.dead) {
+        const rx = (rp.renderX ?? rp.x) + state.player.w / 2;
+        const ry = rp.renderY ?? rp.y;
+        drawEntityOverlayUI(
+          ctx,
+          toScreenX(rx),
+          toScreenY(ry - 24),
+          rp.hp ?? rp.maxHp ?? 100,
+          rp.maxHp ?? 100,
+          rp.username || 'Player',
+          '#f8fafc',
+          '',
+          Boolean(rp.poisoned)
+        );
+        if ((rp.webHp || 0) > 0) drawSpiderWebOverlay(ctx, toScreenX(rx), toScreenY(ry + 20), rp.webHp);
+      }
+
+      for (const rpet of rp.pets || []) {
+        const rpx = rpet.renderX ?? rpet.x;
+        const rpy = rpet.renderY ?? rpet.y;
+        if (rpx < minX || rpx > maxX || rpy < minY || rpy > maxY) continue;
+        const cfg = MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E;
+        const ownerTag = rp.username ? `${rp.username}'s` : 'PET';
+        drawEntityOverlayUI(
+          ctx,
+          toScreenX(rpx),
+          toScreenY(rpy - cfg.radius - 16),
+          rpet.hp ?? cfg.maxHp,
+          rpet.maxHp || cfg.maxHp,
+          `${ownerTag} ${rpet.label || cfg.label}`,
+          '#fb923c'
+        );
+      }
     }
 
     if (!state.isDying && !state.isDead) {
@@ -612,7 +641,6 @@ export function renderMinimap(mctx, mCanvas, state) {
   mctx.fillStyle = 'rgba(74, 222, 128, 0.26)';
   mctx.fillRect(Math.round(SAFE_ZONE.x * sx), Math.round(SAFE_ZONE.y * sy), Math.round(SAFE_ZONE.w * sx), Math.round(SAFE_ZONE.h * sy));
 
-  // Golden AFK Box marker in top-right corner of Safe Town
   mctx.fillStyle = '#facc15';
   mctx.fillRect(
     Math.round(AFK_ZONE.x * sx),
@@ -638,9 +666,14 @@ export function renderMinimap(mctx, mCanvas, state) {
   }
 
   for (const rp of state.remotePlayers.values()) {
-    if (rp.dead) continue;
-    mctx.fillStyle = '#38bdf8';
-    mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 1, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 1, 3, 3);
+    if (!rp.dead) {
+      mctx.fillStyle = '#38bdf8';
+      mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 1, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 1, 3, 3);
+    }
+    for (const rpet of rp.pets || []) {
+      mctx.fillStyle = '#fb923c';
+      mctx.fillRect(Math.round((rpet.renderX ?? rpet.x) * sx) - 1, Math.round((rpet.renderY ?? rpet.y) * sy) - 1, 2, 2);
+    }
   }
 
   if (state.isLoggedIn && !state.isDead) {

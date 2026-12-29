@@ -13,7 +13,7 @@ export const SHIELD_CAP_PCT = 35;
 export const COMBAT_TAG_MS = 15000;
 export const QUEST_REFRESH_MS = 20 * 60 * 1000;
 export const AFK_COINS_PER_MIN = 3.5;
-export const AFK_COIN_INTERVAL_SEC = 60 / AFK_COINS_PER_MIN; // ~17.14s per coin (3.5c/min)
+export const AFK_COIN_INTERVAL_SEC = 60 / AFK_COINS_PER_MIN;
 export const DEATH_ANIM_SEC = 0.85;
 export const REMOTE_DEATH_ANIM_SEC = 1.1;
 export const STALE_PLAYER_MS = 45000;
@@ -190,7 +190,7 @@ export function formatCountdown(ms) {
 
 export const TREES = [
   { x: 2780, y: 1850, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3576, y: 1958, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } }, // Shifted below top-right AFK Box
+  { x: 3576, y: 1958, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 2790, y: 2200, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 3534, y: 2200, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 1620, y: 1140, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
@@ -240,25 +240,29 @@ export const CLASSES = {
 };
 
 export const ITEM_DEFS = {
+  // Basic Swordsman (LVL 1 starter, then LVL 2, 3, 4)
   wooden_sword: { id: 'wooden_sword', name: 'Wooden Sword', shortName: 'W.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 3, damageType: 'physical', cooldown: 1.0, range: 46, color: '#38bdf8', desc: 'Starter blade. 3 physical dmg · 1.0s CD.' },
-  stone_sword: { id: 'stone_sword', name: 'Stone Sword', shortName: 'S.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 5, damageType: 'physical', cooldown: 0.95, range: 50, price: 20, shop: 'weapon_shop', color: '#93c5fd', desc: 'Carved stone blade. 5.0 physical dmg · 0.95s CD.' },
-  iron_sword: { id: 'iron_sword', name: 'Iron Sword', shortName: 'I.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 6.5, damageType: 'physical', cooldown: 0.9, range: 54, price: 35, shop: 'weapon_shop', color: '#e2e8f0', desc: 'Tempered iron broadsword. 6.5 physical dmg · 0.9s CD.' },
-  obsidian_blade: { id: 'obsidian_blade', name: 'Obsidian Blade', shortName: 'O.Blade', type: 'weapon', classReq: 'basic_swordsman', damage: 8.5, damageType: 'physical', cooldown: 0.85, range: 58, price: 75, shop: 'weapon_shop', color: '#c084fc', desc: 'Volcanic edge. 8.5 physical dmg · 0.85s CD · wide reach.' },
+  stone_sword: { id: 'stone_sword', name: 'Stone Sword', shortName: 'S.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 5, damageType: 'physical', cooldown: 0.95, range: 50, price: 20, shop: 'weapon_shop', unlockLevel: 2, color: '#93c5fd', desc: 'Carved stone blade. 5.0 physical dmg · 0.95s CD. (Unlocks at LVL 2)' },
+  iron_sword: { id: 'iron_sword', name: 'Iron Sword', shortName: 'I.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 6.5, damageType: 'physical', cooldown: 0.9, range: 54, price: 35, shop: 'weapon_shop', unlockLevel: 3, color: '#e2e8f0', desc: 'Tempered iron broadsword. 6.5 physical dmg · 0.9s CD. (Unlocks at LVL 3)' },
+  obsidian_blade: { id: 'obsidian_blade', name: 'Obsidian Blade', shortName: 'O.Blade', type: 'weapon', classReq: 'basic_swordsman', damage: 8.5, damageType: 'physical', cooldown: 0.85, range: 58, price: 75, shop: 'weapon_shop', unlockLevel: 4, color: '#c084fc', desc: 'Volcanic edge. 8.5 physical dmg · 0.85s CD · wide reach. (Unlocks at LVL 4)' },
 
+  // Archer (LVL 2 starter, then LVL 3, 4, 5)
   wooden_bow: { id: 'wooden_bow', name: 'Wooden Bow', shortName: 'W.Bow', type: 'weapon', classReq: 'archer', damage: 3.5, damageType: 'physical', cooldown: 2.2, maxChargeSec: 2.5, minRange: 130, maxRange: 305, color: '#4ade80', desc: 'Starter bow. 3.5 dmg (+20% max charge) · 2.2s CD.' },
-  reinforced_bow: { id: 'reinforced_bow', name: 'Reinforced Bow', shortName: 'R.Bow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, price: 20, shop: 'weapon_shop', color: '#86efac', desc: 'Steel-braced bow. 5.5 dmg (6.6 max charge) · 2.0s CD.' },
-  shredder_bow: { id: 'shredder_bow', name: 'Shredder Bow', shortName: 'ShredBow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, pierceCount: 1, price: 45, shop: 'weapon_shop', color: '#facc15', desc: '5.5 dmg (6.6 max charge) · arrows pierce 1 target.' },
-  viper_longbow: { id: 'viper_longbow', name: 'Viper Longbow', shortName: 'V.Bow', type: 'weapon', classReq: 'archer', damage: 7.5, damageType: 'physical', cooldown: 1.85, maxChargeSec: 2.5, minRange: 165, maxRange: 370, pierceCount: 2, price: 75, shop: 'weapon_shop', color: '#22d3ee', desc: '7.5 dmg (9.0 max charge) · pierces 2 mobs · 370px range.' },
+  reinforced_bow: { id: 'reinforced_bow', name: 'Reinforced Bow', shortName: 'R.Bow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, price: 20, shop: 'weapon_shop', unlockLevel: 3, color: '#86efac', desc: 'Steel-braced bow. 5.5 dmg (6.6 max charge) · 2.0s CD. (Unlocks at LVL 3)' },
+  shredder_bow: { id: 'shredder_bow', name: 'Shredder Bow', shortName: 'ShredBow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, pierceCount: 1, price: 45, shop: 'weapon_shop', unlockLevel: 4, color: '#facc15', desc: '5.5 dmg (6.6 max charge) · arrows pierce 1 target. (Unlocks at LVL 4)' },
+  viper_longbow: { id: 'viper_longbow', name: 'Viper Longbow', shortName: 'V.Bow', type: 'weapon', classReq: 'archer', damage: 7.5, damageType: 'physical', cooldown: 1.85, maxChargeSec: 2.5, minRange: 165, maxRange: 370, pierceCount: 2, price: 75, shop: 'weapon_shop', unlockLevel: 5, color: '#22d3ee', desc: '7.5 dmg (9.0 max charge) · pierces 2 mobs · 370px range. (Unlocks at LVL 5)' },
 
+  // Wizard (LVL 5 starter, then LVL 6, 7, 8)
   oak_staff: { id: 'oak_staff', name: 'Oak Staff', shortName: 'Staff', type: 'weapon', classReq: 'wizard', element: 'arcane', projectileKind: 'arcane_bolt', damage: 5.0, damageType: 'magical', cooldown: 1.55, range: 285, splashRadius: 48, color: '#c084fc', desc: 'Arcane element. 5.0 magic dmg · 1.55s CD · splash.' },
-  ember_staff: { id: 'ember_staff', name: 'Ember Staff', shortName: 'Ember', type: 'weapon', classReq: 'wizard', element: 'fire', projectileKind: 'fire_bolt', damage: 6.5, damageType: 'magical', cooldown: 1.45, range: 300, splashRadius: 54, price: 25, shop: 'weapon_shop', color: '#fb923c', desc: 'Fire element. 6.5 magic dmg · 1.45s CD · flame splash.' },
-  tide_staff: { id: 'tide_staff', name: 'Tide Staff', shortName: 'Tide', type: 'weapon', classReq: 'wizard', element: 'water', projectileKind: 'water_bolt', damage: 8.0, damageType: 'magical', cooldown: 1.3, range: 325, splashRadius: 62, price: 45, shop: 'weapon_shop', color: '#38bdf8', desc: 'Water element. 8.0 magic dmg · 1.3s CD · tidal splash.' },
-  storm_staff: { id: 'storm_staff', name: 'Storm Staff', shortName: 'Storm', type: 'weapon', classReq: 'wizard', element: 'lightning', projectileKind: 'storm_bolt', damage: 10.0, damageType: 'magical', cooldown: 1.2, range: 345, splashRadius: 70, price: 75, shop: 'weapon_shop', color: '#fef08a', desc: 'Lightning element. 10.0 magic dmg · 1.2s CD · huge shock splash.' },
+  ember_staff: { id: 'ember_staff', name: 'Ember Staff', shortName: 'Ember', type: 'weapon', classReq: 'wizard', element: 'fire', projectileKind: 'fire_bolt', damage: 6.5, damageType: 'magical', cooldown: 1.45, range: 300, splashRadius: 54, price: 25, shop: 'weapon_shop', unlockLevel: 6, color: '#fb923c', desc: 'Fire element. 6.5 magic dmg · 1.45s CD · flame splash. (Unlocks at LVL 6)' },
+  tide_staff: { id: 'tide_staff', name: 'Tide Staff', shortName: 'Tide', type: 'weapon', classReq: 'wizard', element: 'water', projectileKind: 'water_bolt', damage: 8.0, damageType: 'magical', cooldown: 1.3, range: 325, splashRadius: 62, price: 45, shop: 'weapon_shop', unlockLevel: 7, color: '#38bdf8', desc: 'Water element. 8.0 magic dmg · 1.3s CD · tidal splash. (Unlocks at LVL 7)' },
+  storm_staff: { id: 'storm_staff', name: 'Storm Staff', shortName: 'Storm', type: 'weapon', classReq: 'wizard', element: 'lightning', projectileKind: 'storm_bolt', damage: 10.0, damageType: 'magical', cooldown: 1.2, range: 345, splashRadius: 70, price: 75, shop: 'weapon_shop', unlockLevel: 8, color: '#fef08a', desc: 'Lightning element. 10.0 magic dmg · 1.2s CD · huge shock splash. (Unlocks at LVL 8)' },
 
+  // Tamer (LVL 10 starter, then LVL 11, 12, 13)
   basic_tamer_staff: { id: 'basic_tamer_staff', name: 'Basic Tamer Staff', shortName: 'T.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 2.0, damageType: 'magical', cooldown: 1.4, range: 270, splashRadius: 0, tameBonus: 0, color: '#34d399', desc: 'Starter Tamer staff. Low dmg (2.0) · 50% [E] Slime tame chance.' },
-  beastmaster_staff: { id: 'beastmaster_staff', name: 'Beastmaster Staff', shortName: 'B.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 3.0, damageType: 'magical', cooldown: 1.3, range: 290, splashRadius: 0, tameBonus: 0.18, price: 180, shop: 'weapon_shop', color: '#10b981', desc: 'Upgraded Tamer staff. 3.0 dmg · +18% tame bonus (scaled by tier).' },
-  mythic_tamer_staff: { id: 'mythic_tamer_staff', name: 'Mythic Tamer Staff', shortName: 'M.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 4.0, damageType: 'magical', cooldown: 1.2, range: 310, splashRadius: 0, tameBonus: 0.35, price: 400, shop: 'weapon_shop', color: '#facc15', desc: 'Mythic Tamer staff. 4.0 dmg · +35% tame bonus (scaled by tier).' },
-  sovereign_staff: { id: 'sovereign_staff', name: 'Sovereign Staff', shortName: 'S.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 5.5, damageType: 'magical', cooldown: 1.15, range: 330, splashRadius: 0, tameBonus: 0.50, price: 650, shop: 'weapon_shop', color: '#fb7185', desc: 'Apex Tamer staff. 5.5 dmg · +50% tame bonus (scaled by tier).' },
+  beastmaster_staff: { id: 'beastmaster_staff', name: 'Beastmaster Staff', shortName: 'B.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 3.0, damageType: 'magical', cooldown: 1.3, range: 290, splashRadius: 0, tameBonus: 0.18, price: 180, shop: 'weapon_shop', unlockLevel: 11, color: '#10b981', desc: 'Upgraded Tamer staff. 3.0 dmg · +18% tame bonus. (Unlocks at LVL 11)' },
+  mythic_tamer_staff: { id: 'mythic_tamer_staff', name: 'Mythic Tamer Staff', shortName: 'M.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 4.0, damageType: 'magical', cooldown: 1.2, range: 310, splashRadius: 0, tameBonus: 0.35, price: 400, shop: 'weapon_shop', unlockLevel: 12, color: '#facc15', desc: 'Mythic Tamer staff. 4.0 dmg · +35% tame bonus. (Unlocks at LVL 12)' },
+  sovereign_staff: { id: 'sovereign_staff', name: 'Sovereign Staff', shortName: 'S.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 5.5, damageType: 'magical', cooldown: 1.15, range: 330, splashRadius: 0, tameBonus: 0.50, price: 650, shop: 'weapon_shop', unlockLevel: 13, color: '#fb7185', desc: 'Apex Tamer staff. 5.5 dmg · +50% tame bonus. (Unlocks at LVL 13)' },
 
   swordsman_leather: { id: 'swordsman_leather', name: 'Leather Armor', shortName: 'Leather', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#38bdf8', desc: 'Swordsman armor. 2% Phys reduction.' },
   archer_leather: { id: 'archer_leather', name: 'Ranger Leather', shortName: 'R.Leather', type: 'armor', classReq: 'archer', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#4ade80', desc: 'Archer armor. 2% Phys reduction.' },
@@ -300,10 +304,16 @@ export const MOB_VISUALS = {
   witch_E: { kind: 'witch', tier: 'E', label: '[E] Witch', maxHp: 130, xpReward: 185, coinDrop: 26, radius: 16, minSafeZoneDist: 1180, bodyColor: '#4c1d95', rimColor: '#1e1b4b', glossColor: '#a3e635', minimapColor: '#a3e635' },
 };
 
+export function isWeaponUnlocked(itemId, playerLevel, unlockedWeapons = []) {
+  const def = ITEM_DEFS[itemId];
+  if (!def || def.type !== 'weapon' || !def.unlockLevel) return true;
+  return Number(playerLevel) >= def.unlockLevel || (Array.isArray(unlockedWeapons) && unlockedWeapons.includes(itemId));
+}
+
 export function getShopStockSorted(shopId, classId) {
   return Object.values(ITEM_DEFS)
     .filter((def) => def.shop === shopId && (!def.classReq || def.classReq === classId))
-    .sort((a, b) => (a.price || 0) - (b.price || 0));
+    .sort((a, b) => (a.unlockLevel || 0) - (b.unlockLevel || 0) || (a.price || 0) - (b.price || 0));
 }
 
 export function isMeleeWeapon(w) { return Boolean(w.isUnarmed || w.id === 'wooden_sword' || w.id === 'stone_sword' || w.id === 'iron_sword' || w.id === 'obsidian_blade'); }

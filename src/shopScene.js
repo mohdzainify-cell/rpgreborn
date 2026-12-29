@@ -1,4 +1,4 @@
-import { ITEM_DEFS, MAX_BAG_ITEMS, getShopStockSorted } from './gameData.js';
+import { ITEM_DEFS, MAX_BAG_ITEMS, getShopStockSorted, isWeaponUnlocked } from './gameData.js';
 import { px } from './renderWorldObjects.js';
 
 // Virtual low-res 1st-person pixel-art canvas (scales crisply at 16:9 on both PC & mobile)
@@ -104,39 +104,63 @@ function drawFirstPersonKeeper(c, cx, cy, kind, timeSec, talking) {
   }
 }
 
+// Crisp 16-bit pixel padlock drawn over level-locked weapons
+function drawPixelPadlock(c, cx, cy) {
+  // Shackle
+  px(c, cx - 5, cy - 11, 10, 2, '#0f172a');
+  px(c, cx - 6, cy - 9, 3, 6, '#0f172a');
+  px(c, cx + 3, cy - 9, 3, 6, '#0f172a');
+  px(c, cx - 4, cy - 10, 8, 2, '#cbd5e1');
+  px(c, cx - 5, cy - 8, 2, 5, '#94a3b8');
+  px(c, cx + 3, cy - 8, 2, 5, '#94a3b8');
+
+  // Lock body
+  px(c, cx - 8, cy - 4, 16, 13, '#0f172a');
+  px(c, cx - 7, cy - 3, 14, 11, '#b91c1c');
+  px(c, cx - 6, cy - 2, 12, 9, '#ef4444');
+  px(c, cx - 6, cy - 2, 12, 2, '#fca5a5');
+
+  // Keyhole
+  px(c, cx - 2, cy, 4, 3, '#0f172a');
+  px(c, cx - 1, cy + 3, 2, 3, '#0f172a');
+}
+
 // --- High-detail pixel-art item renderer with 3D turntable spin ---
-function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, timeSec) {
+function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked, timeSec) {
   const def = ITEM_DEFS[itemId];
   if (!def) return;
 
   px(c, cx - 22, cy + 18, 44, 6, '#1c1008');
-  px(c, cx - 20, cy + 16, 40, 5, '#7f1d1d');
-  px(c, cx - 18, cy + 16, 36, 2, '#ef4444');
-  px(c, cx - 16, cy + 21, 32, 2, '#facc15');
+  px(c, cx - 20, cy + 16, 40, 5, isLocked ? '#334155' : '#7f1d1d');
+  px(c, cx - 18, cy + 16, 36, 2, isLocked ? '#64748b' : '#ef4444');
+  px(c, cx - 16, cy + 21, 32, 2, isLocked ? '#94a3b8' : '#facc15');
 
-  const hoverY = isFocused ? Math.round(Math.sin(timeSec * 4.2) * 3) - 6 : 0;
-  const spinCos = isFocused ? Math.cos(spinAngle) : 1;
-  const scaleX = isFocused ? (Math.abs(spinCos) < 0.14 ? (spinCos >= 0 ? 0.14 : -0.14) : spinCos) : 1;
-  const edgeShift = isFocused ? Math.round(Math.sin(spinAngle) * 2.5) : 0;
+  const hoverY = isFocused && !isLocked ? Math.round(Math.sin(timeSec * 4.2) * 3) - 6 : isFocused ? -3 : 0;
+  const spinCos = isFocused && !isLocked ? Math.cos(spinAngle) : 1;
+  const scaleX = isFocused && !isLocked ? (Math.abs(spinCos) < 0.14 ? (spinCos >= 0 ? 0.14 : -0.14) : spinCos) : 1;
+  const edgeShift = isFocused && !isLocked ? Math.round(Math.sin(spinAngle) * 2.5) : 0;
 
   if (isFocused) {
     c.save();
-    c.globalAlpha = 0.24 + Math.sin(timeSec * 5) * 0.06;
-    c.fillStyle = def.color || '#facc15';
+    c.globalAlpha = isLocked ? 0.18 : 0.24 + Math.sin(timeSec * 5) * 0.06;
+    c.fillStyle = isLocked ? '#ef4444' : def.color || '#facc15';
     c.beginPath();
     c.arc(cx, cy - 4 + hoverY, 26, 0, Math.PI * 2);
     c.fill();
     c.restore();
 
-    for (let i = 0; i < 4; i += 1) {
-      const a = timeSec * 2.4 + (i * Math.PI) / 2;
-      const sx = cx + Math.cos(a) * 24;
-      const sy = cy - 4 + hoverY + Math.sin(a) * 14;
-      px(c, sx - 1, sy - 1, 2, 2, '#fef9c3');
+    if (!isLocked) {
+      for (let i = 0; i < 4; i += 1) {
+        const a = timeSec * 2.4 + (i * Math.PI) / 2;
+        const sx = cx + Math.cos(a) * 24;
+        const sy = cy - 4 + hoverY + Math.sin(a) * 14;
+        px(c, sx - 1, sy - 1, 2, 2, '#fef9c3');
+      }
     }
   }
 
   c.save();
+  if (isLocked) c.globalAlpha = 0.48;
   c.translate(Math.round(cx), Math.round(cy - 2 + hoverY));
   c.scale(scaleX, 1);
 
@@ -247,6 +271,10 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, timeSec) 
   }
 
   c.restore();
+
+  if (isLocked) {
+    drawPixelPadlock(c, Math.round(cx), Math.round(cy + 2 + hoverY));
+  }
 }
 
 function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
@@ -342,6 +370,8 @@ export function createShopSceneController(opts) {
     getPlayerCoins,
     getInventory,
     getActiveClassId,
+    getPlayerLevel = () => 1,
+    getUnlockedWeapons = () => [],
   } = opts;
 
   const itemCardEl = opts.itemCardEl || document.getElementById('shop-item-card');
@@ -396,6 +426,11 @@ export function createShopSceneController(opts) {
     }
   }
 
+  function isItemLocked(def) {
+    if (!def || def.type !== 'weapon' || !def.unlockLevel) return false;
+    return !isWeaponUnlocked(def.id, getPlayerLevel(), getUnlockedWeapons());
+  }
+
   function syncUI() {
     if (!open || !activeShop) return;
     const coins = getPlayerCoins();
@@ -421,6 +456,7 @@ export function createShopSceneController(opts) {
     } else if (stock.length > 0) {
       selectedIdx = Math.max(0, Math.min(stock.length - 1, selectedIdx));
       const def = stock[selectedIdx];
+      const locked = isItemLocked(def);
       const canAfford = coins >= def.price;
       const hasStackSpace =
         def.maxStack > 1 && inv.some((it) => it.itemId === def.id && (it.qty || 1) < def.maxStack);
@@ -428,21 +464,32 @@ export function createShopSceneController(opts) {
 
       if (counterEl) counterEl.textContent = `${selectedIdx + 1} / ${stock.length}`;
       if (itemNameEl) {
-        itemNameEl.textContent = def.name;
-        itemNameEl.style.color = def.color || '#f8fafc';
+        itemNameEl.textContent = locked ? `🔒 ${def.name}` : def.name;
+        itemNameEl.style.color = locked ? '#94a3b8' : def.color || '#f8fafc';
       }
-      if (itemPriceEl) itemPriceEl.textContent = `${def.price} Coins`;
-      if (itemDescEl) itemDescEl.textContent = def.desc;
+      if (itemPriceEl) {
+        itemPriceEl.textContent = locked
+          ? `LOCKED · LVL ${def.unlockLevel} · ${def.price}c`
+          : `${def.price} Coins`;
+        itemPriceEl.style.color = locked ? '#f87171' : '#fbbf24';
+      }
+      if (itemDescEl) {
+        itemDescEl.textContent = locked
+          ? `Reach LVL ${def.unlockLevel} to permanently unlock this weapon. ${def.desc}`
+          : def.desc;
+      }
 
       if (prevBtnEl) prevBtnEl.disabled = selectedIdx <= 0;
       if (nextBtnEl) nextBtnEl.disabled = selectedIdx >= stock.length - 1;
       if (buyBtnEl) {
-        buyBtnEl.disabled = !canAfford || bagFull;
-        buyBtnEl.textContent = bagFull
-          ? 'Bag Full'
-          : !canAfford
-            ? `Need ${def.price} Coins`
-            : `Buy · ${def.price} Coins`;
+        buyBtnEl.disabled = locked || !canAfford || bagFull;
+        buyBtnEl.textContent = locked
+          ? `Locked (LVL ${def.unlockLevel})`
+          : bagFull
+            ? 'Bag Full'
+            : !canAfford
+              ? `Need ${def.price} Coins`
+              : `Buy · ${def.price} Coins`;
       }
     }
   }
@@ -542,12 +589,12 @@ export function createShopSceneController(opts) {
     for (let i = 0; i < stock.length; i += 1) {
       const ix = getShelfItemX(i);
       const isFocused = mode === 'browse' && i === selectedIdx;
-      drawDetailedShopItem(octx, stock[i].id, ix, SHELF_Y, spinAngle, isFocused, timeSec);
-      px(octx, ix - 12, SHELF_Y + 21, 24, 6, isFocused ? '#facc15' : '#261409');
-      px(octx, ix - 10, SHELF_Y + 22, 20, 4, isFocused ? '#78350f' : '#4a2e14');
+      const locked = isItemLocked(stock[i]);
+      drawDetailedShopItem(octx, stock[i].id, ix, SHELF_Y, spinAngle, isFocused, locked, timeSec);
+      px(octx, ix - 12, SHELF_Y + 21, 24, 6, locked ? '#991b1b' : isFocused ? '#facc15' : '#261409');
+      px(octx, ix - 10, SHELF_Y + 22, 20, 4, locked ? '#450a0a' : isFocused ? '#78350f' : '#4a2e14');
     }
 
-    // Shopkeeper framed cleanly in center above the wooden counter during greeting
     const keeperAlpha = Math.max(0, Math.min(1, 1.55 - (camZoom - 1.0) * 1.45));
     if (keeperAlpha > 0.03) {
       octx.save();
@@ -584,6 +631,10 @@ export function createShopSceneController(opts) {
   nextBtnEl?.addEventListener('click', () => stepItem(1));
   buyBtnEl?.addEventListener('click', () => {
     if (!open || mode !== 'browse' || !stock[selectedIdx]) return;
+    if (isItemLocked(stock[selectedIdx])) {
+      setMessage(`Locked! Reach LVL ${stock[selectedIdx].unlockLevel} to unlock permanently.`, true);
+      return;
+    }
     onBuy(stock[selectedIdx].id);
   });
 

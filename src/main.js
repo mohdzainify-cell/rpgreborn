@@ -65,6 +65,7 @@ import {
   isPointInAfkZone,
   isPointInSafeZone,
   isStaffWeapon,
+  isWeaponUnlocked,
   loadAccounts,
   loadAuthenticatedProfile,
   loadTakenUsernames,
@@ -95,6 +96,7 @@ let pendingGoogleAccount = profile ? { ...profile } : null;
 let archerUnlocked = Boolean(profile?.archerUnlocked);
 let wizardUnlocked = Boolean(profile?.wizardUnlocked);
 let tamerUnlocked = Boolean(profile?.tamerUnlocked);
+let unlockedWeapons = Array.isArray(profile?.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
 let activeClass = CLASSES[profile?.classId] || CLASSES.basic_swordsman;
 if (activeClass.id === 'tamer' && !tamerUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'wizard' && !wizardUnlocked) activeClass = CLASSES.basic_swordsman;
@@ -118,7 +120,7 @@ try {
   serverSwitchCooldownUntil = 0;
 }
 
-// AFK Box progress tracker (server awards 1 coin per 60s inside top-right AFK Box)
+// AFK Box progress tracker (server awards 1 coin per ~17.14s = 3.5 coins/min)
 let afkElapsedSec = 0;
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
@@ -418,7 +420,55 @@ const shopScene = createShopSceneController({
   getPlayerCoins: () => player.coins,
   getInventory: () => player.inventory,
   getActiveClassId: () => activeClass.id,
+  getPlayerLevel: () => player.level,
+  getUnlockedWeapons: () => unlockedWeapons,
 });
+
+// --- Permanent Weapon Unlock Helper ---
+function syncLocalUnlockedWeapons(includeOwnedInventory = false) {
+  const set = new Set(unlockedWeapons.filter((id) => ITEM_DEFS[id]?.type === 'weapon'));
+  for (const [id, def] of Object.entries(ITEM_DEFS)) {
+    if (def.type === 'weapon' && def.unlockLevel && player.level >= def.unlockLevel) {
+      set.add(id);
+    }
+  }
+  if (includeOwnedInventory) {
+    for (const it of player.inventory) {
+      if (ITEM_DEFS[it.itemId]?.type === 'weapon') set.add(it.itemId);
+    }
+  }
+  unlockedWeapons = [...set];
+}
+
+// --- Pet List Merge Helper (preserves smooth render interpolation & flash timers) ---
+function mergePetsList(prevList, nextRawList) {
+  const prevMap = new Map();
+  for (const p of Array.isArray(prevList) ? prevList : []) {
+    if (p?.id) prevMap.set(p.id, p);
+  }
+  const out = [];
+  for (const np of Array.isArray(nextRawList) ? nextRawList : []) {
+    if (!np?.id || out.length >= MAX_PETS) continue;
+    const old = prevMap.get(np.id);
+    const cfg = MOB_VISUALS[np.typeKey] || MOB_VISUALS.slime_E;
+    out.push({
+      ...old,
+      ...np,
+      xpValue: np.xpValue ?? old?.xpValue ?? cfg.xpReward ?? 10,
+      hp: Number.isFinite(Number(np.hp)) ? Number(np.hp) : (old?.hp ?? cfg.maxHp),
+      maxHp: Number.isFinite(Number(np.maxHp)) ? Number(np.maxHp) : (old?.maxHp ?? cfg.maxHp),
+      x: Number.isFinite(Number(np.x)) ? Number(np.x) : (old?.x ?? player.x),
+      y: Number.isFinite(Number(np.y)) ? Number(np.y) : (old?.y ?? player.y),
+      vx: Number(np.vx) || 0,
+      vy: Number(np.vy) || 0,
+      renderX: old?.renderX ?? (Number.isFinite(Number(np.x)) ? Number(np.x) : player.x),
+      renderY: old?.renderY ?? (Number.isFinite(Number(np.y)) ? Number(np.y) : player.y),
+      hopPhase: old?.hopPhase ?? Math.random() * Math.PI * 2,
+      hurtTimer: old?.hurtTimer ?? 0,
+    });
+  }
+  return out;
+}
 
 // --- Equipment, Quests, Hotbar & Zone Helpers ---
 function getEquippedItem(slot) {
@@ -541,7 +591,7 @@ function getSpellColor(kind) {
   return '#c084fc';
 }
 
-function triggerSpellSplash(proj, primaryMobId = '', primaryPlayerId = '') {
+function triggerSpellSplash(proj, primaryMobId = '', primaryPlayerId = '', primaryPetId = '') {
   if (!proj.splashRadius) return;
   const radius = proj.splashRadius;
   const splashDmg = Math.max(1, Math.round(proj.damage * 0.65 * 10) / 10);
@@ -555,11 +605,20 @@ function triggerSpellSplash(proj, primaryMobId = '', primaryPlayerId = '') {
     }
   }
   for (const [rpId, rp] of remotePlayers.entries()) {
-    if (rp.dead || rp.spawnProtected || rpId === primaryPlayerId) continue;
-    const rx = (rp.renderX ?? rp.x) + 16;
-    const ry = (rp.renderY ?? rp.y) + 20;
-    if (Math.hypot(rx - proj.x, ry - proj.y) <= radius) {
-      publishHitToPlayer(rpId, rp, splashDmg, 'magical', 'projectile');
+    if (!rp.dead && !rp.spawnProtected && rpId !== primaryPlayerId) {
+      const rx = (rp.renderX ?? rp.x) + 16;
+      const ry = (rp.renderY ?? rp.y) + 20;
+      if (Math.hypot(rx - proj.x, ry - proj.y) <= radius) {
+        publishHitToPlayer(rpId, rp, splashDmg, 'magical', 'projectile');
+      }
+    }
+    for (const rpet of rp.pets || []) {
+      if (rpet.id === primaryPetId) continue;
+      const rpx = rpet.renderX ?? rpet.x;
+      const rpy = rpet.renderY ?? rpet.y;
+      if (Math.hypot(rpx - proj.x, rpy - proj.y) <= radius) {
+        publishPetHit(rpId, rpet, splashDmg, 'magical', 'projectile');
+      }
     }
   }
 }
@@ -681,6 +740,14 @@ function ensureInventoryShape(acct) {
 
   const qClean = sanitizeLocalQuests(acct.activeQuest, acct.completedQuests, acct.completedDayUTC);
   const cleanPets = Array.isArray(acct.pets) ? acct.pets.slice(0, MAX_PETS) : [];
+  const lvl = Math.max(1, Math.floor(Number(acct.level) || 1));
+
+  const unlockSet = new Set(
+    (Array.isArray(acct.unlockedWeapons) ? acct.unlockedWeapons : []).filter((id) => ITEM_DEFS[id]?.type === 'weapon')
+  );
+  for (const [id, def] of Object.entries(ITEM_DEFS)) {
+    if (def.type === 'weapon' && def.unlockLevel && lvl >= def.unlockLevel) unlockSet.add(id);
+  }
 
   if (!Array.isArray(acct.inventory)) {
     const starter = createStarterInventory(clsId);
@@ -690,6 +757,7 @@ function ensureInventoryShape(acct) {
       archerUnlocked: archOk,
       wizardUnlocked: wizOk,
       tamerUnlocked: tamOk,
+      unlockedWeapons: [...unlockSet],
       pets: cleanPets,
       inventory: starter.inventory,
       equipped: starter.equipped,
@@ -704,6 +772,7 @@ function ensureInventoryShape(acct) {
     .slice(0, MAX_BAG_ITEMS)
     .map((it) => {
       const def = ITEM_DEFS[it.itemId];
+      if (def.type === 'weapon') unlockSet.add(it.itemId);
       const maxS = def.maxStack || 1;
       return {
         uid: it.uid,
@@ -735,6 +804,7 @@ function ensureInventoryShape(acct) {
     archerUnlocked: archOk,
     wizardUnlocked: wizOk,
     tamerUnlocked: tamOk,
+    unlockedWeapons: [...unlockSet],
     pets: cleanPets,
     inventory: cleanInv,
     equipped: { weapon: validEq(rawEq.weapon, 'weapon'), armor: validEq(rawEq.armor, 'armor') },
@@ -778,6 +848,7 @@ function ensureOwnedGearEquippedLocally() {
 
 function saveProgressToProfile() {
   if (!profile) return;
+  syncLocalUnlockedWeapons(false);
   profile = {
     ...profile,
     classId: activeClass.id,
@@ -785,7 +856,15 @@ function saveProgressToProfile() {
     archerUnlocked,
     wizardUnlocked,
     tamerUnlocked,
-    pets,
+    unlockedWeapons,
+    pets: pets.map((p) => ({
+      id: p.id,
+      typeKey: p.typeKey,
+      label: p.label,
+      xpValue: p.xpValue,
+      hp: p.hp,
+      maxHp: p.maxHp,
+    })),
     level: player.level,
     xp: player.xp,
     xpToNext: player.xpToNext,
@@ -985,6 +1064,8 @@ function renderPetPanel() {
   }
 
   for (const pet of pets) {
+    const cfg = MOB_VISUALS[pet.typeKey] || MOB_VISUALS.slime_E;
+    const xpVal = pet.xpValue ?? cfg.xpReward ?? 10;
     const row = document.createElement('div');
     row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:6px;';
     const pct = Math.max(0, Math.min(100, (pet.hp / Math.max(1, pet.maxHp)) * 100));
@@ -993,7 +1074,7 @@ function renderPetPanel() {
     info.style.flex = '1';
     info.innerHTML =
       `<div style="display:flex; justify-content:space-between; font-size:11px; color:#6ee7b7; font-weight:700; margin-bottom:3px;">` +
-      `<span>${pet.label}</span>` +
+      `<span>${pet.label} <span style="color:#facc15; font-weight:600;">(${xpVal} XP)</span></span>` +
       `<span style="color:#e2e8f0;">${Math.round(pet.hp)} / ${pet.maxHp} HP</span>` +
       `</div>` +
       `<div style="width:100%; height:5px; background:#1e293b; border-radius:2px; overflow:hidden;">` +
@@ -1027,6 +1108,10 @@ function activateHotbarSlot(slotIdx) {
     }
     sendWs({ type: 'use_item', uid });
   } else if (def.classReq === activeClass.id) {
+    if (def.type === 'weapon' && !isWeaponUnlocked(entry.itemId, player.level, unlockedWeapons)) {
+      spawnPopup(player.x + player.w / 2, player.y - 38, `LOCKED (LVL ${def.unlockLevel})`, '#f87171');
+      return;
+    }
     sendWs({ type: 'use_item', uid });
   } else {
     spawnPopup(player.x + player.w / 2, player.y - 38, 'WRONG CLASS', '#fca5a5');
@@ -1126,18 +1211,21 @@ function renderInventoryUI() {
       const def = ITEM_DEFS[item.itemId];
       if (!def) continue;
       const wrongClass = Boolean(def.classReq && def.classReq !== activeClass.id);
+      const lvlLocked = def.type === 'weapon' && !isWeaponUnlocked(item.itemId, player.level, unlockedWeapons);
       const reqName = def.classReq ? CLASSES[def.classReq]?.shortName || def.classReq : 'Consumable';
       const hbIdx = player.hotbar.indexOf(item.uid);
       const badgeHtml = wrongClass
         ? '<span class="inv-item-badge locked">LOCK</span>'
-        : (item.qty || 1) > 1
-          ? `<span class="inv-item-badge coin">x${item.qty}</span>`
-          : hbIdx !== -1
-            ? `<span class="inv-item-badge">#${hbIdx + 1}</span>`
-            : '';
+        : lvlLocked
+          ? `<span class="inv-item-badge locked">LVL ${def.unlockLevel}</span>`
+          : (item.qty || 1) > 1
+            ? `<span class="inv-item-badge coin">x${item.qty}</span>`
+            : hbIdx !== -1
+              ? `<span class="inv-item-badge">#${hbIdx + 1}</span>`
+              : '';
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `inv-item-card${selectedInvKey === item.uid ? ' selected' : ''}${wrongClass ? ' locked' : ''}`;
+      btn.className = `inv-item-card${selectedInvKey === item.uid ? ' selected' : ''}${wrongClass || lvlLocked ? ' locked' : ''}`;
       btn.innerHTML = `${badgeHtml}${getItemSvg(item.itemId, 28)}<span class="inv-item-name">${def.name}</span><span class="inv-item-class">${reqName}</span>`;
       btn.onclick = () => { selectedInvKey = item.uid; renderInventoryUI(); };
       invBagGridEl.appendChild(btn);
@@ -1177,6 +1265,7 @@ function renderInventoryDetail() {
     return;
   }
   const wrongClass = Boolean(def.classReq && def.classReq !== activeClass.id);
+  const lvlLocked = def.type === 'weapon' && !isWeaponUnlocked(entry.itemId, player.level, unlockedWeapons);
   const reqFull = def.classReq ? CLASSES[def.classReq]?.name || def.classReq : 'All Classes';
   const isEq = player.equipped.weapon === entry.uid || player.equipped.armor === entry.uid;
 
@@ -1184,9 +1273,19 @@ function renderInventoryDetail() {
   invDetailContentEl.classList.remove('hidden');
   invDetailIconEl.innerHTML = getItemSvg(entry.itemId, 34);
   invDetailNameEl.textContent = (entry.qty || 1) > 1 ? `${def.name} (x${entry.qty})` : def.name;
-  invDetailMetaEl.textContent = wrongClass ? `${reqFull} Only` : isEq ? 'EQUIPPED' : `${def.type.toUpperCase()} · ${reqFull}`;
-  invDetailMetaEl.className = `inv-detail-meta${wrongClass ? ' locked' : ''}`;
-  invDetailDescEl.textContent = wrongClass ? `${def.desc} Cannot be used by ${activeClass.name}.` : def.desc;
+  invDetailMetaEl.textContent = wrongClass
+    ? `${reqFull} Only`
+    : lvlLocked
+      ? `LOCKED · LVL ${def.unlockLevel}`
+      : isEq
+        ? 'EQUIPPED'
+        : `${def.type.toUpperCase()} · ${reqFull}`;
+  invDetailMetaEl.className = `inv-detail-meta${wrongClass || lvlLocked ? ' locked' : ''}`;
+  invDetailDescEl.textContent = wrongClass
+    ? `${def.desc} Cannot be used by ${activeClass.name}.`
+    : lvlLocked
+      ? `Reach LVL ${def.unlockLevel} to permanently unlock this weapon. ${def.desc}`
+      : def.desc;
 
   if (def.type === 'consumable') {
     const b = document.createElement('button');
@@ -1199,6 +1298,11 @@ function renderInventoryDetail() {
     b.type = 'button'; b.className = 'inv-action-btn'; b.disabled = true;
     b.textContent = `Requires ${CLASSES[def.classReq]?.shortName || reqFull}`;
     invDetailActionsEl.appendChild(b);
+  } else if (lvlLocked) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'inv-action-btn'; b.disabled = true;
+    b.textContent = `Locked (LVL ${def.unlockLevel})`;
+    invDetailActionsEl.appendChild(b);
   } else if (isEq) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'inv-action-btn'; b.textContent = 'Unequip';
@@ -1210,7 +1314,7 @@ function renderInventoryDetail() {
     b.onclick = () => sendInventoryAction({ type: 'equip_item', uid: entry.uid });
     invDetailActionsEl.appendChild(b);
   }
-  if (!wrongClass) {
+  if (!wrongClass && !lvlLocked) {
     for (let slot = 0; slot < HOTBAR_SLOTS; slot += 1) {
       const bound = player.hotbar[slot] === entry.uid;
       const b = document.createElement('button');
@@ -1373,7 +1477,7 @@ function upsertRemotePlayer(id, rp) {
     webHp: Number(rp.webHp) || 0,
     speedBoosted: Boolean(rp.speedBoosted),
     poisoned: Boolean(rp.poisoned),
-    pets: Array.isArray(rp.pets) ? rp.pets : (prev?.pets || []),
+    pets: Array.isArray(rp.pets) ? mergePetsList(prev?.pets, rp.pets) : (prev?.pets || []),
     deathAnim: becameDead ? 0 : rp.dead ? (prev?.deathAnim ?? REMOTE_DEATH_ANIM_SEC) : 0,
     updatedAt: Date.now(),
   });
@@ -1450,6 +1554,16 @@ function publishHitToPlayer(rpId, rp, rawAmount, damageType, hitKind = 'projecti
   sendWs({ type: 'hit', hitId, targetId: rpId, amount: rawAmount, damageType, hitKind });
 }
 
+function publishPetHit(ownerId, pet, rawAmount, damageType, hitKind = 'projectile') {
+  if (!ownerId || ownerId === clientId || !pet || isDead || isDying || isSpawnProtected() || isPlayerInSafeZone() || (hitKind === 'melee' && isBlockingNow())) return;
+  if (isPointInSafeZone(pet.renderX ?? pet.x, pet.renderY ?? pet.y, 0)) return;
+  tagCombat();
+  const dmg = Math.max(0.5, Math.round(rawAmount * 10) / 10);
+  pet.hurtTimer = 0.16;
+  spawnPopup(pet.renderX ?? pet.x, (pet.renderY ?? pet.y) - 22, `-${dmg}`, damageType === 'magical' ? '#c084fc' : '#facc15');
+  sendWs({ type: 'pet_hit', ownerId, petId: pet.id, amount: dmg, damageType, hitKind });
+}
+
 function publishMobHit(mob, rawAmount, damageType, hitKind = 'projectile') {
   if (!mob || !mob.alive || isDead || isDying || isSpawnProtected() || isPlayerInSafeZone() || (hitKind === 'melee' && isBlockingNow())) return;
   tagCombat();
@@ -1493,10 +1607,22 @@ function connectArenaSocket() {
     if (ws !== socket) return;
     wsConnected = true; mpLastError = ''; lastPublishedSig = ''; syncLocalQuestSlot();
     sendWs({
-      type: 'sync_profile', classId: activeClass.id, archerUnlocked, wizardUnlocked, tamerUnlocked,
-      pets, level: player.level, xp: player.xp, coins: ceilCoins(player.coins),
-      inventory: player.inventory, equipped: player.equipped, hotbar: player.hotbar,
-      activeQuest, completedQuests, completedDayUTC,
+      type: 'sync_profile',
+      classId: activeClass.id,
+      archerUnlocked,
+      wizardUnlocked,
+      tamerUnlocked,
+      unlockedWeapons,
+      pets,
+      level: player.level,
+      xp: player.xp,
+      coins: ceilCoins(player.coins),
+      inventory: player.inventory,
+      equipped: player.equipped,
+      hotbar: player.hotbar,
+      activeQuest,
+      completedQuests,
+      completedDayUTC,
     });
     publishPlayerState(true); updateLobbyStatus();
     wsPingTimer = setInterval(() => { lastPingSentAt = performance.now(); sendWs({ type: 'ping', t: Date.now() }); }, 2000);
@@ -1519,9 +1645,9 @@ function connectArenaSocket() {
         availableQuests = msg.availableQuests;
       }
       mobs.clear();
-      if (msg.serverVersion !== 'v10.1' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v10.2' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v10.1!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v10.2!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
@@ -1534,12 +1660,23 @@ function connectArenaSocket() {
     if (msg.type === 'state') { upsertRemotePlayer(msg.id, msg); updateLobbyStatus(); return; }
     if (msg.type === 'leave') { remotePlayers.delete(msg.id); updateLobbyStatus(); return; }
     if (msg.type === 'inventory_sync') {
+      const prevLevel = player.level;
       if (msg.classId && CLASSES[msg.classId]) activeClass = CLASSES[msg.classId];
       if (typeof msg.archerUnlocked === 'boolean') archerUnlocked = msg.archerUnlocked;
       if (typeof msg.wizardUnlocked === 'boolean') wizardUnlocked = msg.wizardUnlocked;
       if (typeof msg.tamerUnlocked === 'boolean') tamerUnlocked = msg.tamerUnlocked;
-      if (Array.isArray(msg.pets)) pets = msg.pets.slice(0, MAX_PETS);
-      if (Number.isFinite(Number(msg.level))) { player.level = Math.max(1, Math.floor(Number(msg.level))); player.xpToNext = getXpToNext(player.level); }
+      if (Array.isArray(msg.unlockedWeapons)) {
+        const merged = new Set([...unlockedWeapons, ...msg.unlockedWeapons]);
+        unlockedWeapons = [...merged].filter((id) => ITEM_DEFS[id]?.type === 'weapon');
+      }
+      if (Array.isArray(msg.pets)) pets = mergePetsList(pets, msg.pets);
+      if (Number.isFinite(Number(msg.level))) {
+        player.level = Math.max(1, Math.floor(Number(msg.level)));
+        player.xpToNext = getXpToNext(player.level);
+        if (player.level > prevLevel && !isDead && !isDying) {
+          spawnPopup(player.x + player.w / 2, player.y - 46, `LEVEL ${player.level}!`, '#4ade80');
+        }
+      }
       if (Number.isFinite(Number(msg.xp))) player.xp = Math.max(0, Math.floor(Number(msg.xp)));
       if (Number.isFinite(Number(msg.coins))) player.coins = ceilCoins(msg.coins);
       player.inventory = Array.isArray(msg.inventory) ? msg.inventory : [];
@@ -1547,8 +1684,46 @@ function connectArenaSocket() {
       player.hotbar = Array.isArray(msg.hotbar) ? msg.hotbar : Array(HOTBAR_SLOTS).fill(null);
       if (Number.isFinite(Number(msg.maxHp))) player.maxHp = Number(msg.maxHp);
       if (Number.isFinite(Number(msg.hp))) player.hp = Math.min(player.maxHp, Number(msg.hp));
+      syncLocalUnlockedWeapons(false);
       saveProgressToProfile(); updateHpUI(); updateXpUI(); updateCoinsUI(); syncHudClassInfo(); renderHotbarUI();
       if (invMenuOpen) renderInventoryUI(); if (storeMenuOpen) shopScene.syncState(); if (classMenuOpen) syncClassModalUI(); publishPlayerState(true); return;
+    }
+    if (msg.type === 'pets_tick') {
+      const seenOwners = new Set();
+      for (const entry of Array.isArray(msg.owners) ? msg.owners : []) {
+        seenOwners.add(entry.ownerId);
+        if (entry.ownerId === clientId) {
+          pets = mergePetsList(pets, entry.pets);
+          if (invMenuOpen) renderPetPanel();
+        } else {
+          const rp = remotePlayers.get(entry.ownerId);
+          if (rp) rp.pets = mergePetsList(rp.pets, entry.pets);
+        }
+      }
+      for (const [rpId, rp] of remotePlayers.entries()) {
+        if (!seenOwners.has(rpId) && rp.pets?.length) rp.pets = [];
+      }
+      return;
+    }
+    if (msg.type === 'pet_damaged') {
+      const targetList = msg.ownerId === clientId ? pets : (remotePlayers.get(msg.ownerId)?.pets || []);
+      const p = targetList.find((item) => item.id === msg.petId);
+      if (p) {
+        p.hp = Number(msg.hp) || 0;
+        p.hurtTimer = 0.16;
+      }
+      if (msg.attackerId !== clientId) {
+        spawnPopup(p ? (p.renderX ?? p.x) : (Number(msg.x) || player.x), (p ? (p.renderY ?? p.y) : (Number(msg.y) || player.y)) - 22, `-${msg.amount}`, msg.damageType === 'magical' ? '#c084fc' : '#facc15');
+      }
+      if (msg.ownerId === clientId && invMenuOpen) renderPetPanel();
+      return;
+    }
+    if (msg.type === 'pet_kill_reward') {
+      const xpGained = Math.max(0, Math.floor(Number(msg.xpGained) || 0));
+      if (xpGained > 0 && !isDead && !isDying) {
+        spawnPopup(player.x + player.w / 2, player.y - 42, `+${xpGained} XP (${msg.label || 'PET'})`, '#4ade80');
+      }
+      return;
     }
     if (msg.type === 'afk_coin') {
       afkElapsedSec = 0;
@@ -1635,7 +1810,7 @@ function connectArenaSocket() {
       if (isDead) deathLossEl.textContent = lossLine;
       return;
     }
-    if (msg.type === 'projectile') { projectiles.push({ ...msg, ownerId: msg.ownerId, pierceLeft: Number(msg.pierceLeft) || 0, hitMobIds: [], traveled: Number(msg.traveled) || 0 }); return; }
+    if (msg.type === 'projectile') { projectiles.push({ ...msg, ownerId: msg.ownerId, pierceLeft: Number(msg.pierceLeft) || 0, hitMobIds: [], hitPetIds: [], traveled: Number(msg.traveled) || 0 }); return; }
     if (msg.type === 'hit') {
       if (msg.targetId === clientId && !isDead && !isDying && !isSpawnProtected() && !isPlayerInSafeZone()) {
         tagCombat();
@@ -1664,7 +1839,13 @@ function connectArenaSocket() {
     }
     if (msg.type === 'mob_regen') { const m = mobs.get(msg.mobId); if (m && m.alive) { m.hp = Number(msg.hp) || m.hp; spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 24, `+${msg.amount || 1}`, '#4ade80'); } return; }
     if (msg.type === 'mob_killed') { const m = mobs.get(msg.mobId); if (m) { m.alive = false; m.hp = 0; m.deathFade = 0.55; } updateLobbyStatus(); return; }
-    if (msg.type === 'mob_kill_reward') { const xpGained = Math.max(0, Math.floor(Number(msg.xpGained) || 0)); if (xpGained > 0 && !isDead && !isDying) { gainXP(xpGained); spawnPopup(player.x + player.w / 2, player.y - 38, `+${xpGained} XP`, '#4ade80'); } return; }
+    if (msg.type === 'mob_kill_reward') {
+      const xpGained = Math.max(0, Math.floor(Number(msg.xpGained) || 0));
+      if (xpGained > 0 && !isDead && !isDying) {
+        spawnPopup(player.x + player.w / 2, player.y - 38, `+${xpGained} XP`, '#4ade80');
+      }
+      return;
+    }
     if (msg.type === 'mob_hit') { if (!isDead && !isDying && !isSpawnProtected() && !isPlayerInSafeZone()) { tagCombat(); applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob')); publishPlayerState(true); } return; }
     if (msg.type === 'coin_spawn') { upsertCoin(msg.coin); return; }
     if (msg.type === 'coin_remove') { droppedCoins.delete(msg.coinId); return; }
@@ -1861,13 +2042,15 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   clearTransientCombatState();
   const acct = ensureInventoryShape(rawAcct);
   profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked);
-  pets = Array.isArray(acct.pets) ? acct.pets.slice(0, MAX_PETS) : [];
+  unlockedWeapons = Array.isArray(acct.unlockedWeapons) ? [...acct.unlockedWeapons] : [];
+  pets = mergePetsList([], acct.pets);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman; hasChosenClass = Boolean(acct.hasChosenClass);
   activeQuest = acct.activeQuest; completedQuests = acct.completedQuests; completedDayUTC = acct.completedDayUTC;
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y;
   player.level = Math.max(1, Math.floor(Number(acct.level) || 1)); player.xp = Math.max(0, Math.floor(Number(acct.xp) || 0));
   player.xpToNext = getXpToNext(player.level); player.coins = ceilCoins(acct.coins);
   player.inventory = acct.inventory; player.equipped = acct.equipped; player.hotbar = acct.hotbar;
+  syncLocalUnlockedWeapons(true);
   syncMaxHpFromArmor(false); player.hp = player.maxHp;
   player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0;
   input.block = false; input.attack = false;
@@ -1893,6 +2076,7 @@ function handleGoogleCredentialResponse(response) {
       credentialsReady: Boolean(existing?.passwordHash && existing?.username),
       classId: existing?.classId || 'basic_swordsman', hasChosenClass: Boolean(existing?.hasChosenClass),
       archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked), tamerUnlocked: Boolean(existing?.tamerUnlocked),
+      unlockedWeapons: Array.isArray(existing?.unlockedWeapons) ? existing.unlockedWeapons : [],
       pets: Array.isArray(existing?.pets) ? existing.pets.slice(0, MAX_PETS) : [],
       level: existing?.level || 1, xp: existing?.xp || 0, xpToNext: getXpToNext(existing?.level || 1), coins: ceilCoins(existing?.coins),
       inventory: Array.isArray(existing?.inventory) ? existing.inventory : starter.inventory,
@@ -1963,7 +2147,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
   enterArenaAfterAuth({
     ...pendingGoogleAccount, username: cleanedName, passwordSalt: salt, passwordHash: await hashPassword(password, salt),
     credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false,
-    pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
+    unlockedWeapons: [], pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
     hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(),
   });
 });
@@ -1971,7 +2155,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
 switchAccountBtn.addEventListener('click', () => {
   disconnectArenaSocket(); window.google?.accounts?.id?.disableAutoSelect?.(); clearTransientCombatState();
   wsKicked = false; serverOutdated = false; isLoggedIn = false; isDying = false; isDead = false;
-  activeQuest = null; completedQuests = []; pets = []; closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
+  activeQuest = null; completedQuests = []; pets = []; unlockedWeapons = []; closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
   profile = null; pendingGoogleAccount = null; freshGoogleVerified = false; resetPasswordMode = false; needGoogleReverifyForReset = false;
   remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); localStorage.removeItem(ACTIVE_SESSION_KEY);
   updateStatusBadgesUI(); updateLobbyStatus(); renderHotbarUI(); renderQuestTrackerUI(); setAuthOpen(true); setAuthError('Signed out.');
@@ -2059,7 +2243,7 @@ setupTouchJoystick(document.getElementById('aim-joystick'), document.getElementB
 });
 if (btnBlock) { btnBlock.addEventListener('touchstart', (e) => { e.preventDefault(); triggerBlock(); }, { passive: false }); btnBlock.addEventListener('mousedown', (e) => { e.preventDefault(); triggerBlock(); }); }
 
-// --- Popups, XP & Damage ---
+// --- Popups & Damage ---
 function spawnPopup(x, y, text, color, id = '') {
   if (id) { const e = damagePopups.find((p) => p.id === id); if (e) { e.text = text; e.color = color; e.life = e.maxLife; return e; } }
   let ay = y; for (let p = 0; p < 8; p += 1) { if (!damagePopups.some((d) => Math.abs(d.x - x) < 68 && Math.abs(d.y - ay) < 18)) break; ay -= 18; }
@@ -2072,13 +2256,8 @@ function spawnHitPopups(x, y, finalDamage, blockedPct, damageType, hitId = '') {
   else if (bi) { const i = damagePopups.findIndex((p) => p.id === bi); if (i !== -1) damagePopups.splice(i, 1); }
 }
 function spawnBurst(x, y, radius, color) { spellBursts.push({ x, y, radius, color, life: 0.28, maxLife: 0.28 }); }
-function gainXP(amount) {
-  const w = Math.floor(amount); if (w <= 0) return; player.xp += w;
-  while (player.xp >= player.xpToNext) { player.xp -= player.xpToNext; player.level += 1; player.xpToNext = getXpToNext(player.level); spawnPopup(player.x + player.w / 2, player.y - 46, `LEVEL ${player.level}!`, '#4ade80'); }
-  saveProgressToProfile(); updateXpUI(); syncBlockButtonUI(); if (classMenuOpen) syncClassModalUI(); publishPlayerState(true);
-}
 
-// Keep 75% XP, 75% coins, all gear & permanent class unlocks on death
+// Keep 75% XP, 75% coins, all gear & permanent unlocks on death
 function startPlayerDeath(killerId, killerName) {
   if (isDead || isDying) return;
   const keptProg = xpToLevelProgress(Math.floor(getTotalXp(player.level, player.xp) * 0.75));
@@ -2170,7 +2349,7 @@ function fireArrow(chargeSec) {
   const maxC = w.maxChargeSec || 2.5, clamped = Math.min(maxC, Math.max(0, chargeSec)), dmg = Math.round(w.damage * (1 + clamped * 0.08) * 100) / 100;
   if (player.webHp > 0) { damageOwnWeb(dmg); player.cooldownTimer = w.cooldown; return; }
   const shotAngle = getShotAngle(), speed = 360 + (clamped / maxC) * 260;
-  const proj = { kind: 'arrow', x: player.x + player.w / 2, y: player.y + 20, vx: Math.cos(shotAngle) * speed, vy: Math.sin(shotAngle) * speed, angle: shotAngle, damage: dmg, damageType: 'physical', radius: 5, pierceLeft: w.pierceCount || 0, hitMobIds: [], traveled: 0, maxDist: getBowRange(w, clamped) };
+  const proj = { kind: 'arrow', x: player.x + player.w / 2, y: player.y + 20, vx: Math.cos(shotAngle) * speed, vy: Math.sin(shotAngle) * speed, angle: shotAngle, damage: dmg, damageType: 'physical', radius: 5, pierceLeft: w.pierceCount || 0, hitMobIds: [], hitPetIds: [], traveled: 0, maxDist: getBowRange(w, clamped) };
   projectiles.push(proj); publishProjectile(proj); player.cooldownTimer = w.cooldown;
 }
 
@@ -2179,8 +2358,20 @@ function castStaffSpell() {
   if (player.webHp > 0) { damageOwnWeb(w.damage); player.cooldownTimer = w.cooldown; return; }
   const shotAngle = getShotAngle();
   const kind = w.projectileKind || 'arcane_bolt';
-  const proj = { kind, x: player.x + player.w / 2 + Math.cos(shotAngle) * 14, y: player.y + 20 + Math.sin(shotAngle) * 14, vx: Math.cos(shotAngle) * 335, vy: Math.sin(shotAngle) * 335, angle: shotAngle, damage: w.damage, damageType: 'magical', radius: 7, splashRadius: w.splashRadius || 0, pierceLeft: 0, hitMobIds: [], traveled: 0, maxDist: w.range };
+  const proj = { kind, x: player.x + player.w / 2 + Math.cos(shotAngle) * 14, y: player.y + 20 + Math.sin(shotAngle) * 14, vx: Math.cos(shotAngle) * 335, vy: Math.sin(shotAngle) * 335, angle: shotAngle, damage: w.damage, damageType: 'magical', radius: 7, splashRadius: w.splashRadius || 0, pierceLeft: 0, hitMobIds: [], hitPetIds: [], traveled: 0, maxDist: w.range };
   projectiles.push(proj); publishProjectile(proj); player.cooldownTimer = w.cooldown;
+}
+
+// --- Smooth Interpolation for Server-Driven Pets ---
+function interpolatePets(petList, dt, petA) {
+  for (const pet of petList) {
+    const tx = (pet.x ?? 0) + (pet.vx || 0) * Math.min(dt, 0.05);
+    const ty = (pet.y ?? 0) + (pet.vy || 0) * Math.min(dt, 0.05);
+    pet.renderX = (pet.renderX ?? tx) + (tx - (pet.renderX ?? tx)) * petA;
+    pet.renderY = (pet.renderY ?? ty) + (ty - (pet.renderY ?? ty)) * petA;
+    pet.hopPhase = (pet.hopPhase || 0) + (Math.hypot(pet.vx || 0, pet.vy || 0) > 6 ? 8.0 : 3.2) * dt;
+    if (pet.hurtTimer > 0) pet.hurtTimer = Math.max(0, pet.hurtTimer - dt);
+  }
 }
 
 // --- Update & Render Loop ---
@@ -2190,7 +2381,6 @@ function update(dt) {
   if (player.hurtFlashTimer > 0) player.hurtFlashTimer = Math.max(0, player.hurtFlashTimer - dt);
   if (drinkAnim.timer > 0) drinkAnim.timer = Math.max(0, drinkAnim.timer - dt);
 
-  // Track visual AFK Box 60-second timer while standing inside (server authoritatively pays +1 coin)
   const inAfkNow = isPlayerInAfkZone();
   if (inAfkNow) {
     afkElapsedSec = Math.min(AFK_COIN_INTERVAL_SEC, afkElapsedSec + dt);
@@ -2223,19 +2413,19 @@ function update(dt) {
 
   if (isDying) { deathAnimElapsed += dt; if (deathAnimElapsed >= DEATH_ANIM_SEC) { isDying = false; isDead = true; deathKillerEl.textContent = pendingDeathSummary?.killerText || 'Defeated.'; deathLossEl.textContent = pendingDeathSummary?.lossText || 'Kept 75% XP, 75% coins & gear · Dropped potions'; deathMenuEl.classList.remove('hidden'); refreshCursorState(); updateLobbyStatus(); } }
 
-  const posA = Math.min(1, dt * 16), aimA = Math.min(1, dt * 20), mobA = Math.min(1, dt * 12);
-  for (const rp of remotePlayers.values()) { if (rp.dead) { rp.deathAnim = Math.min(REMOTE_DEATH_ANIM_SEC, (rp.deathAnim || 0) + dt); continue; } const tx = (rp.x ?? 0) + (rp.vx || 0) * Math.min(dt, 0.05), ty = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05); rp.renderX = (rp.renderX ?? tx) + (tx - (rp.renderX ?? tx)) * posA; rp.renderY = (rp.renderY ?? ty) + (ty - (rp.renderY ?? ty)) * posA; rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA; rp.renderWalk = Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0; if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt); }
-  for (const m of mobs.values()) { if (!m.alive) { m.deathFade = Math.max(0, (m.deathFade || 0) - dt); continue; } const tx = (m.x ?? 0) + (m.vx || 0) * Math.min(dt, 0.05), ty = (m.y ?? 0) + (m.vy || 0) * Math.min(dt, 0.05); m.renderX = (m.renderX ?? tx) + (tx - (m.renderX ?? tx)) * mobA; m.renderY = (m.renderY ?? ty) + (ty - (m.renderY ?? ty)) * mobA; m.hopPhase = (m.hopPhase || 0) + (Math.hypot(m.vx || 0, m.vy || 0) > 4 ? 7.5 : 3.2) * dt; if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt); }
-
-  for (let i = 0; i < pets.length; i += 1) {
-    const pet = pets[i];
-    const angle = (i / Math.max(1, pets.length)) * Math.PI * 2 + performance.now() * 0.0004;
-    const distOffset = 34 + (i % 2) * 14;
-    const tx = player.x + 16 + Math.cos(angle) * distOffset;
-    const ty = player.y + 20 + Math.sin(angle) * distOffset;
-    pet.renderX = (pet.renderX ?? pet.x ?? tx) + (tx - (pet.renderX ?? pet.x ?? tx)) * Math.min(1, dt * 8);
-    pet.renderY = (pet.renderY ?? pet.y ?? ty) + (ty - (pet.renderY ?? pet.y ?? ty)) * Math.min(1, dt * 8);
+  const posA = Math.min(1, dt * 16), aimA = Math.min(1, dt * 20), mobA = Math.min(1, dt * 12), petA = Math.min(1, dt * 14);
+  for (const rp of remotePlayers.values()) {
+    if (rp.pets?.length) interpolatePets(rp.pets, dt, petA);
+    if (rp.dead) { rp.deathAnim = Math.min(REMOTE_DEATH_ANIM_SEC, (rp.deathAnim || 0) + dt); continue; }
+    const tx = (rp.x ?? 0) + (rp.vx || 0) * Math.min(dt, 0.05), ty = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05);
+    rp.renderX = (rp.renderX ?? tx) + (tx - (rp.renderX ?? tx)) * posA;
+    rp.renderY = (rp.renderY ?? ty) + (ty - (rp.renderY ?? ty)) * posA;
+    rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA;
+    rp.renderWalk = Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0;
+    if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
   }
+  for (const m of mobs.values()) { if (!m.alive) { m.deathFade = Math.max(0, (m.deathFade || 0) - dt); continue; } const tx = (m.x ?? 0) + (m.vx || 0) * Math.min(dt, 0.05), ty = (m.y ?? 0) + (m.vy || 0) * Math.min(dt, 0.05); m.renderX = (m.renderX ?? tx) + (tx - (m.renderX ?? tx)) * mobA; m.renderY = (m.renderY ?? ty) + (ty - (m.renderY ?? ty)) * mobA; m.hopPhase = (m.hopPhase || 0) + (Math.hypot(m.vx || 0, m.vy || 0) > 4 ? 7.5 : 3.2) * dt; if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt); }
+  interpolatePets(pets, dt, petA);
 
   nearShop = null; nearQuestMaster = false;
   if (isLoggedIn && !isDead && !isDying) {
@@ -2280,7 +2470,17 @@ function update(dt) {
           else {
             const atkBox = getAttackBox(); let didHit = false;
             if (rectsOverlap(atkBox, getHurtbox(dummy))) { didHit = true; dummy.hurtTimer = 0.14; spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${w.damage}`, '#facc15'); }
-            for (const [rpId, rp] of remotePlayers.entries()) if (!rp.spawnProtected && !rp.dead && rectsOverlap(atkBox, { x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 })) { didHit = true; publishHitToPlayer(rpId, rp, w.damage, w.damageType, 'melee'); }
+            for (const [rpId, rp] of remotePlayers.entries()) {
+              if (!rp.spawnProtected && !rp.dead && rectsOverlap(atkBox, { x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 })) {
+                didHit = true; publishHitToPlayer(rpId, rp, w.damage, w.damageType, 'melee');
+              }
+              for (const rpet of rp.pets || []) {
+                const pr = (MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E).radius;
+                if (rectsOverlap(atkBox, { x: (rpet.renderX ?? rpet.x) - pr, y: (rpet.renderY ?? rpet.y) - pr, w: pr * 2, h: pr * 2 })) {
+                  didHit = true; publishPetHit(rpId, rpet, w.damage, w.damageType, 'melee');
+                }
+              }
+            }
             for (const m of mobs.values()) { if (!m.alive) continue; const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius; if (rectsOverlap(atkBox, { x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 })) { didHit = true; publishMobHit(m, w.damage, w.damageType, 'melee'); } }
             if (didHit) player.hitAppliedThisSwing = true;
           }
@@ -2314,15 +2514,25 @@ function update(dt) {
 
     if (own && !shieldedNow && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
       dummy.hurtTimer = 0.14; spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${pr.damage}`, pr.damageType === 'magical' ? getSpellColor(pr.kind) : '#facc15');
-      if (isSpell) triggerSpellSplash(pr, '', ''); projectiles.splice(i, 1); continue;
+      if (isSpell) triggerSpellSplash(pr, '', '', ''); projectiles.splice(i, 1); continue;
     }
     if (own && !shieldedNow) {
       let removeProj = false;
       for (const [rpId, rp] of remotePlayers.entries()) {
-        if (rp.spawnProtected || rp.dead) continue;
-        if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 }, pr.radius))) {
-          publishHitToPlayer(rpId, rp, pr.damage, pr.damageType, 'projectile'); if (isSpell) triggerSpellSplash(pr, '', rpId); removeProj = true; break;
+        if (!rp.spawnProtected && !rp.dead && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 }, pr.radius))) {
+          publishHitToPlayer(rpId, rp, pr.damage, pr.damageType, 'projectile'); if (isSpell) triggerSpellSplash(pr, '', rpId, ''); removeProj = true; break;
         }
+        for (const rpet of rp.pets || []) {
+          if (pr.hitPetIds && pr.hitPetIds.includes(rpet.id)) continue;
+          const r = (MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E).radius;
+          if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rpet.renderX ?? rpet.x) - r, y: (rpet.renderY ?? rpet.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
+            publishPetHit(rpId, rpet, pr.damage, pr.damageType, 'projectile');
+            if (isSpell) { triggerSpellSplash(pr, '', '', rpet.id); removeProj = true; break; }
+            if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitPetIds) pr.hitPetIds = []; pr.hitPetIds.push(rpet.id); spawnPopup(rpet.renderX ?? rpet.x, (rpet.renderY ?? rpet.y) - 38, 'PIERCE!', '#facc15'); }
+            else { removeProj = true; break; }
+          }
+        }
+        if (removeProj) break;
       }
       if (removeProj) { projectiles.splice(i, 1); continue; }
 
@@ -2331,7 +2541,7 @@ function update(dt) {
         const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius;
         if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
           publishMobHit(m, pr.damage, pr.damageType, 'projectile');
-          if (isSpell) { triggerSpellSplash(pr, m.id, ''); removeProj = true; break; }
+          if (isSpell) { triggerSpellSplash(pr, m.id, '', ''); removeProj = true; break; }
           if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitMobIds) pr.hitMobIds = []; pr.hitMobIds.push(m.id); spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 38, 'PIERCE!', '#facc15'); }
           else { removeProj = true; break; }
         }
@@ -2340,7 +2550,7 @@ function update(dt) {
     }
     const hitObs = obstacles.some((o) => segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(o, pr.radius * 0.5)));
     const outBounds = pr.traveled >= pr.maxDist || pr.x < WORLD_BORDER.x || pr.x > WORLD_BORDER.x + WORLD_BORDER.w || pr.y < WORLD_BORDER.y || pr.y > WORLD_BORDER.y + WORLD_BORDER.h;
-    if (hitObs || outBounds) { if (isSpell && own) triggerSpellSplash(pr, '', ''); projectiles.splice(i, 1); }
+    if (hitObs || outBounds) { if (isSpell && own) triggerSpellSplash(pr, '', '', ''); projectiles.splice(i, 1); }
   }
 
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0), dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
@@ -2397,7 +2607,8 @@ if (profile) {
   archerUnlocked = Boolean(profile.archerUnlocked);
   wizardUnlocked = Boolean(profile.wizardUnlocked);
   tamerUnlocked = Boolean(profile.tamerUnlocked);
-  pets = Array.isArray(profile.pets) ? profile.pets.slice(0, MAX_PETS) : [];
+  unlockedWeapons = Array.isArray(profile.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
+  pets = mergePetsList([], profile.pets);
   activeClass = CLASSES[profile.classId] || CLASSES.basic_swordsman;
   player.level = Math.max(1, Math.floor(Number(profile.level) || 1));
   player.xp = Math.max(0, Math.floor(Number(profile.xp) || 0));
@@ -2409,6 +2620,7 @@ if (profile) {
   activeQuest = profile.activeQuest;
   completedQuests = profile.completedQuests;
   completedDayUTC = profile.completedDayUTC;
+  syncLocalUnlockedWeapons(true);
   syncMaxHpFromArmor(false);
   player.hp = player.maxHp;
 }
