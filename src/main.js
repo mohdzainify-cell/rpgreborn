@@ -12,6 +12,7 @@ import {
   CLASSES,
   COMBAT_TAG_MS,
   DEATH_ANIM_SEC,
+  DUEL_BOX,
   DUMMY_INIT,
   EYE_OFF_SVG,
   EYE_OPEN_SVG,
@@ -128,7 +129,7 @@ try {
 // AFK Box progress tracker (strictly pays +3 coins once per full 60s minute)
 let afkElapsedSec = 0;
 
-// Duel Arena & Queue Box runtime state
+// Duel Arena, Queue Box & Spectator Mode state
 let arenaQueueCount = 0;
 let arenaBusy = false;
 let inActiveDuel = false;
@@ -136,6 +137,8 @@ let duelDefeatSent = false;
 let duelOpponentId = '';
 let duelOpponentName = '';
 let duelBetAmount = 0;
+let isSpectating = false;
+let spectatorCooldownUntil = 0;
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
@@ -245,6 +248,9 @@ const poisonBadgeEl = document.getElementById('poison-badge');
 const duelLiveBannerEl = document.getElementById('duel-live-banner');
 const duelLiveTextEl = document.getElementById('duel-live-text');
 const duelForfeitBtn = document.getElementById('duel-forfeit-btn');
+const spectatorBannerEl = document.getElementById('spectator-banner');
+const spectatorTextEl = document.getElementById('spectator-text');
+const leaveSpectatorBtn = document.getElementById('leave-spectator-btn');
 const interactPromptEl = document.getElementById('interact-prompt');
 const hotbarEl = document.getElementById('hotbar');
 
@@ -477,6 +483,63 @@ const duelModal = createDuelModalController({
   onClose: () => refreshCursorState(),
 });
 
+// --- Spectator Mode Controllers ---
+function updateSpectatorUI() {
+  if (!spectatorBannerEl || !spectatorTextEl) return;
+  if (isSpectating && isLoggedIn && !isDead && !isDying) {
+    const duelists = [];
+    for (const rp of remotePlayers.values()) {
+      if (rp.inDuel && !rp.dead) duelists.push(rp.username || 'Fighter');
+    }
+    spectatorTextEl.textContent =
+      duelists.length >= 2
+        ? `SPECTATING: ${duelists[0]} vs ${duelists[1]}`
+        : 'SPECTATING ARENA MATCH';
+    spectatorBannerEl.classList.remove('hidden');
+  } else {
+    spectatorBannerEl.classList.add('hidden');
+  }
+}
+
+function enterSpectatorMode() {
+  if (isSpectating || inActiveDuel || isDead || isDying || !isLoggedIn) return;
+  closeSubMenus();
+  isSpectating = true;
+  player.vx = 0;
+  player.vy = 0;
+  player.walkPhase = 0;
+  player.chargeSec = 0;
+  player.swingTimer = 0;
+  input.up = false;
+  input.down = false;
+  input.left = false;
+  input.right = false;
+  input.attack = false;
+  input.block = false;
+  aimStickPulled = false;
+  touchAimActive = false;
+  updateSpectatorUI();
+  refreshCursorState();
+  publishPlayerState(true);
+}
+
+function exitSpectatorMode(stepOut = true, popupText = '') {
+  if (!isSpectating) return;
+  isSpectating = false;
+  spectatorCooldownUntil = Date.now() + 2500;
+  if (stepOut && !inActiveDuel && !isDead && !isDying) {
+    // Place the player cleanly outside the Duel Pad so they don't re-enter or queue by accident
+    player.x = DUEL_BOX.x + DUEL_BOX.w + 18;
+    player.y = DUEL_BOX.y + 30;
+    player.vx = 0;
+    player.vy = 0;
+  }
+  updateSpectatorUI();
+  refreshCursorState();
+  publishPlayerState(true);
+  if (popupText) spawnPopup(player.x + player.w / 2, player.y - 42, popupText, '#38bdf8');
+}
+
 // --- Permanent Gear (Weapon & Armor) Level Unlock Helper ---
 function syncLocalUnlockedGear() {
   const set = new Set(
@@ -556,7 +619,7 @@ function isPlayerInSafeZone() {
 }
 
 function isPlayerInAfkZone() {
-  return isLoggedIn && !isDead && !isDying && !inActiveDuel && isPointInAfkZone(player.x + player.w / 2, player.y + player.h / 2);
+  return isLoggedIn && !isDead && !isDying && !inActiveDuel && !isSpectating && isPointInAfkZone(player.x + player.w / 2, player.y + player.h / 2);
 }
 
 function isPlayerInDuelBox() {
@@ -818,7 +881,6 @@ function ensureInventoryShape(acct) {
   const cleanPets = Array.isArray(acct.pets) ? acct.pets.slice(0, MAX_PETS) : [];
   const lvl = Math.max(1, Math.floor(Number(acct.level) || 1));
 
-  // Only unlock gear from saved permanent unlocks + player's earned level (never from dropped items!)
   const unlockSet = new Set(
     (Array.isArray(acct.unlockedWeapons) ? acct.unlockedWeapons : []).filter((id) => {
       const def = ITEM_DEFS[id];
@@ -989,7 +1051,7 @@ function updateCoinsUI() {
 
 function updateStatusBadgesUI() {
   const rem = getCombatRemainingSec();
-  if (rem > 0 && isLoggedIn && !isDead && !isDying && !inActiveDuel) {
+  if (rem > 0 && isLoggedIn && !isDead && !isDying && !inActiveDuel && !isSpectating) {
     combatBadgeEl.classList.remove('hidden');
     combatBadgeEl.textContent = `Combat: ${rem}s (No Safe Zone)`;
   } else {
@@ -1006,6 +1068,7 @@ function updateStatusBadgesUI() {
 
   updateServerButtonUI();
   updateDuelBannerUI();
+  updateSpectatorUI();
 }
 
 function syncBlockButtonUI() {
@@ -1027,7 +1090,9 @@ function syncBlockButtonUI() {
 }
 
 function renderQuestTrackerUI() {
-  const show = Boolean(isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying && !inActiveDuel && activeQuest);
+  const show = Boolean(
+    isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying && !inActiveDuel && !isSpectating && activeQuest
+  );
   if (!show || !QUEST_DEFS[activeQuest.id]) {
     questTrackerEl.classList.add('hidden');
     return;
@@ -1182,7 +1247,7 @@ function renderPetPanel() {
 }
 
 function activateHotbarSlot(slotIdx) {
-  if (!isLoggedIn || isDead || isDying || authOpen || duelModal.isOpen() || !hasChosenClass) return;
+  if (!isLoggedIn || isDead || isDying || authOpen || duelModal.isOpen() || isSpectating || !hasChosenClass) return;
   const uid = player.hotbar?.[slotIdx];
   if (!uid) return;
   const entry = player.inventory.find((i) => i.uid === uid);
@@ -1206,7 +1271,15 @@ function activateHotbarSlot(slotIdx) {
 }
 
 function renderHotbarUI() {
-  const show = isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying && !storeMenuOpen && !duelModal.isOpen();
+  const show =
+    isLoggedIn &&
+    hasChosenClass &&
+    !authOpen &&
+    !isDead &&
+    !isDying &&
+    !storeMenuOpen &&
+    !duelModal.isOpen() &&
+    !isSpectating;
   hotbarEl.classList.toggle('hidden', !show);
   if (!show) return;
 
@@ -1452,8 +1525,8 @@ async function fetchAndRenderServers() {
           setServerMenuOpen(false);
           return;
         }
-        if (inActiveDuel || duelModal.isOpen()) {
-          setServerMsg('Cannot switch servers during a duel.', true);
+        if (inActiveDuel || duelModal.isOpen() || isSpectating) {
+          setServerMsg('Leave spectator / duel before switching servers.', true);
           return;
         }
         if (isInCombat()) {
@@ -1510,8 +1583,8 @@ async function fetchAndRenderServers() {
 }
 
 function setServerMenuOpen(open) {
-  if (open && (inActiveDuel || duelModal.isOpen())) {
-    spawnPopup(player.x + player.w / 2, player.y - 42, 'NO SERVER SWITCH IN DUEL', '#f87171');
+  if (open && (inActiveDuel || duelModal.isOpen() || isSpectating)) {
+    spawnPopup(player.x + player.w / 2, player.y - 42, 'LEAVE DUEL / SPECTATOR FIRST', '#f87171');
     return;
   }
   if (open && isInCombat()) {
@@ -1634,7 +1707,7 @@ function publishPlayerState(force = false) {
 }
 
 function publishProjectile(proj) {
-  if (isDead || isDying || isBlockingNow()) return;
+  if (isDead || isDying || isBlockingNow() || isSpectating) return;
   if (!inActiveDuel && (isSpawnProtected() || isPlayerInSafeZone())) return;
   sendWs({
     type: 'projectile', kind: proj.kind, x: proj.x, y: proj.y, vx: proj.vx, vy: proj.vy, angle: proj.angle,
@@ -1644,7 +1717,7 @@ function publishProjectile(proj) {
 }
 
 function publishHitToPlayer(rpId, rp, rawAmount, damageType, hitKind = 'projectile') {
-  if (isDead || isDying || !rpId || rpId === clientId || (hitKind === 'melee' && isBlockingNow())) return;
+  if (isDead || isDying || isSpectating || !rpId || rpId === clientId || (hitKind === 'melee' && isBlockingNow())) return;
   if (inActiveDuel) {
     if (rpId !== duelOpponentId) return;
   } else {
@@ -1662,7 +1735,7 @@ function publishHitToPlayer(rpId, rp, rawAmount, damageType, hitKind = 'projecti
 }
 
 function publishPetHit(ownerId, pet, rawAmount, damageType, hitKind = 'projectile') {
-  if (!ownerId || ownerId === clientId || !pet || isDead || isDying || (hitKind === 'melee' && isBlockingNow())) return;
+  if (!ownerId || ownerId === clientId || !pet || isDead || isDying || isSpectating || (hitKind === 'melee' && isBlockingNow())) return;
   if (inActiveDuel) {
     if (ownerId !== duelOpponentId) return;
   } else {
@@ -1677,7 +1750,7 @@ function publishPetHit(ownerId, pet, rawAmount, damageType, hitKind = 'projectil
 }
 
 function publishMobHit(mob, rawAmount, damageType, hitKind = 'projectile') {
-  if (inActiveDuel || !mob || !mob.alive || isDead || isDying || isSpawnProtected() || isPlayerInSafeZone() || (hitKind === 'melee' && isBlockingNow())) return;
+  if (inActiveDuel || isSpectating || !mob || !mob.alive || isDead || isDying || isSpawnProtected() || isPlayerInSafeZone() || (hitKind === 'melee' && isBlockingNow())) return;
   tagCombat();
   const hitId = `mh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const dmg = Math.max(0, Math.round(rawAmount * 10) / 10);
@@ -1703,8 +1776,10 @@ function disconnectArenaSocket() {
   inActiveDuel = false;
   duelDefeatSent = false;
   duelOpponentId = '';
+  isSpectating = false;
   duelModal.close(true);
   updateDuelBannerUI();
+  updateSpectatorUI();
 }
 
 function connectArenaSocket() {
@@ -1777,9 +1852,13 @@ function connectArenaSocket() {
     if (msg.type === 'arena_meta') {
       arenaQueueCount = Number(msg.queueCount) || 0;
       arenaBusy = Boolean(msg.busy);
+      if (!arenaBusy && isSpectating) {
+        exitSpectatorMode(true, 'ARENA MATCH ENDED');
+      }
       return;
     }
     if (msg.type === 'duel_state') {
+      if (isSpectating) exitSpectatorMode(false);
       closeSubMenus();
       duelModal.updateState(msg, clientId);
       refreshCursorState();
@@ -1792,6 +1871,7 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'duel_start') {
+      if (isSpectating) exitSpectatorMode(false);
       closeSubMenus();
       duelModal.close(true);
       clearTransientCombatState();
@@ -2029,7 +2109,7 @@ function connectArenaSocket() {
     if (msg.type === 'projectile') { projectiles.push({ ...msg, ownerId: msg.ownerId, inDuel: Boolean(msg.inDuel), pierceLeft: Number(msg.pierceLeft) || 0, hitMobIds: [], hitPetIds: [], traveled: Number(msg.traveled) || 0 }); return; }
     if (msg.type === 'hit') {
       const duelHitOk = Boolean(inActiveDuel && msg.inDuel);
-      const openHitOk = Boolean(!inActiveDuel && !isSpawnProtected() && !isPlayerInSafeZone());
+      const openHitOk = Boolean(!inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone());
       if (msg.targetId === clientId && !isDead && !isDying && (duelHitOk || openHitOk)) {
         if (!duelHitOk) tagCombat();
         const result = applyDamageToPlayer(Number(msg.amount) || 1, msg.damageType === 'magical' ? 'magical' : 'physical', String(msg.attackerId || ''), String(msg.attackerName || 'Opponent'));
@@ -2064,7 +2144,7 @@ function connectArenaSocket() {
       }
       return;
     }
-    if (msg.type === 'mob_hit') { if (!isDead && !isDying && !inActiveDuel && !isSpawnProtected() && !isPlayerInSafeZone()) { tagCombat(); applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob')); publishPlayerState(true); } return; }
+    if (msg.type === 'mob_hit') { if (!isDead && !isDying && !inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone()) { tagCombat(); applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob')); publishPlayerState(true); } return; }
     if (msg.type === 'coin_spawn') { upsertCoin(msg.coin); return; }
     if (msg.type === 'coin_remove') { droppedCoins.delete(msg.coinId); return; }
     if (msg.type === 'coin_picked') {
@@ -2090,7 +2170,8 @@ function connectArenaSocket() {
   socket.onclose = (event) => {
     if (ws !== socket) return;
     wsConnected = false; setPingDisplay(null);
-    inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; duelModal.close(true); updateDuelBannerUI();
+    inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; isSpectating = false; duelModal.close(true);
+    updateDuelBannerUI(); updateSpectatorUI();
     if (event.code === 4001) { wsKicked = true; setAuthError('Signed in on another device.'); setAuthOpen(true); updateLobbyStatus(); return; }
     if (document.visibilityState === 'visible' && isLoggedIn && profile?.username) wsReconnectTimer = setTimeout(connectArenaSocket, 1200);
     updateLobbyStatus();
@@ -2149,10 +2230,11 @@ function syncHudClassInfo() {
 
 function refreshCursorState() {
   const w = getActiveWeapon();
-  document.body.classList.toggle('playing-ranged', !isAnyMenuOpen() && !touchMode && !isMeleeWeapon(w));
-  tabletControls.classList.toggle('hidden', !touchMode || isAnyMenuOpen());
+  const lockedUI = isAnyMenuOpen() || isSpectating;
+  document.body.classList.toggle('playing-ranged', !lockedUI && !touchMode && !isMeleeWeapon(w));
+  tabletControls.classList.toggle('hidden', !touchMode || lockedUI);
   renderHotbarUI(); renderQuestTrackerUI();
-  if (isAnyMenuOpen()) {
+  if (lockedUI) {
     input.up = false; input.down = false; input.left = false; input.right = false; input.attack = false;
     player.chargeSec = 0; aimStickPulled = false; touchAimActive = false;
   }
@@ -2167,8 +2249,8 @@ function closeSubMenus() {
 }
 
 function setAuthOpen(open) {
-  if (open && inActiveDuel) {
-    spawnPopup(player.x + player.w / 2, player.y - 38, 'FINISH DUEL FIRST', '#f87171');
+  if (open && (inActiveDuel || isSpectating)) {
+    spawnPopup(player.x + player.w / 2, player.y - 38, 'LEAVE DUEL / SPECTATOR FIRST', '#f87171');
     return;
   }
   authOpen = Boolean(open || !isLoggedIn);
@@ -2187,7 +2269,7 @@ function setAuthOpen(open) {
 }
 
 function setInventoryOpen(open) {
-  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || duelModal.isOpen() || !hasChosenClass) {
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || duelModal.isOpen() || isSpectating || !hasChosenClass) {
     closeSubMenus(); refreshCursorState(); return;
   }
   const next = Boolean(open);
@@ -2198,7 +2280,7 @@ function setInventoryOpen(open) {
 }
 
 function setStoreOpen(open, shopId = 'weapon_shop') {
-  if (open && (inActiveDuel || duelModal.isOpen())) return;
+  if (open && (inActiveDuel || duelModal.isOpen() || isSpectating)) return;
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
     closeSubMenus(); refreshCursorState(); return;
   }
@@ -2213,7 +2295,7 @@ function setStoreOpen(open, shopId = 'weapon_shop') {
 }
 
 function setQuestOpen(open) {
-  if (open && (inActiveDuel || duelModal.isOpen())) return;
+  if (open && (inActiveDuel || duelModal.isOpen() || isSpectating)) return;
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
     closeSubMenus(); refreshCursorState(); return;
   }
@@ -2226,8 +2308,8 @@ function setQuestOpen(open) {
 }
 
 function setClassMenuOpen(open, fromLogin = false) {
-  if (open && (inActiveDuel || duelModal.isOpen())) {
-    spawnPopup(player.x + player.w / 2, player.y - 38, 'LOCKED IN DUEL', '#f87171');
+  if (open && (inActiveDuel || duelModal.isOpen() || isSpectating)) {
+    spawnPopup(player.x + player.w / 2, player.y - 38, 'LEAVE DUEL / SPECTATOR FIRST', '#f87171');
     return;
   }
   if (open && !fromLogin && hasChosenClass && isInCombat()) {
@@ -2284,7 +2366,7 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0;
   input.block = false; input.attack = false;
   isDying = false; isDead = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0;
-  inActiveDuel = false; duelDefeatSent = false; duelOpponentId = '';
+  inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; isSpectating = false;
   deathMenuEl.classList.add('hidden'); isLoggedIn = true; resetPasswordMode = false; needGoogleReverifyForReset = false;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; clearLockoutState(); persistAccount(acct);
   updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
@@ -2384,7 +2466,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
 
 switchAccountBtn.addEventListener('click', () => {
   disconnectArenaSocket(); window.google?.accounts?.id?.disableAutoSelect?.(); clearTransientCombatState();
-  wsKicked = false; serverOutdated = false; isLoggedIn = false; isDying = false; isDead = false;
+  wsKicked = false; serverOutdated = false; isLoggedIn = false; isDying = false; isDead = false; isSpectating = false;
   activeQuest = null; completedQuests = []; pets = []; unlockedWeapons = []; closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
   profile = null; pendingGoogleAccount = null; freshGoogleVerified = false; resetPasswordMode = false; needGoogleReverifyForReset = false;
   remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); localStorage.removeItem(ACTIVE_SESSION_KEY);
@@ -2395,7 +2477,7 @@ closeAuthBtn.addEventListener('click', () => { if (isLoggedIn) { wsKicked = fals
 
 document.querySelectorAll('.class-card').forEach((card) => {
   card.addEventListener('click', () => {
-    if (!isLoggedIn || authOpen || isDead || isDying || inActiveDuel || duelModal.isOpen() || !profile) return;
+    if (!isLoggedIn || authOpen || isDead || isDying || inActiveDuel || duelModal.isOpen() || isSpectating || !profile) return;
     if (hasChosenClass && !classMenuFromLogin && isInCombat()) { setClassMenuOpen(false); spawnPopup(player.x + player.w / 2, player.y - 38, `LOCKED (${getCombatRemainingSec()}s)`, '#f87171'); return; }
     const id = card.dataset.class; if (!CLASSES[id]) return;
     const isInitialPick = !hasChosenClass, isSameReturningClass = hasChosenClass && id === activeClass.id && player.inventory.length > 0;
@@ -2422,11 +2504,12 @@ closeMenuBtn.addEventListener('click', () => { if (hasChosenClass) setClassMenuO
 openClassBtn.addEventListener('click', () => setClassMenuOpen(true, false));
 openAuthBtn.addEventListener('click', () => setAuthOpen(true));
 duelForfeitBtn?.addEventListener('click', () => { if (inActiveDuel) sendWs({ type: 'duel_leave' }); });
-interactPromptEl.addEventListener('click', () => { if (isAnyMenuOpen() || inActiveDuel) return; if (nearShop) setStoreOpen(true, nearShop.id); else if (nearQuestMaster) setQuestOpen(true); });
+leaveSpectatorBtn?.addEventListener('click', () => exitSpectatorMode(true, 'EXITED SPECTATOR MODE'));
+interactPromptEl.addEventListener('click', () => { if (isAnyMenuOpen() || inActiveDuel || isSpectating) return; if (nearShop) setStoreOpen(true, nearShop.id); else if (nearQuestMaster) setQuestOpen(true); });
 
 respawnBtn.addEventListener('click', () => {
   if (!isLoggedIn || !isDead) return;
-  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; afkElapsedSec = 0; player.webHp = 0; deathMenuEl.classList.add('hidden');
+  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; deathMenuEl.classList.add('hidden');
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y; player.vx = 0; player.vy = 0; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; player.blockTimer = 0; player.blockCooldownTimer = 0;
   input.block = false; input.attack = false; aimStickPulled = false; lastAttackerId = ''; lastAttackerName = ''; lastAttackerAt = 0;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
@@ -2439,7 +2522,7 @@ respawnBtn.addEventListener('click', () => {
   spawnPopup(player.x + player.w / 2, player.y - 38, 'RESPAWNED IN TOWN', '#38bdf8');
 });
 
-function triggerBlock() { if (isAnyMenuOpen() || wsKicked || isDead || isDying || player.blockTimer > 0 || player.blockCooldownTimer > 0) return; player.blockTimer = BLOCK_DURATION_SEC; input.block = true; input.attack = false; player.chargeSec = 0; aimStickPulled = false; syncBlockButtonUI(); publishPlayerState(true); }
+function triggerBlock() { if (isAnyMenuOpen() || isSpectating || wsKicked || isDead || isDying || player.blockTimer > 0 || player.blockCooldownTimer > 0) return; player.blockTimer = BLOCK_DURATION_SEC; input.block = true; input.attack = false; player.chargeSec = 0; aimStickPulled = false; syncBlockButtonUI(); publishPlayerState(true); }
 
 // --- Dual-Stick Touch Controls ---
 function setupTouchJoystick(el, knobEl, onMove, onEnd) {
@@ -2458,14 +2541,14 @@ function setupTouchJoystick(el, knobEl, onMove, onEnd) {
   el.addEventListener('touchend', endStick); el.addEventListener('touchcancel', endStick);
 }
 
-setupTouchJoystick(document.getElementById('move-joystick'), document.getElementById('move-joystick-knob'), (nx, ny) => { input.left = nx < -0.25; input.right = nx > 0.25; input.up = ny < -0.25; input.down = ny > 0.25; }, () => { input.left = false; input.right = false; input.up = false; input.down = false; });
+setupTouchJoystick(document.getElementById('move-joystick'), document.getElementById('move-joystick-knob'), (nx, ny) => { if (isSpectating) return; input.left = nx < -0.25; input.right = nx > 0.25; input.up = ny < -0.25; input.down = ny > 0.25; }, () => { input.left = false; input.right = false; input.up = false; input.down = false; });
 setupTouchJoystick(document.getElementById('aim-joystick'), document.getElementById('aim-joystick-knob'), (_nx, _ny, dist, angle) => {
-  if (dist <= 6) return; touchAimAngle = angle; player.aimAngle = angle; hasTouchAimed = true; touchAimActive = true;
+  if (dist <= 6 || isSpectating) return; touchAimAngle = angle; player.aimAngle = angle; hasTouchAimed = true; touchAimActive = true;
   player.facing = Math.abs(Math.cos(angle)) >= Math.abs(Math.sin(angle)) ? (Math.cos(angle) < 0 ? 'left' : 'right') : (Math.sin(angle) < 0 ? 'up' : 'down');
   if (isDead || isDying || isBlockingNow() || (!inActiveDuel && (isSpawnProtected() || isPlayerInSafeZone()))) { input.attack = false; aimStickPulled = false; return; }
   if (dist > 10) { aimStickPulled = true; const w = getActiveWeapon(); input.attack = isMeleeWeapon(w) || isBowWeapon(w); }
 }, () => {
-  if (aimStickPulled && !isAnyMenuOpen() && !isDead && !isDying && !isBlockingNow() && (inActiveDuel || (!isSpawnProtected() && !isPlayerInSafeZone()))) {
+  if (aimStickPulled && !isAnyMenuOpen() && !isSpectating && !isDead && !isDying && !isBlockingNow() && (inActiveDuel || (!isSpawnProtected() && !isPlayerInSafeZone()))) {
     const w = getActiveWeapon();
     if (isBowWeapon(w) && player.cooldownTimer <= 0 && player.chargeSec > 0) fireArrow(player.chargeSec);
     else if (isStaffWeapon(w) && player.cooldownTimer <= 0) castStaffSpell();
@@ -2502,7 +2585,7 @@ function startPlayerDeath(killerId, killerName) {
     keptInventory.push(entry);
   }
   const keptIds = new Set(keptInventory.map((i) => i.uid));
-  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; afkElapsedSec = 0; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
+  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
   player.hp = 0; player.vx = 0; player.vy = 0; player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false; aimStickPulled = false;
   player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
   player.inventory = keptInventory; player.equipped = { weapon: keptIds.has(player.equipped.weapon) ? player.equipped.weapon : null, armor: keptIds.has(player.equipped.armor) ? player.equipped.armor : null }; player.hotbar = player.hotbar.map((uid) => (uid && keptIds.has(uid) ? uid : null));
@@ -2512,7 +2595,7 @@ function startPlayerDeath(killerId, killerName) {
 }
 
 function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = '', attackerName = '') {
-  if (isDead || isDying) return { finalDamage: 0, blockedPct: 0, died: false };
+  if (isDead || isDying || isSpectating) return { finalDamage: 0, blockedPct: 0, died: false };
   if (!inActiveDuel && isPlayerInSafeZone()) return { finalDamage: 0, blockedPct: 0, died: false };
   if (!inActiveDuel && isSpawnProtected()) { spawnPopup(player.x + player.w / 2, player.y - 34, 'SHIELDED', '#38bdf8'); return { finalDamage: 0, blockedPct: 0, died: false }; }
   const armor = getActiveArmor(); let finalDamage = rawAmount * (1 - (damageType === 'magical' ? armor.magicalReduction || 0 : armor.physicalReduction || 0)); let blockedPct = 0;
@@ -2538,7 +2621,8 @@ function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = ''
 const keyMap = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
-    if (duelModal.isOpen()) sendWs({ type: 'duel_leave' });
+    if (isSpectating) exitSpectatorMode(true, 'EXITED SPECTATOR MODE');
+    else if (duelModal.isOpen()) sendWs({ type: 'duel_leave' });
     else if (invMenuOpen) setInventoryOpen(false);
     else if (storeMenuOpen) setStoreOpen(false);
     else if (questMenuOpen) setQuestOpen(false);
@@ -2546,6 +2630,7 @@ window.addEventListener('keydown', (e) => {
     else if (classMenuOpen && hasChosenClass) setClassMenuOpen(false);
     return;
   }
+  if (isSpectating) return;
   if (e.code === 'KeyE' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) {
     if (storeMenuOpen) setStoreOpen(false);
     else if (questMenuOpen) setQuestOpen(false);
@@ -2567,7 +2652,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => { if (keyMap[e.code]) input[keyMap[e.code]] = false; if (e.code === 'Space') input.attack = false; });
 window.addEventListener('mousemove', (e) => { const r = canvas.getBoundingClientRect(); mouseWorldX = (e.clientX - r.left - viewTransform.offsetX) / viewTransform.scale; mouseWorldY = (e.clientY - r.top - viewTransform.offsetY) / viewTransform.scale; });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-canvas.addEventListener('mousedown', (e) => { if (isAnyMenuOpen() || wsKicked) return; if (e.button === 0 && !isBlockingNow()) input.attack = true; if (e.button === 2) triggerBlock(); });
+canvas.addEventListener('mousedown', (e) => { if (isAnyMenuOpen() || isSpectating || wsKicked) return; if (e.button === 0 && !isBlockingNow()) input.attack = true; if (e.button === 2) triggerBlock(); });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) input.attack = false; });
 
 function resizeCanvas() {
@@ -2590,7 +2675,6 @@ function getObstacleBoxes() {
     ...RUIN_PILLARS,
     ...ROCKS.map((r) => getHitbox(r)),
   ];
-  // Enclosed Duel Arena blocks non-duelists from entering
   if (!inActiveDuel) {
     list.push({ x: ARENA_ZONE.x, y: ARENA_ZONE.y, w: ARENA_ZONE.w, h: ARENA_ZONE.h });
   }
@@ -2601,7 +2685,7 @@ function getAttackBox() { const cx = player.x + player.w / 2, cy = player.y + pl
 function getShotAngle() { return touchMode && hasTouchAimed ? touchAimAngle : player.aimAngle; }
 
 function fireArrow(chargeSec) {
-  const w = getActiveWeapon(); if (!isBowWeapon(w) || isDead || isDying || isBlockingNow() || (!inActiveDuel && (isSpawnProtected() || isPlayerInSafeZone()))) return;
+  const w = getActiveWeapon(); if (!isBowWeapon(w) || isDead || isDying || isBlockingNow() || isSpectating || (!inActiveDuel && (isSpawnProtected() || isPlayerInSafeZone()))) return;
   const maxC = w.maxChargeSec || 2.5, clamped = Math.min(maxC, Math.max(0, chargeSec)), dmg = Math.round(w.damage * (1 + clamped * 0.08) * 100) / 100;
   if (player.webHp > 0) { damageOwnWeb(dmg); player.cooldownTimer = w.cooldown; return; }
   const shotAngle = getShotAngle(), speed = 360 + (clamped / maxC) * 260;
@@ -2610,12 +2694,108 @@ function fireArrow(chargeSec) {
 }
 
 function castStaffSpell() {
-  const w = getActiveWeapon(); if (!isStaffWeapon(w) || isDead || isDying || isBlockingNow() || (!inActiveDuel && (isSpawnProtected() || isPlayerInSafeZone()))) return;
+  const w = getActiveWeapon(); if (!isStaffWeapon(w) || isDead || isDying || isBlockingNow() || isSpectating || (!inActiveDuel && (isSpawnProtected() || isPlayerInSafeZone()))) return;
   if (player.webHp > 0) { damageOwnWeb(w.damage); player.cooldownTimer = w.cooldown; return; }
   const shotAngle = getShotAngle();
   const kind = w.projectileKind || 'arcane_bolt';
   const proj = { kind, inDuel: inActiveDuel, x: player.x + player.w / 2 + Math.cos(shotAngle) * 14, y: player.y + 20 + Math.sin(shotAngle) * 14, vx: Math.cos(shotAngle) * 335, vy: Math.sin(shotAngle) * 335, angle: shotAngle, damage: w.damage, damageType: 'magical', radius: 7, splashRadius: w.splashRadius || 0, pierceLeft: 0, hitMobIds: [], hitPetIds: [], traveled: 0, maxDist: w.range };
   projectiles.push(proj); publishProjectile(proj); player.cooldownTimer = w.cooldown;
+}
+
+function updateProjectiles(dt, shieldedNow) {
+  const dummyHurt = getHurtbox(dummy), obstacles = getObstacleBoxes(), playerHurt = getHurtbox(player);
+  for (let i = projectiles.length - 1; i >= 0; i -= 1) {
+    const pr = projectiles[i], prevX = pr.x, prevY = pr.y;
+    pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.traveled += Math.hypot(pr.vx * dt, pr.vy * dt);
+    const own = !pr.ownerId || pr.ownerId === clientId;
+    const isMobProj = typeof pr.ownerId === 'string' && pr.ownerId.startsWith('mob:');
+    const isSpell = pr.kind !== 'arrow';
+
+    // Duel projectiles live strictly inside the Arena walls; normal projectiles stop at Safe Zone
+    if (pr.inDuel) {
+      const outArena =
+        pr.x < ARENA_ZONE.x + 14 ||
+        pr.x > ARENA_ZONE.x + ARENA_ZONE.w - 14 ||
+        pr.y < ARENA_ZONE.y + 14 ||
+        pr.y > ARENA_ZONE.y + ARENA_ZONE.h - 14 ||
+        pr.traveled >= pr.maxDist;
+      if (outArena) {
+        if (isSpell && pr.splashRadius) spawnBurst(pr.x, pr.y, pr.splashRadius * (own ? 1 : 0.7), getSpellColor(pr.kind));
+        if (isSpell && own) triggerSpellSplash(pr, '', '', '');
+        projectiles.splice(i, 1);
+        continue;
+      }
+      // Show visual impacts for remote duel projectiles while spectating
+      if (!own) {
+        let hitRemote = false;
+        for (const [rpId, rp] of remotePlayers.entries()) {
+          if (!rp.inDuel || rp.dead || rpId === pr.ownerId) continue;
+          if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 }, pr.radius))) {
+            if (isSpell && pr.splashRadius) spawnBurst(pr.x, pr.y, pr.splashRadius, getSpellColor(pr.kind));
+            hitRemote = true;
+            break;
+          }
+        }
+        if (hitRemote) { projectiles.splice(i, 1); continue; }
+      }
+    } else if (isPointInSafeZone(pr.x, pr.y, 0)) {
+      if (isSpell && pr.splashRadius) spawnBurst(pr.x, pr.y, pr.splashRadius * 0.6, getSpellColor(pr.kind));
+      projectiles.splice(i, 1);
+      continue;
+    }
+
+    if (isMobProj && !inActiveDuel && !isSpectating && !isDead && !isDying && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(playerHurt, pr.radius + 4))) {
+      spawnBurst(pr.x, pr.y, pr.kind === 'witch_poison' ? 28 : 18, getSpellColor(pr.kind));
+      projectiles.splice(i, 1);
+      continue;
+    }
+
+    if (own && !inActiveDuel && !isSpectating && !shieldedNow && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
+      dummy.hurtTimer = 0.14; spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${pr.damage}`, pr.damageType === 'magical' ? getSpellColor(pr.kind) : '#facc15');
+      if (isSpell) triggerSpellSplash(pr, '', '', ''); projectiles.splice(i, 1); continue;
+    }
+    if (own && !isSpectating && (inActiveDuel || !shieldedNow)) {
+      let removeProj = false;
+      for (const [rpId, rp] of remotePlayers.entries()) {
+        if (inActiveDuel && rpId !== duelOpponentId) continue;
+        if (!inActiveDuel && rp.inDuel) continue;
+        if ((inActiveDuel || !rp.spawnProtected) && !rp.dead && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 }, pr.radius))) {
+          publishHitToPlayer(rpId, rp, pr.damage, pr.damageType, 'projectile'); if (isSpell) triggerSpellSplash(pr, '', rpId, ''); removeProj = true; break;
+        }
+        for (const rpet of rp.pets || []) {
+          if (pr.hitPetIds && pr.hitPetIds.includes(rpet.id)) continue;
+          const r = (MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E).radius;
+          if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rpet.renderX ?? rpet.x) - r, y: (rpet.renderY ?? rpet.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
+            publishPetHit(rpId, rpet, pr.damage, pr.damageType, 'projectile');
+            if (isSpell) { triggerSpellSplash(pr, '', '', rpet.id); removeProj = true; break; }
+            if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitPetIds) pr.hitPetIds = []; pr.hitPetIds.push(rpet.id); spawnPopup(rpet.renderX ?? rpet.x, (rpet.renderY ?? rpet.y) - 38, 'PIERCE!', '#facc15'); }
+            else { removeProj = true; break; }
+          }
+        }
+        if (removeProj) break;
+      }
+      if (removeProj) { projectiles.splice(i, 1); continue; }
+
+      if (!inActiveDuel) {
+        for (const m of mobs.values()) {
+          if (!m.alive || (pr.hitMobIds && pr.hitMobIds.includes(m.id))) continue;
+          const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius;
+          if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
+            publishMobHit(m, pr.damage, pr.damageType, 'projectile');
+            if (isSpell) { triggerSpellSplash(pr, m.id, '', ''); removeProj = true; break; }
+            if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitMobIds) pr.hitMobIds = []; pr.hitMobIds.push(m.id); spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 38, 'PIERCE!', '#facc15'); }
+            else { removeProj = true; break; }
+          }
+        }
+        if (removeProj) { projectiles.splice(i, 1); continue; }
+      }
+    }
+    if (!pr.inDuel) {
+      const hitObs = obstacles.some((o) => segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(o, pr.radius * 0.5)));
+      const outBounds = pr.traveled >= pr.maxDist || pr.x < WORLD_BORDER.x || pr.x > WORLD_BORDER.x + WORLD_BORDER.w || pr.y < WORLD_BORDER.y || pr.y > WORLD_BORDER.y + WORLD_BORDER.h;
+      if (hitObs || outBounds) { if (isSpell && own) triggerSpellSplash(pr, '', '', ''); projectiles.splice(i, 1); }
+    }
+  }
 }
 
 // --- Smooth Interpolation for Server-Driven Pets ---
@@ -2656,6 +2836,22 @@ function update(dt) {
     updateHpUI();
   }
 
+  // Auto-enter Spectator Mode when walking onto the Duel Pad while an Arena match is live
+  if (
+    arenaBusy &&
+    !inActiveDuel &&
+    !isSpectating &&
+    !isDead &&
+    !isDying &&
+    !isAnyMenuOpen() &&
+    Date.now() >= spectatorCooldownUntil &&
+    isPlayerInDuelBox()
+  ) {
+    enterSpectatorMode();
+  } else if (isSpectating && !arenaBusy) {
+    exitSpectatorMode(true, 'ARENA MATCH ENDED');
+  }
+
   updateStatusBadgesUI();
   questCountdownTimer += dt;
   if (questCountdownTimer >= 1) {
@@ -2665,7 +2861,9 @@ function update(dt) {
       questStatusPillEl.textContent = `Refresh ${formatCountdown(getMsUntilNextQuestRefresh())}`;
     }
   }
-  const zInfo = getZoneInfo(player.x + player.w / 2, player.y + player.h / 2, inActiveDuel);
+  const zInfo = isSpectating
+    ? { label: 'SPECTATING ARENA', danger: false }
+    : getZoneInfo(player.x + player.w / 2, player.y + player.h / 2, inActiveDuel);
   zoneLabelEl.textContent = zInfo.label;
   zoneLabelEl.classList.toggle('danger', zInfo.danger);
 
@@ -2686,7 +2884,7 @@ function update(dt) {
   interpolatePets(pets, dt, petA);
 
   nearShop = null; nearQuestMaster = false;
-  if (isLoggedIn && !isDead && !isDying && !inActiveDuel) {
+  if (isLoggedIn && !isDead && !isDying && !inActiveDuel && !isSpectating) {
     const px = player.x + player.w / 2, py = player.y + player.h / 2;
     for (const shop of SHOPS) if (Math.hypot(px - shop.doorX, py - shop.doorY) <= shop.interactRadius) { nearShop = shop; break; }
     if (!nearShop && Math.hypot(px - QUEST_MASTER.standX, py - QUEST_MASTER.standY) <= QUEST_MASTER.interactRadius) nearQuestMaster = true;
@@ -2696,6 +2894,23 @@ function update(dt) {
   else { interactPromptEl.classList.add('hidden'); interactPromptEl.classList.remove('quest-prompt'); }
 
   if (isAnyMenuOpen() || wsKicked) return;
+
+  // Spectator Mode: animate arena projectiles & keep connection alive, but lock movement/combat
+  if (isSpectating) {
+    player.vx = 0;
+    player.vy = 0;
+    player.walkPhase = 0;
+    cdLabelEl.textContent = 'Spectator Mode';
+    cdLabelEl.style.color = '#38bdf8';
+    updateProjectiles(dt, true);
+    mpHeartbeatTimer += dt;
+    if (mpHeartbeatTimer >= HEARTBEAT_INTERVAL_SEC) {
+      mpHeartbeatTimer = 0;
+      publishPlayerState(true);
+    }
+    return;
+  }
+
   if (player.cooldownTimer > 0) player.cooldownTimer = Math.max(0, player.cooldownTimer - dt);
   if (dummy.hurtTimer > 0) dummy.hurtTimer = Math.max(0, dummy.hurtTimer - dt);
   if (player.blockTimer > 0) { player.blockTimer -= dt; if (player.blockTimer <= 0) { player.blockTimer = 0; input.block = false; player.blockCooldownTimer = BLOCK_COOLDOWN_SEC; publishPlayerState(true); } }
@@ -2758,85 +2973,7 @@ function update(dt) {
   } else { player.chargeSec = 0; if (player.swingTimer > 0 && (isBlockingNow() || inSafeZone)) player.swingTimer = 0; }
   player.wasAttackHeld = input.attack;
 
-  const dummyHurt = getHurtbox(dummy), obstacles = getObstacleBoxes(), playerHurt = getHurtbox(player);
-  for (let i = projectiles.length - 1; i >= 0; i -= 1) {
-    const pr = projectiles[i], prevX = pr.x, prevY = pr.y;
-    pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.traveled += Math.hypot(pr.vx * dt, pr.vy * dt);
-    const own = !pr.ownerId || pr.ownerId === clientId;
-    const isMobProj = typeof pr.ownerId === 'string' && pr.ownerId.startsWith('mob:');
-    const isSpell = pr.kind !== 'arrow';
-
-    // Duel projectiles live strictly inside the Arena walls; normal projectiles stop at Safe Zone
-    if (pr.inDuel) {
-      const outArena =
-        pr.x < ARENA_ZONE.x + 14 ||
-        pr.x > ARENA_ZONE.x + ARENA_ZONE.w - 14 ||
-        pr.y < ARENA_ZONE.y + 14 ||
-        pr.y > ARENA_ZONE.y + ARENA_ZONE.h - 14 ||
-        pr.traveled >= pr.maxDist;
-      if (outArena) {
-        if (isSpell && own) triggerSpellSplash(pr, '', '', '');
-        projectiles.splice(i, 1);
-        continue;
-      }
-    } else if (isPointInSafeZone(pr.x, pr.y, 0)) {
-      if (isSpell && pr.splashRadius) spawnBurst(pr.x, pr.y, pr.splashRadius * 0.6, getSpellColor(pr.kind));
-      projectiles.splice(i, 1);
-      continue;
-    }
-
-    if (isMobProj && !inActiveDuel && !isDead && !isDying && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(playerHurt, pr.radius + 4))) {
-      spawnBurst(pr.x, pr.y, pr.kind === 'witch_poison' ? 28 : 18, getSpellColor(pr.kind));
-      projectiles.splice(i, 1);
-      continue;
-    }
-
-    if (own && !inActiveDuel && !shieldedNow && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
-      dummy.hurtTimer = 0.14; spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${pr.damage}`, pr.damageType === 'magical' ? getSpellColor(pr.kind) : '#facc15');
-      if (isSpell) triggerSpellSplash(pr, '', '', ''); projectiles.splice(i, 1); continue;
-    }
-    if (own && (inActiveDuel || !shieldedNow)) {
-      let removeProj = false;
-      for (const [rpId, rp] of remotePlayers.entries()) {
-        if (inActiveDuel && rpId !== duelOpponentId) continue;
-        if (!inActiveDuel && rp.inDuel) continue;
-        if ((inActiveDuel || !rp.spawnProtected) && !rp.dead && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 }, pr.radius))) {
-          publishHitToPlayer(rpId, rp, pr.damage, pr.damageType, 'projectile'); if (isSpell) triggerSpellSplash(pr, '', rpId, ''); removeProj = true; break;
-        }
-        for (const rpet of rp.pets || []) {
-          if (pr.hitPetIds && pr.hitPetIds.includes(rpet.id)) continue;
-          const r = (MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E).radius;
-          if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rpet.renderX ?? rpet.x) - r, y: (rpet.renderY ?? rpet.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
-            publishPetHit(rpId, rpet, pr.damage, pr.damageType, 'projectile');
-            if (isSpell) { triggerSpellSplash(pr, '', '', rpet.id); removeProj = true; break; }
-            if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitPetIds) pr.hitPetIds = []; pr.hitPetIds.push(rpet.id); spawnPopup(rpet.renderX ?? rpet.x, (rpet.renderY ?? rpet.y) - 38, 'PIERCE!', '#facc15'); }
-            else { removeProj = true; break; }
-          }
-        }
-        if (removeProj) break;
-      }
-      if (removeProj) { projectiles.splice(i, 1); continue; }
-
-      if (!inActiveDuel) {
-        for (const m of mobs.values()) {
-          if (!m.alive || (pr.hitMobIds && pr.hitMobIds.includes(m.id))) continue;
-          const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius;
-          if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
-            publishMobHit(m, pr.damage, pr.damageType, 'projectile');
-            if (isSpell) { triggerSpellSplash(pr, m.id, '', ''); removeProj = true; break; }
-            if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitMobIds) pr.hitMobIds = []; pr.hitMobIds.push(m.id); spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 38, 'PIERCE!', '#facc15'); }
-            else { removeProj = true; break; }
-          }
-        }
-        if (removeProj) { projectiles.splice(i, 1); continue; }
-      }
-    }
-    if (!pr.inDuel) {
-      const hitObs = obstacles.some((o) => segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(o, pr.radius * 0.5)));
-      const outBounds = pr.traveled >= pr.maxDist || pr.x < WORLD_BORDER.x || pr.x > WORLD_BORDER.x + WORLD_BORDER.w || pr.y < WORLD_BORDER.y || pr.y > WORLD_BORDER.y + WORLD_BORDER.h;
-      if (hitObs || outBounds) { if (isSpell && own) triggerSpellSplash(pr, '', '', ''); projectiles.splice(i, 1); }
-    }
-  }
+  updateProjectiles(dt, shieldedNow);
 
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0), dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
   const armorSpeedMult = Number(getActiveArmor().speedMult) || 1;
@@ -2879,6 +3016,7 @@ function render(nowMs, dt) {
     afkRemainingSec: Math.max(0, AFK_COIN_INTERVAL_SEC - afkElapsedSec),
     inDuelBox: isPlayerInDuelBox(),
     inActiveDuel,
+    isSpectating,
     arenaQueueCount,
     arenaBusy,
     inCombat: isInCombat(), isDying, isDead, deathAnimElapsed,
