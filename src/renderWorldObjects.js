@@ -192,22 +192,167 @@ export function drawHighStoneWalls(c, minX, minY, maxX, maxY, timeSec) {
   }
 }
 
-// Top-right Safe Town AFK Box (awards 1 coin per minute while standing inside)
+// Square Duel Colosseum Arena inside Safe Town
+export function drawDuelArena(c, arena, isBusy, timeSec) {
+  const { x, y, w, h } = arena;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const wallT = 18;
+
+  // Outer drop shadow & heavy stone masonry walls
+  px(c, x - 6, y - 4, w + 16, h + 16, 'rgba(2, 6, 23, 0.52)');
+  px(c, x, y, w, h, '#1e293b');
+  px(c, x + 3, y + 3, w - 6, h - 6, '#475569');
+  px(c, x + 5, y + 5, w - 10, h - 10, '#64748b');
+
+  // Stone wall block detailing along perimeter
+  for (let bx = x + 6; bx < x + w - 20; bx += 28) {
+    px(c, bx, y + 5, 24, 10, '#94a3b8');
+    px(c, bx, y + 5, 24, 2, '#cbd5e1');
+    px(c, bx, y + h - 15, 24, 10, '#475569');
+    px(c, bx, y + h - 15, 24, 2, '#94a3b8');
+  }
+  for (let by = y + 20; by < y + h - 20; by += 28) {
+    px(c, x + 5, by, 10, 24, '#64748b');
+    px(c, x + 5, by, 2, 24, '#94a3b8');
+    px(c, x + w - 15, by, 10, 24, '#475569');
+    px(c, x + w - 15, by, 2, 24, '#94a3b8');
+  }
+
+  // Interior sandy colosseum floor
+  const ix = x + wallT;
+  const iy = y + wallT;
+  const iw = w - wallT * 2;
+  const ih = h - wallT * 2;
+  px(c, ix, iy, iw, ih, '#b08959');
+  px(c, ix + 2, iy + 2, iw - 4, ih - 4, '#c29b6a');
+
+  // Subtle sand tiles & scuffs
+  const tile = 32;
+  for (let sy = iy + 6; sy < iy + ih - 12; sy += tile) {
+    for (let sx = ix + 6; sx < ix + iw - 12; sx += tile) {
+      const sh = hash2D(sx * 0.13, sy * 0.17);
+      if (sh > 0.62) {
+        px(c, sx + 4, sy + 6, 18, 12, '#b88f5e');
+      } else if (sh < 0.28) {
+        px(c, sx + 8, sy + 10, 14, 10, '#cfa978');
+      }
+    }
+  }
+
+  // Crimson combat border trim inside walls
+  const trimCol = isBusy ? '#ef4444' : '#991b1b';
+  px(c, ix, iy, iw, 4, trimCol);
+  px(c, ix, iy + ih - 4, iw, 4, trimCol);
+  px(c, ix, iy, 4, ih, trimCol);
+  px(c, ix + iw - 4, iy, 4, ih, trimCol);
+
+  // Centerline & Battle Ring Emblem
+  px(c, cx - 2, iy + 24, 4, ih - 48, 'rgba(127, 29, 29, 0.35)');
+  c.save();
+  c.strokeStyle = isBusy ? 'rgba(239, 68, 68, 0.65)' : 'rgba(153, 27, 27, 0.45)';
+  c.lineWidth = 4;
+  c.beginPath();
+  c.arc(cx, cy, 74, 0, Math.PI * 2);
+  c.stroke();
+  c.strokeStyle = 'rgba(250, 204, 21, 0.45)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(cx, cy, 52, 0, Math.PI * 2);
+  c.stroke();
+  c.restore();
+
+  // P1 & P2 starting duel marks (west & east)
+  for (const [mx, col] of [[x + 116, '#38bdf8'], [x + w - 116, '#fb7185']]) {
+    px(c, mx - 18, cy - 18, 36, 36, 'rgba(15, 23, 42, 0.25)');
+    px(c, mx - 16, cy - 16, 32, 3, col);
+    px(c, mx - 16, cy + 13, 32, 3, col);
+    px(c, mx - 16, cy - 16, 3, 32, col);
+    px(c, mx + 13, cy - 16, 3, 32, col);
+  }
+
+  // East decorative iron gate facing the Duel Queue Box
+  const gy = cy - 42;
+  px(c, x + w - 20, gy, 22, 84, '#1e293b');
+  px(c, x + w - 18, gy + 4, 18, 76, isBusy ? '#7f1d1d' : '#334155');
+  for (let barY = gy + 10; barY < gy + 74; barY += 12) {
+    px(c, x + w - 16, barY, 14, 4, isBusy ? '#f87171' : '#94a3b8');
+  }
+  px(c, x + w - 20, gy - 6, 22, 8, '#facc15');
+  px(c, x + w - 20, gy + 82, 22, 8, '#facc15');
+
+  // 4 Corner stone pillars with blazing braziers
+  const corners = [
+    [x + 6, y + 6],
+    [x + w - 22, y + 6],
+    [x + 6, y + h - 22],
+    [x + w - 22, y + h - 22],
+  ];
+  for (const [bx, by] of corners) {
+    px(c, bx, by, 16, 16, '#0f172a');
+    px(c, bx + 2, by + 2, 12, 12, '#334155');
+    drawWallTorch(c, bx + 6, by + 8, timeSec, bx * 0.02 + by * 0.02);
+  }
+}
+
+// Small Duel Queue Box right outside the Arena's east gate
+export function drawDuelBox(c, box, queueCount, isInside, isBusy, timeSec) {
+  const { x, y, w, h } = box;
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+
+  const activeGlow = isBusy
+    ? 'rgba(239, 68, 68, 0.22)'
+    : isInside || queueCount > 0
+      ? `rgba(56, 189, 248, ${(0.18 + Math.sin(timeSec * 5) * 0.06).toFixed(3)})`
+      : 'rgba(248, 113, 113, 0.12)';
+  px(c, x - 6, y - 6, w + 12, h + 12, activeGlow);
+
+  // Outer border frame
+  px(c, x - 2, y - 2, w + 4, h + 4, isBusy ? '#ef4444' : isInside || queueCount > 0 ? '#38bdf8' : '#b91c1c');
+  px(c, x, y, w, h, '#1e293b');
+  px(c, x + 4, y + 4, w - 8, h - 8, '#0f172a');
+
+  // Two fighter standing pads (top & bottom inside the queue box)
+  const pad1Lit = queueCount >= 1;
+  const pad2Lit = queueCount >= 2;
+  px(c, x + 12, y + 12, w - 24, 32, pad1Lit ? '#1e3a8a' : '#1e293b');
+  px(c, x + 14, y + 14, w - 28, 28, pad1Lit ? '#2563eb' : '#334155');
+  px(c, x + 12, y + h - 44, w - 24, 32, pad2Lit ? '#7f1d1d' : '#1e293b');
+  px(c, x + 14, y + h - 42, w - 28, 28, pad2Lit ? '#dc2626' : '#334155');
+
+  // Crossed pixel swords emblem in center
+  px(c, cx - 10, cy - 10, 4, 4, '#e2e8f0');
+  px(c, cx - 6, cy - 6, 4, 4, '#e2e8f0');
+  px(c, cx - 2, cy - 2, 4, 4, '#facc15');
+  px(c, cx + 2, cy + 2, 4, 4, '#e2e8f0');
+  px(c, cx + 6, cy + 6, 4, 4, '#e2e8f0');
+  px(c, cx + 6, cy - 10, 4, 4, '#e2e8f0');
+  px(c, cx + 2, cy - 6, 4, 4, '#e2e8f0');
+  px(c, cx - 6, cy + 2, 4, 4, '#e2e8f0');
+  px(c, cx - 10, cy + 6, 4, 4, '#e2e8f0');
+
+  // Corner status beacons
+  const lampCol = isBusy ? '#ef4444' : queueCount >= 2 ? '#4ade80' : queueCount === 1 ? '#38bdf8' : '#facc15';
+  for (const [lx, ly] of [[x - 2, y - 2], [x + w - 4, y - 2], [x - 2, y + h - 4], [x + w - 4, y + h - 4]]) {
+    px(c, lx, ly, 6, 6, '#0f172a');
+    px(c, lx + 1, ly + 1, 4, 4, lampCol);
+  }
+}
+
+// Top-right Safe Town AFK Box (awards 3 coins per full 60-second minute)
 export function drawAfkBox(c, box, isInside, afkProgress, timeSec) {
   const { x, y, w, h } = box;
 
-  // Ambient golden pulse when active
   if (isInside) {
     const glowAlpha = 0.14 + Math.sin(timeSec * 4) * 0.05;
     px(c, x - 6, y - 6, w + 12, h + 12, `rgba(250, 204, 21, ${glowAlpha.toFixed(3)})`);
   }
 
-  // Outer stone/timber frame shadow & base
   px(c, x - 3, y - 2, w + 8, h + 8, 'rgba(2, 6, 23, 0.45)');
   px(c, x - 2, y - 2, w + 4, h + 4, isInside ? '#facc15' : '#451a03');
   px(c, x, y, w, h, '#3b2416');
 
-  // Checkered warm gold/amber floor tiles inside the AFK Box
   const tile = 12;
   for (let ry = y + 4; ry < y + h - 6; ry += tile) {
     for (let rx = x + 4; rx < x + w - 6; rx += tile) {
@@ -222,7 +367,6 @@ export function drawAfkBox(c, box, isInside, afkProgress, timeSec) {
     }
   }
 
-  // Inner golden carpet rug centerpiece with coin emblem
   const rx = x + 16;
   const ry = y + 16;
   const rw = w - 32;
@@ -231,7 +375,6 @@ export function drawAfkBox(c, box, isInside, afkProgress, timeSec) {
   px(c, rx, ry, rw, rh, '#7f1d1d');
   px(c, rx + 2, ry + 2, rw - 4, rh - 4, '#991b1b');
 
-  // Center spinning pixel coin inlay on rug
   const coinW = Math.floor((timeSec * 4) % 4) === 2 ? 4 : 8;
   const cx = x + w / 2;
   const cy = y + h / 2 - 2;
@@ -239,11 +382,9 @@ export function drawAfkBox(c, box, isInside, afkProgress, timeSec) {
   px(c, cx - coinW / 2, cy - 4, coinW, 8, '#fbbf24');
   px(c, cx - Math.max(1, coinW / 2 - 1), cy - 2, Math.max(2, coinW - 2), 2, '#fef9c3');
 
-  // Open entrance welcome step on the bottom side
   px(c, cx - 16, y + h - 4, 32, 6, '#92400e');
   px(c, cx - 14, y + h - 3, 28, 3, '#facc15');
 
-  // Decorative mini overflowing coin chest in the top-right corner of the box
   const chX = x + w - 18;
   const chY = y + 5;
   px(c, chX, chY, 13, 10, '#27170e');
@@ -252,7 +393,6 @@ export function drawAfkBox(c, box, isInside, afkProgress, timeSec) {
   px(c, chX + 3, chY, 7, 2, '#fef08a');
   px(c, chX + 5, chY + 4, 3, 3, '#facc15');
 
-  // 4 Corner wooden posts with glowing golden lanterns
   const posts = [
     [x - 2, y - 4],
     [x + w - 4, y - 4],
@@ -266,11 +406,10 @@ export function drawAfkBox(c, box, isInside, afkProgress, timeSec) {
     px(c, pxPos + 1, pyPos - 2, 4, 4, glow);
   }
 
-  // Rising golden sparkles & 60-second fill bar along bottom border while inside
   if (isInside) {
     for (let i = 0; i < 4; i += 1) {
       const prog = (timeSec * 0.75 + i * 0.25) % 1;
-      const sx = x + 14 + i * 22 + Math.round(Math.sin(timeSec * 4 + i) * 3);
+      const sx = x + 14 + i * 24 + Math.round(Math.sin(timeSec * 4 + i) * 3);
       const sy = y + h - 14 - Math.round(prog * 34);
       px(c, sx, sy, 3, 3, '#fef08a');
     }

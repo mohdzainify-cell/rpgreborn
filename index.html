@@ -29,6 +29,12 @@
       <div id="poison-badge" class="poison-badge hidden">POISONED: 6s</div>
     </div>
 
+    <!-- Live Duel Top-Center Banner -->
+    <div id="duel-live-banner" class="duel-live-banner hidden">
+      <span id="duel-live-text">DUEL LIVE</span>
+      <button type="button" id="duel-forfeit-btn" class="duel-forfeit-btn">Forfeit</button>
+    </div>
+
     <button type="button" id="interact-prompt" class="interact-prompt hidden">
       Press <strong>E</strong> to interact
     </button>
@@ -78,6 +84,75 @@
         <p id="death-killer" class="death-killer">Defeated in the wilderness.</p>
         <p id="death-loss" class="death-loss">Kept 75% XP, 75% coins &amp; gear · Dropped potions</p>
         <button type="button" id="respawn-btn" class="hud-btn danger-primary">Respawn in Town (3s Shield)</button>
+      </div>
+    </div>
+
+    <!-- Duel Challenge & Betting Modal -->
+    <div id="duel-menu" class="modal-backdrop hidden">
+      <div class="modal-card duel-modal">
+        <div id="duel-banner" class="duel-banner">DUEL CHALLENGE</div>
+
+        <div class="duel-fighters-row">
+          <div id="duel-p1-card" class="duel-fighter-card">
+            <div class="duel-card-top">
+              <span id="duel-p1-name" class="duel-fighter-name">Player 1</span>
+              <span id="duel-p1-tag" class="duel-role-tag me">YOU</span>
+            </div>
+            <div class="duel-preview-wrap">
+              <canvas id="duel-p1-canvas" width="128" height="128"></canvas>
+            </div>
+            <div id="duel-p1-meta" class="duel-fighter-meta">Swordsman · LVL 1 · 100 HP</div>
+            <div id="duel-p1-gear" class="duel-fighter-gear">Wooden Sword | Leather</div>
+            <div class="duel-card-foot">
+              <span id="duel-p1-coins" class="duel-fighter-coins">Coins: 0</span>
+              <span id="duel-p1-status" class="duel-ready-pill">NOT READY</span>
+            </div>
+          </div>
+
+          <div class="duel-vs-badge">VS</div>
+
+          <div id="duel-p2-card" class="duel-fighter-card">
+            <div class="duel-card-top">
+              <span id="duel-p2-name" class="duel-fighter-name">Player 2</span>
+              <span id="duel-p2-tag" class="duel-role-tag opp">OPPONENT</span>
+            </div>
+            <div class="duel-preview-wrap">
+              <canvas id="duel-p2-canvas" width="128" height="128"></canvas>
+            </div>
+            <div id="duel-p2-meta" class="duel-fighter-meta">Swordsman · LVL 1 · 100 HP</div>
+            <div id="duel-p2-gear" class="duel-fighter-gear">Wooden Sword | Leather</div>
+            <div class="duel-card-foot">
+              <span id="duel-p2-coins" class="duel-fighter-coins">Coins: 0</span>
+              <span id="duel-p2-status" class="duel-ready-pill">NOT READY</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="duel-bet-section">
+          <button type="button" id="duel-bet-toggle" class="duel-bet-toggle-btn">
+            Betting Mode: OFF (Click to Bet)
+          </button>
+
+          <div id="duel-bet-controls" class="duel-bet-controls hidden">
+            <div class="duel-bet-input-row">
+              <label for="duel-bet-input">Wager (Coins each):</label>
+              <input id="duel-bet-input" type="number" min="0" step="1" value="0" />
+              <button type="button" id="duel-bet-apply" class="hud-btn primary">Set Bet</button>
+            </div>
+            <div id="duel-bet-presets" class="duel-bet-presets"></div>
+          </div>
+
+          <p id="duel-bet-summary" class="duel-bet-summary">
+            Friendly Duel (0 Coins) · Winner gets glory, loser keeps all items &amp; XP!
+          </p>
+        </div>
+
+        <p id="duel-msg" class="inv-msg" style="text-align:center; margin:6px 0;"></p>
+
+        <div class="hud-row">
+          <button type="button" id="duel-ready-btn" class="hud-btn primary">Ready to Fight</button>
+          <button type="button" id="duel-leave-btn" class="hud-btn">Leave / Cancel</button>
+        </div>
       </div>
     </div>
 
@@ -138,7 +213,6 @@
           <div class="shop-stage">
             <canvas id="shop-scene-canvas" width="640" height="360"></canvas>
 
-            <!-- Only arrows & counter overlay the canvas during browse mode -->
             <div id="shop-browse-panel" class="shop-browse-overlay hidden">
               <button type="button" id="shop-prev-btn" class="shop-arrow-btn left" aria-label="Previous Item">&#9664;</button>
               <button type="button" id="shop-next-btn" class="shop-arrow-btn right" aria-label="Next Item">&#9654;</button>
@@ -146,7 +220,6 @@
             </div>
           </div>
 
-          <!-- Separate info pane sits below canvas (portrait/PC) or beside it (landscape mobile) -->
           <div class="shop-info-pane">
             <div id="shop-greeting-panel" class="shop-greeting-box">
               <div id="shop-keeper-name" class="shop-keeper-tag">Garrick the Forgemaster</div>

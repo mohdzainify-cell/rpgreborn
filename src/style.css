@@ -93,6 +93,12 @@ body.playing-ranged #game-canvas {
   background: #2563eb;
 }
 
+.hud-btn.unready {
+  background: #15803d;
+  border-color: #4ade80;
+  color: #ffffff;
+}
+
 .hud-btn.danger-primary {
   background: #b91c1c;
   border-color: #f87171;
@@ -263,6 +269,43 @@ body.playing-ranged #game-canvas {
   }
 }
 
+/* --- Live Duel Banner (Top Center during active fight) --- */
+.duel-live-banner {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(127, 29, 29, 0.94);
+  border: 2px solid #facc15;
+  color: #fef08a;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+}
+
+.duel-forfeit-btn {
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #fca5a5;
+  background: #7f1d1d;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.duel-forfeit-btn:hover {
+  background: #b91c1c;
+}
+
 /* --- Interact Prompt & Bottom Hotbar --- */
 .interact-prompt {
   position: fixed;
@@ -386,6 +429,262 @@ body.playing-ranged #game-canvas {
 .modal-card h2 {
   margin: 0 0 6px;
   font-size: 18px;
+}
+
+/* --- Duel Challenge & Betting Modal --- */
+.duel-modal {
+  max-width: 640px;
+  border: 2px solid #b45309;
+}
+
+.duel-banner {
+  text-align: center;
+  padding: 7px 10px;
+  margin-bottom: 12px;
+  border-radius: 7px;
+  background: rgba(120, 53, 15, 0.45);
+  border: 1px solid #facc15;
+  color: #fef08a;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+}
+
+.duel-banner.countdown {
+  background: rgba(20, 83, 45, 0.7);
+  border-color: #4ade80;
+  color: #bbf7d0;
+  font-size: 16px;
+}
+
+.duel-fighters-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.duel-fighter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #1e293b;
+  border: 2px solid #334155;
+}
+
+.duel-fighter-card.is-me {
+  border-color: #38bdf8;
+}
+
+.duel-fighter-card.is-ready {
+  border-color: #4ade80;
+  box-shadow: 0 0 14px rgba(74, 222, 128, 0.22);
+}
+
+.duel-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.duel-fighter-name {
+  font-size: 13px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duel-role-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+.duel-role-tag.me {
+  background: rgba(56, 189, 248, 0.22);
+  color: #7dd3fc;
+}
+
+.duel-role-tag.opp {
+  background: rgba(248, 113, 113, 0.22);
+  color: #fca5a5;
+}
+
+.duel-preview-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: radial-gradient(circle, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95));
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 4px;
+}
+
+.duel-preview-wrap canvas {
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.duel-fighter-meta {
+  font-size: 10.5px;
+  color: #e2e8f0;
+  text-align: center;
+}
+
+.duel-fighter-gear {
+  font-size: 10px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.duel-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 2px;
+  padding-top: 6px;
+  border-top: 1px solid #334155;
+}
+
+.duel-fighter-coins {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fbbf24;
+}
+
+.duel-ready-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #334155;
+  color: #cbd5e1;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.duel-ready-pill.ready {
+  background: #15803d;
+  color: #bbf7d0;
+}
+
+.duel-vs-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #7f1d1d;
+  border: 2px solid #facc15;
+  color: #fef08a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.duel-bet-section {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(30, 41, 59, 0.72);
+  border: 1px solid #475569;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.duel-bet-toggle-btn {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid #64748b;
+  background: #0f172a;
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.duel-bet-toggle-btn.active {
+  background: rgba(161, 98, 7, 0.35);
+  border-color: #facc15;
+  color: #fef08a;
+}
+
+.duel-bet-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.duel-bet-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: #e2e8f0;
+}
+
+.duel-bet-input-row input {
+  width: 96px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #64748b;
+  background: #0f172a;
+  color: #fef08a;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.duel-bet-input-row .hud-btn {
+  flex: 0 0 auto;
+}
+
+.duel-bet-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.duel-chip-btn {
+  padding: 4px 9px;
+  border-radius: 5px;
+  border: 1px solid #64748b;
+  background: #0f172a;
+  color: #fde68a;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.duel-chip-btn.active {
+  background: #a16207;
+  border-color: #fef08a;
+  color: #ffffff;
+}
+
+.duel-bet-note {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.duel-bet-summary {
+  margin: 0;
+  font-size: 11.5px;
+  color: #cbd5e1;
+  line-height: 1.4;
 }
 
 /* --- Auth Modal --- */
@@ -1488,7 +1787,7 @@ body.playing-ranged #game-canvas {
   }
 }
 
-/* Landscape phones (wide, short touch screens) */
+/* Landscape phones */
 @media (pointer: coarse) and (min-width: 581px) and (max-height: 520px) {
   .tablet-controls {
     bottom: 10px;
@@ -1528,7 +1827,7 @@ body.playing-ranged #game-canvas {
   }
 }
 
-/* Portrait phones (narrow touch screens): stack hotbar cleanly ABOVE both joysticks */
+/* Portrait phones */
 @media (pointer: coarse) and (max-width: 580px) {
   .tablet-controls {
     bottom: 12px;
@@ -1570,7 +1869,7 @@ body.playing-ranged #game-canvas {
   }
 }
 
-/* Landscape mobile shop layout: canvas on left, dialogue/item panel on right (no overlap or scroll) */
+/* Landscape mobile shop layout */
 @media (max-height: 540px) and (min-width: 520px) {
   .shop-scene-modal {
     width: min(760px, 96vw);
@@ -1635,6 +1934,29 @@ body.playing-ranged #game-canvas {
   }
   .quest-tracker {
     width: 170px;
+  }
+  .duel-modal {
+    padding: 12px;
+  }
+  .duel-fighters-row {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .duel-vs-badge {
+    margin: -2px auto;
+    width: 28px;
+    height: 28px;
+    font-size: 10.5px;
+  }
+  .duel-preview-wrap canvas {
+    width: 72px;
+    height: 72px;
+  }
+  .duel-live-banner {
+    font-size: 10.5px;
+    padding: 5px 9px;
+    top: auto;
+    bottom: 214px;
   }
   .shop-scene-modal {
     width: 96vw;

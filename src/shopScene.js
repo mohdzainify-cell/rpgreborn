@@ -1,4 +1,4 @@
-import { ITEM_DEFS, MAX_BAG_ITEMS, getShopStockSorted, isWeaponUnlocked } from './gameData.js';
+import { ITEM_DEFS, MAX_BAG_ITEMS, getShopStockSorted, isGearUnlocked } from './gameData.js';
 import { px } from './renderWorldObjects.js';
 
 // Virtual low-res 1st-person pixel-art canvas (scales crisply at 16:9 on both PC & mobile)
@@ -104,9 +104,8 @@ function drawFirstPersonKeeper(c, cx, cy, kind, timeSec, talking) {
   }
 }
 
-// Crisp 16-bit pixel padlock drawn over level-locked weapons
+// Crisp 16-bit pixel padlock drawn over level-locked weapons & armor
 function drawPixelPadlock(c, cx, cy) {
-  // Shackle
   px(c, cx - 5, cy - 11, 10, 2, '#0f172a');
   px(c, cx - 6, cy - 9, 3, 6, '#0f172a');
   px(c, cx + 3, cy - 9, 3, 6, '#0f172a');
@@ -114,26 +113,24 @@ function drawPixelPadlock(c, cx, cy) {
   px(c, cx - 5, cy - 8, 2, 5, '#94a3b8');
   px(c, cx + 3, cy - 8, 2, 5, '#94a3b8');
 
-  // Lock body
   px(c, cx - 8, cy - 4, 16, 13, '#0f172a');
   px(c, cx - 7, cy - 3, 14, 11, '#b91c1c');
   px(c, cx - 6, cy - 2, 12, 9, '#ef4444');
   px(c, cx - 6, cy - 2, 12, 2, '#fca5a5');
 
-  // Keyhole
   px(c, cx - 2, cy, 4, 3, '#0f172a');
   px(c, cx - 1, cy + 3, 2, 3, '#0f172a');
 }
 
 // --- High-detail pixel-art item renderer with 3D turntable spin ---
-function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked, timeSec) {
+function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked, isOwned, timeSec) {
   const def = ITEM_DEFS[itemId];
   if (!def) return;
 
   px(c, cx - 22, cy + 18, 44, 6, '#1c1008');
-  px(c, cx - 20, cy + 16, 40, 5, isLocked ? '#334155' : '#7f1d1d');
-  px(c, cx - 18, cy + 16, 36, 2, isLocked ? '#64748b' : '#ef4444');
-  px(c, cx - 16, cy + 21, 32, 2, isLocked ? '#94a3b8' : '#facc15');
+  px(c, cx - 20, cy + 16, 40, 5, isLocked ? '#334155' : isOwned ? '#14532d' : '#7f1d1d');
+  px(c, cx - 18, cy + 16, 36, 2, isLocked ? '#64748b' : isOwned ? '#4ade80' : '#ef4444');
+  px(c, cx - 16, cy + 21, 32, 2, isLocked ? '#94a3b8' : isOwned ? '#86efac' : '#facc15');
 
   const hoverY = isFocused && !isLocked ? Math.round(Math.sin(timeSec * 4.2) * 3) - 6 : isFocused ? -3 : 0;
   const spinCos = isFocused && !isLocked ? Math.cos(spinAngle) : 1;
@@ -143,7 +140,7 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
   if (isFocused) {
     c.save();
     c.globalAlpha = isLocked ? 0.18 : 0.24 + Math.sin(timeSec * 5) * 0.06;
-    c.fillStyle = isLocked ? '#ef4444' : def.color || '#facc15';
+    c.fillStyle = isLocked ? '#ef4444' : isOwned ? '#4ade80' : def.color || '#facc15';
     c.beginPath();
     c.arc(cx, cy - 4 + hoverY, 26, 0, Math.PI * 2);
     c.fill();
@@ -154,7 +151,7 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
         const a = timeSec * 2.4 + (i * Math.PI) / 2;
         const sx = cx + Math.cos(a) * 24;
         const sy = cy - 4 + hoverY + Math.sin(a) * 14;
-        px(c, sx - 1, sy - 1, 2, 2, '#fef9c3');
+        px(c, sx - 1, sy - 1, 2, 2, isOwned ? '#bbf7d0' : '#fef9c3');
       }
     }
   }
@@ -255,8 +252,9 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
               : itemId === 'knight_plate' ? '#94a3b8'
                 : itemId === 'archmage_vestment' ? '#6b21a8'
                   : itemId === 'alpha_harness' ? '#b45309'
-                    : itemId === 'windstrider_cloak' ? '#0f766e'
-                      : '#334155';
+                    : itemId === 'stalker_hide' ? '#064e3b'
+                      : itemId === 'windstrider_cloak' ? '#0f766e'
+                        : '#334155';
 
     px(c, -15 + edgeShift, -16, 30, 32, '#0f172a');
     px(c, -18, -16, 9, 10, '#0f172a');
@@ -371,9 +369,11 @@ export function createShopSceneController(opts) {
     getInventory,
     getActiveClassId,
     getPlayerLevel = () => 1,
+    getUnlockedGear,
     getUnlockedWeapons = () => [],
   } = opts;
 
+  const getUnlocks = () => (getUnlockedGear ? getUnlockedGear() : getUnlockedWeapons());
   const itemCardEl = opts.itemCardEl || document.getElementById('shop-item-card');
   const ctx = canvas ? canvas.getContext('2d') : null;
   let open = false;
@@ -427,14 +427,21 @@ export function createShopSceneController(opts) {
   }
 
   function isItemLocked(def) {
-    if (!def || def.type !== 'weapon' || !def.unlockLevel) return false;
-    return !isWeaponUnlocked(def.id, getPlayerLevel(), getUnlockedWeapons());
+    if (!def || !def.unlockLevel) return false;
+    if (def.type !== 'weapon' && def.type !== 'armor') return false;
+    return !isGearUnlocked(def.id, getPlayerLevel(), getUnlocks());
+  }
+
+  function isItemOwned(def, inv) {
+    if (!def || (def.type !== 'weapon' && def.type !== 'armor')) return false;
+    return inv.some((it) => it.itemId === def.id);
   }
 
   function syncUI() {
     if (!open || !activeShop) return;
     const coins = getPlayerCoins();
     const inv = getInventory();
+    const lvl = getPlayerLevel();
 
     if (titleEl) titleEl.textContent = activeShop.name;
     if (coinsEl) coinsEl.textContent = `Coins: ${coins}`;
@@ -457,6 +464,7 @@ export function createShopSceneController(opts) {
       selectedIdx = Math.max(0, Math.min(stock.length - 1, selectedIdx));
       const def = stock[selectedIdx];
       const locked = isItemLocked(def);
+      const owned = isItemOwned(def, inv);
       const canAfford = coins >= def.price;
       const hasStackSpace =
         def.maxStack > 1 && inv.some((it) => it.itemId === def.id && (it.qty || 1) < def.maxStack);
@@ -464,32 +472,38 @@ export function createShopSceneController(opts) {
 
       if (counterEl) counterEl.textContent = `${selectedIdx + 1} / ${stock.length}`;
       if (itemNameEl) {
-        itemNameEl.textContent = locked ? `🔒 ${def.name}` : def.name;
-        itemNameEl.style.color = locked ? '#94a3b8' : def.color || '#f8fafc';
+        itemNameEl.textContent = locked ? `🔒 ${def.name}` : owned ? `✓ ${def.name}` : def.name;
+        itemNameEl.style.color = locked ? '#94a3b8' : owned ? '#4ade80' : def.color || '#f8fafc';
       }
       if (itemPriceEl) {
         itemPriceEl.textContent = locked
           ? `LOCKED · LVL ${def.unlockLevel} · ${def.price}c`
-          : `${def.price} Coins`;
-        itemPriceEl.style.color = locked ? '#f87171' : '#fbbf24';
+          : owned
+            ? 'OWNED'
+            : `${def.price} Coins`;
+        itemPriceEl.style.color = locked ? '#f87171' : owned ? '#4ade80' : '#fbbf24';
       }
       if (itemDescEl) {
         itemDescEl.textContent = locked
-          ? `Reach LVL ${def.unlockLevel} to permanently unlock this weapon. ${def.desc}`
-          : def.desc;
+          ? `Reach LVL ${def.unlockLevel} (You are LVL ${lvl}) to permanently unlock. ${def.desc}`
+          : owned
+            ? `Already in your inventory! ${def.desc}`
+            : def.desc;
       }
 
       if (prevBtnEl) prevBtnEl.disabled = selectedIdx <= 0;
       if (nextBtnEl) nextBtnEl.disabled = selectedIdx >= stock.length - 1;
       if (buyBtnEl) {
-        buyBtnEl.disabled = locked || !canAfford || bagFull;
+        buyBtnEl.disabled = locked || owned || !canAfford || bagFull;
         buyBtnEl.textContent = locked
           ? `Locked (LVL ${def.unlockLevel})`
-          : bagFull
-            ? 'Bag Full'
-            : !canAfford
-              ? `Need ${def.price} Coins`
-              : `Buy · ${def.price} Coins`;
+          : owned
+            ? 'Owned'
+            : bagFull
+              ? 'Bag Full'
+              : !canAfford
+                ? `Need ${def.price} Coins`
+                : `Buy · ${def.price} Coins`;
       }
     }
   }
@@ -586,13 +600,15 @@ export function createShopSceneController(opts) {
       px(octx, bx + 1, SHELF_Y + 28, 3, 12, '#5c3a1a');
     }
 
+    const inv = getInventory();
     for (let i = 0; i < stock.length; i += 1) {
       const ix = getShelfItemX(i);
       const isFocused = mode === 'browse' && i === selectedIdx;
       const locked = isItemLocked(stock[i]);
-      drawDetailedShopItem(octx, stock[i].id, ix, SHELF_Y, spinAngle, isFocused, locked, timeSec);
-      px(octx, ix - 12, SHELF_Y + 21, 24, 6, locked ? '#991b1b' : isFocused ? '#facc15' : '#261409');
-      px(octx, ix - 10, SHELF_Y + 22, 20, 4, locked ? '#450a0a' : isFocused ? '#78350f' : '#4a2e14');
+      const owned = isItemOwned(stock[i], inv);
+      drawDetailedShopItem(octx, stock[i].id, ix, SHELF_Y, spinAngle, isFocused, locked, owned, timeSec);
+      px(octx, ix - 12, SHELF_Y + 21, 24, 6, locked ? '#991b1b' : owned ? '#15803d' : isFocused ? '#facc15' : '#261409');
+      px(octx, ix - 10, SHELF_Y + 22, 20, 4, locked ? '#450a0a' : owned ? '#14532d' : isFocused ? '#78350f' : '#4a2e14');
     }
 
     const keeperAlpha = Math.max(0, Math.min(1, 1.55 - (camZoom - 1.0) * 1.45));
@@ -631,11 +647,16 @@ export function createShopSceneController(opts) {
   nextBtnEl?.addEventListener('click', () => stepItem(1));
   buyBtnEl?.addEventListener('click', () => {
     if (!open || mode !== 'browse' || !stock[selectedIdx]) return;
-    if (isItemLocked(stock[selectedIdx])) {
-      setMessage(`Locked! Reach LVL ${stock[selectedIdx].unlockLevel} to unlock permanently.`, true);
+    const def = stock[selectedIdx];
+    if (isItemLocked(def)) {
+      setMessage(`Locked! Reach LVL ${def.unlockLevel} to unlock permanently.`, true);
       return;
     }
-    onBuy(stock[selectedIdx].id);
+    if (isItemOwned(def, getInventory())) {
+      setMessage('You already own this item!', true);
+      return;
+    }
+    onBuy(def.id);
   });
 
   canvas?.addEventListener(

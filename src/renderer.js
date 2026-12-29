@@ -1,8 +1,11 @@
 import {
   AFK_ZONE,
+  ARENA_ZONE,
   CLASSES,
   DEATH_ANIM_SEC,
+  DUEL_BOX,
   MOB_VISUALS,
+  PLAZA_FOUNTAIN,
   QUEST_MASTER,
   REMOTE_DEATH_ANIM_SEC,
   ROCKS,
@@ -24,6 +27,8 @@ import {
   drawAfkBox,
   drawCoin,
   drawDroppedItem,
+  drawDuelArena,
+  drawDuelBox,
   drawDummy,
   drawHighStoneWalls,
   drawQuestMaster,
@@ -47,7 +52,7 @@ const pixelCanvas = document.createElement('canvas');
 const pctx = pixelCanvas.getContext('2d');
 pctx.imageSmoothingEnabled = false;
 
-function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afkProgress, timeSec) {
+function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
   const padMinX = Math.max(0, Math.floor(minX));
   const padMinY = Math.max(0, Math.floor(minY));
   const padMaxX = Math.min(WORLD_W, Math.ceil(maxX));
@@ -75,10 +80,10 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afk
       const wx = cx * cell + cell / 2 + jitterX;
       const wy = cy * cell + cell / 2 + jitterY;
       const dOut = distanceOutsideSafeZone(wx, wy);
-      const isMarsh = dOut >= 1150;
-      const isRuins = !isMarsh && dOut >= 720;
-      const isDeep = !isMarsh && !isRuins && dOut >= 420;
-      const isMid = !isMarsh && !isRuins && !isDeep && dOut >= 180;
+      const isMarsh = dOut >= 1300;
+      const isRuins = !isMarsh && dOut >= 820;
+      const isDeep = !isMarsh && !isRuins && dOut >= 500;
+      const isMid = !isMarsh && !isRuins && !isDeep && dOut >= 220;
       const pal = isMarsh ? marshPal : isRuins ? ruinsPal : isDeep ? deepPal : isMid ? midPal : grassPal;
       const col = pal[Math.floor(seed * pal.length) % pal.length];
 
@@ -121,10 +126,10 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afk
       const x = gx * grassCell + Math.floor(hash2D(gx + 2, gy) * (grassCell - 8));
       const y = gy * grassCell + Math.floor(hash2D(gx, gy + 4) * (grassCell - 8));
       const dOut = distanceOutsideSafeZone(x, y);
-      const isMarsh = dOut >= 1150;
-      const isRuins = !isMarsh && dOut >= 720;
-      const isDeep = !isMarsh && !isRuins && dOut >= 420;
-      const isMid = !isMarsh && !isRuins && !isDeep && dOut >= 180;
+      const isMarsh = dOut >= 1300;
+      const isRuins = !isMarsh && dOut >= 820;
+      const isDeep = !isMarsh && !isRuins && dOut >= 500;
+      const isMid = !isMarsh && !isRuins && !isDeep && dOut >= 220;
       const sway = Math.round(Math.sin(timeSec * 2.1 + x * 0.025 + y * 0.02));
 
       const bladeMain = isMarsh ? '#65a30d' : isRuins ? '#4d7c0f' : isDeep ? '#2a6350' : isMid ? '#34d399' : '#4ade80';
@@ -159,6 +164,7 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afk
     }
   }
 
+  // Crossroads leading out of Safe Town
   const roadW = 60;
   const rx = WORLD_BORDER.x;
   const ry = TOWN_CENTER.y - roadW / 2;
@@ -192,6 +198,7 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afk
     }
   }
 
+  // Expanded Safe Town: Market Courtyard (right), Square Duel Arena (left), Duel Queue Box, AFK Box
   if (
     SAFE_ZONE.x + SAFE_ZONE.w >= minX &&
     SAFE_ZONE.x <= maxX &&
@@ -199,25 +206,39 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afk
     SAFE_ZONE.y <= maxY
   ) {
     px(c, SAFE_ZONE.x, SAFE_ZONE.y, SAFE_ZONE.w, SAFE_ZONE.h, 'rgba(34, 197, 94, 0.08)');
-    const courtX = TOWN_CENTER.x - 320;
-    const courtY = TOWN_CENTER.y - 102;
-    px(c, courtX - 4, courtY - 4, 648, 212, '#334155');
-    px(c, courtX, courtY, 640, 204, '#58697e');
 
-    for (let cy = courtY + 4; cy < courtY + 194; cy += 14) {
+    // Market stone courtyard shifted to the right side of town around fountain & shops
+    const courtX = 3810;
+    const courtY = 2320;
+    const courtW = 695;
+    const courtH = 385;
+    px(c, courtX - 4, courtY - 4, courtW + 8, courtH + 8, '#334155');
+    px(c, courtX, courtY, courtW, courtH, '#58697e');
+
+    for (let cy = courtY + 4; cy < courtY + courtH - 10; cy += 14) {
       const offset = ((cy - courtY) / 14) % 2 === 0 ? 0 : 12;
-      for (let cx = courtX + 4 + offset; cx < courtX + 622; cx += 24) {
+      for (let cx = courtX + 4 + offset; cx < courtX + courtW - 18; cx += 24) {
         const shade = hash2D(cx, cy);
         px(c, cx, cy, 20, 10, shade > 0.65 ? '#7a8ea6' : shade > 0.25 ? '#64748b' : '#536378');
         px(c, cx, cy, 18, 2, 'rgba(226, 232, 240, 0.22)');
       }
     }
 
-    drawTownFountain(c, TOWN_CENTER.x, TOWN_CENTER.y, timeSec);
-    drawAfkBox(c, AFK_ZONE, Boolean(inAfkZone), Number(afkProgress) || 0, timeSec);
+    drawTownFountain(c, PLAZA_FOUNTAIN.x, PLAZA_FOUNTAIN.y, timeSec);
+    drawAfkBox(c, AFK_ZONE, Boolean(state.inAfkZone), Number(state.afkProgress) || 0, timeSec);
+    drawDuelArena(c, ARENA_ZONE, Boolean(state.arenaBusy), timeSec);
+    drawDuelBox(
+      c,
+      DUEL_BOX,
+      Number(state.arenaQueueCount) || 0,
+      Boolean(state.inDuelBox),
+      Boolean(state.arenaBusy),
+      timeSec
+    );
   }
 
-  const bColor = isInCombat ? '#f87171' : '#4ade80';
+  // Safe Zone perimeter dashed border
+  const bColor = state.inCombat ? '#f87171' : '#4ade80';
   for (let x = SAFE_ZONE.x; x < SAFE_ZONE.x + SAFE_ZONE.w; x += 24) {
     if (x >= vx && x <= vx + roadW) continue;
     px(c, x, SAFE_ZONE.y, 14, 4, bColor);
@@ -263,6 +284,19 @@ function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor
   }
 }
 
+function drawFloatingSign(ctx, sx, sy, text, borderCol, textCol, minW = 100) {
+  ctx.font = 'bold 10.5px "Courier New", monospace';
+  ctx.textAlign = 'center';
+  const boxW = Math.max(minW, ctx.measureText(text).width + 14);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillRect(sx - boxW / 2, sy - 13, boxW, 17);
+  ctx.strokeStyle = borderCol;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(sx - boxW / 2, sy - 13, boxW, 17);
+  ctx.fillStyle = textCol;
+  ctx.fillText(text, sx, sy - 1);
+}
+
 export function renderWorld(ctx, canvas, state, nowMs) {
   const timeSec = nowMs / 1000;
 
@@ -287,8 +321,8 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
   const halfViewW = bufW / 2;
   const halfViewH = bufH / 2;
-  const targetX = state.isLoggedIn ? state.player.x + state.player.w / 2 : TOWN_CENTER.x;
-  const targetY = state.isLoggedIn ? state.player.y + state.player.h / 2 : TOWN_CENTER.y;
+  const targetX = state.isLoggedIn ? state.player.x + state.player.w / 2 : PLAZA_FOUNTAIN.x;
+  const targetY = state.isLoggedIn ? state.player.y + state.player.h / 2 : PLAZA_FOUNTAIN.y;
 
   const camX = Math.round(Math.max(halfViewW, Math.min(WORLD_W - halfViewW, targetX)));
   const camY = Math.round(Math.max(halfViewH, Math.min(WORLD_H - halfViewH, targetY)));
@@ -308,7 +342,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const minY = camY - halfViewH - 96;
   const maxY = camY + halfViewH + 96;
 
-  drawOrganicMeadow(pctx, minX, minY, maxX, maxY, state.inCombat, state.inAfkZone, state.afkProgress, timeSec);
+  drawOrganicMeadow(pctx, minX, minY, maxX, maxY, state, timeSec);
 
   if (state.isLoggedIn) {
     for (const c of state.droppedCoins.values()) {
@@ -421,7 +455,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
             weaponId: state.equippedWeaponId,
             armorId: state.equippedArmorId,
             blocking: state.isBlockingNow,
-            shielded: !state.isDying && !state.isDead && state.isSpawnProtected,
+            shielded: !state.isDying && !state.isDead && !state.inActiveDuel && state.isSpawnProtected,
             speedBoosted: state.speedBoosted,
             poisoned: state.poisoned,
             drinkAnim: state.drinkAnim,
@@ -468,33 +502,42 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       const sx = toScreenX(shop.x + shop.w / 2);
       const sy = toScreenY(shop.y - 26);
       if (sx < -90 || sx > cssW + 90 || sy < -40 || sy > cssH + 40) continue;
-      ctx.font = 'bold 11px "Courier New", monospace';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.fillRect(sx - 50, sy - 13, 100, 17);
-      ctx.strokeStyle = shop.roofTrim;
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(sx - 50, sy - 13, 100, 17);
-      ctx.fillStyle = shop.roofTrim;
-      ctx.fillText(shop.signText, sx, sy - 1);
+      drawFloatingSign(ctx, sx, sy, shop.signText, shop.roofTrim, shop.roofTrim, 100);
     }
 
+    // Floating AFK Box sign (3 coins per full 60s minute)
     const ax = toScreenX(AFK_ZONE.x + AFK_ZONE.w / 2);
     const ay = toScreenY(AFK_ZONE.y - 10);
-    if (ax >= -110 && ax <= cssW + 110 && ay >= -40 && ay <= cssH + 40) {
+    if (ax >= -120 && ax <= cssW + 120 && ay >= -40 && ay <= cssH + 40) {
       const afkText = state.inAfkZone
-        ? `AFK +1c (${Math.max(1, Math.ceil(state.afkRemainingSec || 18))}s)`
-        : 'AFK BOX · 3.5c/min';
-      ctx.font = 'bold 10.5px "Courier New", monospace';
-      ctx.textAlign = 'center';
-      const boxW = Math.max(122, ctx.measureText(afkText).width + 14);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-      ctx.fillRect(ax - boxW / 2, ay - 13, boxW, 17);
-      ctx.strokeStyle = state.inAfkZone ? '#fef08a' : '#facc15';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(ax - boxW / 2, ay - 13, boxW, 17);
-      ctx.fillStyle = state.inAfkZone ? '#fef08a' : '#fbbf24';
-      ctx.fillText(afkText, ax, ay - 1);
+        ? `AFK +3c (${Math.max(1, Math.ceil(state.afkRemainingSec || 60))}s)`
+        : 'AFK BOX · 3c/min';
+      drawFloatingSign(ctx, ax, ay, afkText, state.inAfkZone ? '#fef08a' : '#facc15', state.inAfkZone ? '#fef08a' : '#fbbf24', 118);
+    }
+
+    // Floating Duel Arena sign
+    const arX = toScreenX(ARENA_ZONE.x + ARENA_ZONE.w / 2);
+    const arY = toScreenY(ARENA_ZONE.y - 10);
+    if (arX >= -140 && arX <= cssW + 140 && arY >= -40 && arY <= cssH + 40) {
+      const arenaText = state.arenaBusy ? 'DUEL ARENA · LIVE FIGHT' : 'DUEL ARENA · KEEP GEAR';
+      drawFloatingSign(ctx, arX, arY, arenaText, state.arenaBusy ? '#f87171' : '#facc15', state.arenaBusy ? '#fecaca' : '#fde047', 160);
+    }
+
+    // Floating Duel Queue Box sign
+    const dbX = toScreenX(DUEL_BOX.x + DUEL_BOX.w / 2);
+    const dbY = toScreenY(DUEL_BOX.y - 10);
+    if (dbX >= -120 && dbX <= cssW + 120 && dbY >= -40 && dbY <= cssH + 40) {
+      const q = Number(state.arenaQueueCount) || 0;
+      const duelBoxText = state.arenaBusy
+        ? 'ARENA BUSY'
+        : q >= 2
+          ? 'DUEL READY (2/2)'
+          : q === 1
+            ? 'WAITING (1/2)'
+            : 'DUEL BOX (0/2)';
+      const borderCol = state.arenaBusy ? '#f87171' : q >= 2 ? '#4ade80' : q === 1 ? '#38bdf8' : '#facc15';
+      const textCol = state.arenaBusy ? '#fecaca' : q >= 2 ? '#bbf7d0' : q === 1 ? '#bae6fd' : '#fde047';
+      drawFloatingSign(ctx, dbX, dbY, duelBoxText, borderCol, textCol, 114);
     }
 
     const qx = toScreenX(QUEST_MASTER.x + 68);
@@ -523,7 +566,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       );
     }
 
-    // Live health bars above all of the local Tamer's pets
     for (const pet of state.pets || []) {
       const pxPos = pet.renderX ?? pet.x;
       const pyPos = pet.renderY ?? pet.y;
@@ -540,7 +582,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       );
     }
 
-    // Remote players + live health bars above their tamed pets
     for (const rp of state.remotePlayers.values()) {
       if (!rp.dead) {
         const rx = (rp.renderX ?? rp.x) + state.player.w / 2;
@@ -552,7 +593,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
           rp.hp ?? rp.maxHp ?? 100,
           rp.maxHp ?? 100,
           rp.username || 'Player',
-          '#f8fafc',
+          rp.inDuel ? '#fde047' : '#f8fafc',
           '',
           Boolean(rp.poisoned)
         );
@@ -638,9 +679,29 @@ export function renderMinimap(mctx, mCanvas, state) {
   mctx.lineWidth = 2;
   mctx.strokeRect(1, 1, mw - 2, mh - 2);
 
+  // Safe Town green rectangle
   mctx.fillStyle = 'rgba(74, 222, 128, 0.26)';
   mctx.fillRect(Math.round(SAFE_ZONE.x * sx), Math.round(SAFE_ZONE.y * sy), Math.round(SAFE_ZONE.w * sx), Math.round(SAFE_ZONE.h * sy));
 
+  // Square Duel Arena marker (sandy/red) on left side of Safe Town
+  mctx.fillStyle = state.arenaBusy ? 'rgba(239, 68, 68, 0.72)' : 'rgba(217, 119, 6, 0.62)';
+  mctx.fillRect(
+    Math.round(ARENA_ZONE.x * sx),
+    Math.round(ARENA_ZONE.y * sy),
+    Math.max(4, Math.round(ARENA_ZONE.w * sx)),
+    Math.max(4, Math.round(ARENA_ZONE.h * sy))
+  );
+
+  // Duel Queue Box marker (cyan)
+  mctx.fillStyle = '#38bdf8';
+  mctx.fillRect(
+    Math.round(DUEL_BOX.x * sx),
+    Math.round(DUEL_BOX.y * sy),
+    Math.max(2, Math.round(DUEL_BOX.w * sx)),
+    Math.max(2, Math.round(DUEL_BOX.h * sy))
+  );
+
+  // AFK Box marker (gold) in top-right corner of Safe Town
   mctx.fillStyle = '#facc15';
   mctx.fillRect(
     Math.round(AFK_ZONE.x * sx),
@@ -667,7 +728,7 @@ export function renderMinimap(mctx, mCanvas, state) {
 
   for (const rp of state.remotePlayers.values()) {
     if (!rp.dead) {
-      mctx.fillStyle = '#38bdf8';
+      mctx.fillStyle = rp.inDuel ? '#facc15' : '#38bdf8';
       mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 1, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 1, 3, 3);
     }
     for (const rpet of rp.pets || []) {
