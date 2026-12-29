@@ -1179,9 +1179,9 @@ body.playing-ranged #game-canvas {
   color: #fecaca;
 }
 
-/* --- 1st-Person Interactive Shop Scene Modal --- */
+/* --- 1st-Person Interactive Shop Scene Modal (Zero Overlap) --- */
 .shop-scene-modal {
-  width: min(740px, 95vw);
+  width: min(720px, 95vw);
   max-height: 94dvh;
   padding: 12px;
   display: flex;
@@ -1216,17 +1216,24 @@ body.playing-ranged #game-canvas {
   font-size: 13px;
 }
 
+.shop-scene-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
 .shop-stage {
   position: relative;
   width: 100%;
   aspect-ratio: 16 / 9;
-  min-height: 220px;
-  max-height: 66dvh;
+  max-height: 54dvh;
   background: #090604;
   border: 2px solid #4a2e14;
   border-radius: 8px;
   overflow: hidden;
   user-select: none;
+  flex-shrink: 0;
 }
 
 #shop-scene-canvas {
@@ -1237,22 +1244,22 @@ body.playing-ranged #game-canvas {
   image-rendering: crisp-edges;
 }
 
+.shop-info-pane {
+  display: flex;
+  flex-direction: column;
+}
+
 .shop-greeting-box {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 10px;
-  padding: 10px 14px;
-  background: rgba(15, 23, 42, 0.92);
+  padding: 11px 14px;
+  background: rgba(30, 41, 59, 0.92);
   border: 2px solid #ca8a04;
   border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
 }
 
 .shop-keeper-tag {
   display: inline-block;
   padding: 2px 8px;
-  margin-bottom: 5px;
+  margin-bottom: 6px;
   border-radius: 4px;
   background: #78350f;
   color: #fef08a;
@@ -1296,7 +1303,7 @@ body.playing-ranged #game-canvas {
 
 .shop-arrow-btn {
   position: absolute;
-  top: 42%;
+  top: 50%;
   transform: translateY(-50%);
   pointer-events: auto;
   width: 44px;
@@ -1332,13 +1339,8 @@ body.playing-ranged #game-canvas {
 }
 
 .shop-item-card {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 8px;
-  pointer-events: auto;
-  padding: 9px 12px;
-  background: rgba(15, 23, 42, 0.92);
+  padding: 10px 14px;
+  background: rgba(30, 41, 59, 0.92);
   border: 2px solid #475569;
   border-radius: 8px;
 }
@@ -1364,7 +1366,7 @@ body.playing-ranged #game-canvas {
 }
 
 .shop-item-desc-text {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   font-size: 12px;
   line-height: 1.35;
   color: #cbd5e1;
@@ -1470,7 +1472,6 @@ body.playing-ranged #game-canvas {
     display: none;
   }
 
-  /* Default tablet touch spacing: hotbar sits between joysticks, BLOCK sits cleanly above hotbar */
   .hotbar {
     bottom: 14px;
     gap: 6px;
@@ -1569,7 +1570,56 @@ body.playing-ranged #game-canvas {
   }
 }
 
-/* --- Compact / Small Screen General Layout --- */
+/* Landscape mobile shop layout: canvas on left, dialogue/item panel on right (no overlap or scroll) */
+@media (max-height: 540px) and (min-width: 520px) {
+  .shop-scene-modal {
+    width: min(760px, 96vw);
+    padding: 8px 10px;
+  }
+
+  .shop-scene-topbar {
+    margin-bottom: 6px;
+  }
+
+  .shop-scene-topbar h2 {
+    font-size: 14px;
+  }
+
+  .shop-scene-body {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .shop-stage {
+    flex: 1.25;
+    max-height: 74dvh;
+  }
+
+  .shop-info-pane {
+    flex: 0.9;
+    min-width: 210px;
+  }
+
+  .shop-greeting-box,
+  .shop-item-card {
+    padding: 9px 11px;
+  }
+
+  .shop-keeper-dialogue,
+  .shop-item-desc-text {
+    font-size: 11.5px;
+    margin-bottom: 8px;
+  }
+
+  .shop-arrow-btn {
+    width: 36px;
+    height: 44px;
+    font-size: 16px;
+  }
+}
+
+/* --- Compact / Portrait Mobile Layout --- */
 @media (max-width: 640px) {
   .hud-top-right {
     width: 172px;
@@ -1587,28 +1637,30 @@ body.playing-ranged #game-canvas {
     width: 170px;
   }
   .shop-scene-modal {
+    width: 96vw;
     padding: 8px;
   }
+  .shop-scene-topbar h2 {
+    font-size: 14px;
+  }
   .shop-stage {
-    aspect-ratio: 4 / 3;
-    max-height: 74dvh;
+    aspect-ratio: 16 / 9;
+    max-height: 44dvh;
   }
   .shop-arrow-btn {
     width: 38px;
     height: 46px;
-    top: 38%;
+    top: 50%;
     font-size: 17px;
+  }
+  .shop-greeting-box,
+  .shop-item-card {
+    padding: 9px 10px;
   }
   .shop-keeper-dialogue,
   .shop-item-desc-text {
     font-size: 11.5px;
-  }
-  .shop-greeting-box,
-  .shop-item-card {
-    left: 8px;
-    right: 8px;
-    bottom: 6px;
-    padding: 8px 10px;
+    margin-bottom: 8px;
   }
 }
 
