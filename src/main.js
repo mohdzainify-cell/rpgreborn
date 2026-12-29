@@ -84,6 +84,9 @@ const ARENA_WS_URL = (
   'wss://rpgreborn-arena.rpgreborn-arena.workers.dev/ws'
 ).trim();
 
+const SERVER_SWITCH_COOLDOWN_MS = 10000;
+const SERVER_SWITCH_CD_KEY = 'pj0_server_switch_cd_v1';
+
 // --- Session & UI State ---
 let profile = loadAuthenticatedProfile();
 let pendingGoogleAccount = profile ? { ...profile } : null;
@@ -106,6 +109,12 @@ let pets = Array.isArray(profile?.pets) ? profile.pets.slice(0, MAX_PETS) : [];
 let selectedServerId = 'auto';
 let currentServerName = 'Server 1';
 let serverMenuOpen = false;
+let serverSwitchCooldownUntil = 0;
+try {
+  serverSwitchCooldownUntil = Number(sessionStorage.getItem(SERVER_SWITCH_CD_KEY) || 0) || 0;
+} catch {
+  serverSwitchCooldownUntil = 0;
+}
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
@@ -367,6 +376,7 @@ let googleResizeDebounceTimer = null;
 let invMsgTimer = null;
 let questMsgTimer = null;
 let classMsgTimer = null;
+let serverMsgTimer = null;
 
 const touchMode =
   window.matchMedia('(pointer: coarse)').matches &&
@@ -456,9 +466,23 @@ function getCombatRemainingSec() {
   return Math.max(0, Math.ceil((combatUntil - Date.now()) / 1000));
 }
 
+function getServerSwitchRemainingSec() {
+  return Math.max(0, Math.ceil((serverSwitchCooldownUntil - Date.now()) / 1000));
+}
+
+function updateServerButtonUI() {
+  if (!openServerBtn) return;
+  const cd = getServerSwitchRemainingSec();
+  openServerBtn.textContent = cd > 0 ? `${currentServerName} (${cd}s)` : currentServerName;
+}
+
 function tagCombat() {
   if (!isLoggedIn || isDead || isDying) return;
   combatUntil = Math.max(combatUntil, Date.now() + COMBAT_TAG_MS);
+  if (serverMenuOpen) {
+    setServerMenuOpen(false);
+    spawnPopup(player.x + player.w / 2, player.y - 42, 'COMBAT: SERVER MENU CLOSED', '#f87171');
+  }
   updateStatusBadgesUI();
 }
 
@@ -602,6 +626,10 @@ function setQuestMsg(text, isError = false) {
 
 function setClassMsg(text, isError = false) {
   showTimedMsg(classMsgEl, text, isError, classMsgTimer, (t) => { classMsgTimer = t; });
+}
+
+function setServerMsg(text, isError = false) {
+  showTimedMsg(serverMsgEl, text, isError, serverMsgTimer, (t) => { serverMsgTimer = t; });
 }
 
 function sendActionOrWarn(payload, warnFn) {
@@ -800,6 +828,8 @@ function updateStatusBadgesUI() {
   } else {
     poisonBadgeEl.classList.add('hidden');
   }
+
+  updateServerButtonUI();
 }
 
 function syncBlockButtonUI() {
@@ -1189,7 +1219,7 @@ function renderInventoryDetail() {
 async function fetchAndRenderServers() {
   if (!serverListEl) return;
   serverListEl.innerHTML = '<p class="inv-detail-empty" style="margin:0;">Loading servers...</p>';
-  if (serverMsgEl) serverMsgEl.textContent = '';
+  setServerMsg('');
 
   try {
     const httpBase = ARENA_WS_URL.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/ws$/, '');
@@ -1216,17 +1246,52 @@ async function fetchAndRenderServers() {
           setServerMenuOpen(false);
           return;
         }
+        if (isInCombat()) {
+          setServerMsg(`Cannot switch servers in combat (${getCombatRemainingSec()}s left).`, true);
+          return;
+        }
+        const cdRem = getServerSwitchRemainingSec();
+        if (cdRem > 0) {
+          setServerMsg(`Server switch on cooldown (${cdRem}s left).`, true);
+          return;
+        }
+
+        // Apply 10s switch cooldown and teleport straight to Safe Town of the target server
+        serverSwitchCooldownUntil = Date.now() + SERVER_SWITCH_COOLDOWN_MS;
+        try {
+          sessionStorage.setItem(SERVER_SWITCH_CD_KEY, String(serverSwitchCooldownUntil));
+        } catch {}
+
         selectedServerId = s.id;
         currentServerName = s.name;
-        if (openServerBtn) openServerBtn.textContent = currentServerName;
         setServerMenuOpen(false);
         clearTransientCombatState();
+
+        player.x = SPAWN_POS.x;
+        player.y = SPAWN_POS.y;
+        player.vx = 0;
+        player.vy = 0;
+        player.walkPhase = 0;
+        player.swingTimer = 0;
+        player.chargeSec = 0;
+        player.blockTimer = 0;
+        player.blockCooldownTimer = 0;
+        input.up = false;
+        input.down = false;
+        input.left = false;
+        input.right = false;
+        input.attack = false;
+        input.block = false;
+        spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS;
+        wasSpawnProtected = true;
+
         remotePlayers.clear();
         mobs.clear();
         droppedCoins.clear();
         droppedItems.clear();
+        updateServerButtonUI();
         connectArenaSocket();
-        spawnPopup(player.x + player.w / 2, player.y - 42, `JOINED ${s.name.toUpperCase()}`, '#38bdf8');
+        spawnPopup(player.x + player.w / 2, player.y - 42, `JOINED ${s.name.toUpperCase()} · SAFE TOWN`, '#38bdf8');
       };
       serverListEl.appendChild(btn);
     }
@@ -1236,6 +1301,17 @@ async function fetchAndRenderServers() {
 }
 
 function setServerMenuOpen(open) {
+  if (open && isInCombat()) {
+    spawnPopup(player.x + player.w / 2, player.y - 42, `NO SERVER SWITCH IN COMBAT (${getCombatRemainingSec()}s)`, '#f87171');
+    return;
+  }
+  if (open) {
+    const cdRem = getServerSwitchRemainingSec();
+    if (cdRem > 0) {
+      spawnPopup(player.x + player.w / 2, player.y - 42, `SERVER COOLDOWN: ${cdRem}s`, '#fbbf24');
+      return;
+    }
+  }
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
     closeSubMenus();
     refreshCursorState();
@@ -1426,7 +1502,7 @@ function connectArenaSocket() {
       remotePlayers.clear(); for (const rp of Array.isArray(msg.players) ? msg.players : []) upsertRemotePlayer(rp.id, rp);
       if (msg.serverName) {
         currentServerName = msg.serverName;
-        if (openServerBtn) openServerBtn.textContent = currentServerName;
+        updateServerButtonUI();
       }
       if (msg.roomId) selectedServerId = msg.roomId;
       if (Array.isArray(msg.availableQuests) && msg.availableQuests.length > 0) {
@@ -2201,7 +2277,6 @@ function update(dt) {
 
     if (isPointInSafeZone(pr.x, pr.y, 0)) { if (isSpell && pr.splashRadius) spawnBurst(pr.x, pr.y, pr.splashRadius * 0.6, getSpellColor(pr.kind)); projectiles.splice(i, 1); continue; }
 
-    // Visual impact pop for incoming Witch bolts / poison flasks
     if (isMobProj && !isDead && !isDying && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(playerHurt, pr.radius + 4))) {
       spawnBurst(pr.x, pr.y, pr.kind === 'witch_poison' ? 28 : 18, getSpellColor(pr.kind));
       projectiles.splice(i, 1);
@@ -2304,7 +2379,7 @@ if (profile) {
   syncMaxHpFromArmor(false);
   player.hp = player.maxHp;
 }
-updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
+updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); updateServerButtonUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
 if (isLoggedIn) { setAuthOpen(false); setClassMenuOpen(true, true); spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; connectArenaSocket(); }
 else { setClassMenuOpen(false); setAuthOpen(true); updateLobbyStatus(); }
 initGoogleSignIn(0);
