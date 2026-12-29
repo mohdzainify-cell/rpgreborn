@@ -11,7 +11,7 @@ export const BLOCK_DURATION_SEC = 0.75;
 export const BLOCK_COOLDOWN_SEC = 1.0;
 export const SHIELD_CAP_PCT = 35;
 export const COMBAT_TAG_MS = 15000;
-export const QUEST_REFRESH_MS = 15 * 60 * 1000;
+export const QUEST_REFRESH_MS = 20 * 60 * 1000;
 export const DEATH_ANIM_SEC = 0.85;
 export const REMOTE_DEATH_ANIM_SEC = 1.1;
 export const STALE_PLAYER_MS = 45000;
@@ -36,7 +36,7 @@ export const VIEW_H = 540;
 export const TILE = 32;
 export const WORLD_W = 6400;
 export const WORLD_H = 4200;
-export const WORLD_BORDER = { x: 44, y: 44, w: WORLD_W - 88, h: WORLD_H - 88 };
+export const WORLD_BORDER = { x: 48, y: 48, w: WORLD_W - 96, h: WORLD_H - 96 };
 export const SAFE_ZONE = { x: 2720, y: 1830, w: 960, h: 540 };
 export const TOWN_CENTER = { x: 3200, y: 2100 };
 export const SPAWN_POS = { x: 3184, y: 2146 };
@@ -44,45 +44,54 @@ export const SPAWN_POS = { x: 3184, y: 2146 };
 export const SHOPS = [
   {
     id: 'weapon_shop',
-    name: 'Weapon Shop',
-    subtitle: 'Upgraded weapons & Tamer staffs for your current class.',
+    name: 'Garrick\'s Forge Stall',
+    keeperName: 'Garrick the Forgemaster',
+    keeperKind: 'smith',
+    greeting: 'Welcome, traveler! I\'m Garrick. Freshly forged steel and staffs on the rack—want to buy something?',
+    subtitle: 'Upgraded weapons & Tamer staffs in increasing strength.',
     x: 2890,
     y: 1945,
     w: 96,
     h: 68,
     doorX: 2938,
     doorY: 2026,
-    interactRadius: 72,
+    interactRadius: 76,
     roofColor: '#1d4ed8',
     roofTrim: '#93c5fd',
     signText: 'WEAPONS',
   },
   {
     id: 'potion_shop',
-    name: 'Potion Shop',
-    subtitle: 'Health & Speed potions (max stack 3) — click to drink!',
+    name: 'Mirella\'s Apothecary',
+    keeperName: 'Mirella the Apothecary',
+    keeperKind: 'alchemist',
+    greeting: 'Ah, a customer! I\'m Mirella. These brews will save your skin out in the marsh—want to buy something?',
+    subtitle: 'Health & Speed potions (stacks up to 3 in bag).',
     x: 3414,
     y: 1945,
     w: 96,
     h: 68,
     doorX: 3462,
     doorY: 2026,
-    interactRadius: 72,
+    interactRadius: 76,
     roofColor: '#be123c',
     roofTrim: '#fda4af',
     signText: 'POTIONS',
   },
   {
     id: 'armoury',
-    name: 'Armoury',
-    subtitle: 'Class armor with unique HP, defense & speed perks.',
+    name: 'Thorne\'s Armoury Stall',
+    keeperName: 'Thorne the Ironclad',
+    keeperKind: 'armourer',
+    greeting: 'Step right up! I\'m Thorne. Plate, cloaks, and harnesses built to take a beating—want to buy something?',
+    subtitle: 'Class armor with unique defense, HP & speed perks.',
     x: 3314,
     y: 2210,
     w: 96,
     h: 64,
     doorX: 3362,
     doorY: 2286,
-    interactRadius: 72,
+    interactRadius: 76,
     roofColor: '#475569',
     roofTrim: '#e2e8f0',
     signText: 'ARMOURY',
@@ -91,29 +100,77 @@ export const SHOPS = [
 
 export const QUEST_MASTER = {
   id: 'quest_master',
-  name: 'Quest Master',
+  name: 'Elder Aldric',
   x: 2998,
   y: 2210,
   w: 84,
   h: 42,
   standX: 3040,
   standY: 2264,
-  interactRadius: 82,
+  interactRadius: 84,
   signText: 'QUESTS',
 };
 
 export const QUEST_DEFS = {
-  slime_hunt_1: { id: 'slime_hunt_1', title: 'Slime Patrol', targetType: 'slime_E', targetLabel: '[E] Slimes', targetCount: 3, coinReward: 12, xpReward: 35, desc: 'Defeat 3 E-Tier Slimes outside the town gates.' },
-  slime_hunt_2: { id: 'slime_hunt_2', title: 'Slime Sweeper', targetType: 'slime_E', targetLabel: '[E] Slimes', targetCount: 5, coinReward: 20, xpReward: 60, desc: 'Clear out 5 E-Tier Slimes roaming the outskirts.' },
-  blue_slime_1: { id: 'blue_slime_1', title: 'Blue Threat', targetType: 'slime_D', targetLabel: '[D] Slimes', targetCount: 3, coinReward: 25, xpReward: 95, desc: 'Hunt down 3 tougher D-Tier Blue Slimes in the mid wilds.' },
-  spider_hunt_1: { id: 'spider_hunt_1', title: 'Web Breaker', targetType: 'spider_E', targetLabel: '[E] Spiders', targetCount: 2, coinReward: 30, xpReward: 120, desc: 'Defeat 2 E-Tier Spiders lurking in the deep wilds.' },
-  spider_hunt_2: { id: 'spider_hunt_2', title: 'Deep Cleanup', targetType: 'spider_E', targetLabel: '[E] Spiders', targetCount: 4, coinReward: 55, xpReward: 220, desc: 'Eliminate 4 E-Tier Spiders to make the outer roads safe.' },
-  ruin_golem_1: { id: 'ruin_golem_1', title: 'Stone Breaker', targetType: 'golem_E', targetLabel: '[E] Stone Golems', targetCount: 2, coinReward: 70, xpReward: 280, desc: 'Defeat 2 E-Tier Stone Golems guarding the Stone Ruins.' },
-  marsh_witch_1: { id: 'marsh_witch_1', title: 'Witch Hunter', targetType: 'witch_E', targetLabel: '[E] Witches', targetCount: 2, coinReward: 110, xpReward: 420, desc: 'Eliminate 2 E-Tier Witches deep inside the Cursed Marsh.' },
+  slime_e_patrol: { id: 'slime_e_patrol', tier: 'early', title: 'Slime Patrol', targetType: 'slime_E', targetLabel: '[E] Slimes', targetCount: 4, coinReward: 15, xpReward: 45, desc: 'Defeat 4 E-Tier Slimes outside the town gates.' },
+  slime_e_sweep: { id: 'slime_e_sweep', tier: 'early', title: 'Outskirts Sweep', targetType: 'slime_E', targetLabel: '[E] Slimes', targetCount: 7, coinReward: 25, xpReward: 75, desc: 'Clear out 7 E-Tier Slimes roaming the outskirts.' },
+  slime_d_threat: { id: 'slime_d_threat', tier: 'early', title: 'Azure Menace', targetType: 'slime_D', targetLabel: '[D] Slimes', targetCount: 3, coinReward: 30, xpReward: 110, desc: 'Hunt down 3 tougher D-Tier Blue Slimes in the mid wilds.' },
+  spider_e_web: { id: 'spider_e_web', tier: 'early', title: 'Web Breaker', targetType: 'spider_E', targetLabel: '[E] Spiders', targetCount: 3, coinReward: 38, xpReward: 145, desc: 'Defeat 3 E-Tier Spiders lurking in the deep wilds.' },
+  slime_c_purge: { id: 'slime_c_purge', tier: 'mid', title: 'Amethyst Purge', targetType: 'slime_C', targetLabel: '[C] Slimes', targetCount: 3, coinReward: 60, xpReward: 240, desc: 'Shatter 3 C-Tier Purple Slimes in the Stone Ruins.' },
+  spider_d_fang: { id: 'spider_d_fang', tier: 'mid', title: 'Crimson Fangs', targetType: 'spider_D', targetLabel: '[D] Spiders', targetCount: 3, coinReward: 75, xpReward: 290, desc: 'Eliminate 3 D-Tier Spiders stalking the Stone Ruins.' },
+  golem_e_stone: { id: 'golem_e_stone', tier: 'mid', title: 'Stone Breaker', targetType: 'golem_E', targetLabel: '[E] Stone Golems', targetCount: 2, coinReward: 85, xpReward: 320, desc: 'Defeat 2 E-Tier Stone Golems guarding the ruins.' },
+  golem_e_quake: { id: 'golem_e_quake', tier: 'mid', title: 'Ruin Wardens', targetType: 'golem_E', targetLabel: '[E] Stone Golems', targetCount: 4, coinReward: 140, xpReward: 510, desc: 'Topple 4 E-Tier Stone Golems across the ruined ring.' },
+  slime_b_monarch: { id: 'slime_b_monarch', tier: 'late', title: 'Golden Crown Hunt', targetType: 'slime_B', targetLabel: '[B] Slimes', targetCount: 2, coinReward: 135, xpReward: 480, desc: 'Defeat 2 crowned B-Tier Slimes inside the Cursed Marsh.' },
+  spider_c_shadow: { id: 'spider_c_shadow', tier: 'late', title: 'Frostweaver Cull', targetType: 'spider_C', targetLabel: '[C] Spiders', targetCount: 2, coinReward: 150, xpReward: 530, desc: 'Slay 2 lethal C-Tier Spiders in the outer marsh.' },
+  golem_d_titan: { id: 'golem_d_titan', tier: 'late', title: 'Titan Shatterer', targetType: 'golem_D', targetLabel: '[D] Stone Golems', targetCount: 2, coinReward: 185, xpReward: 660, desc: 'Bring down 2 towering D-Tier Stone Golems near the outer walls.' },
+  witch_e_coven: { id: 'witch_e_coven', tier: 'late', title: 'Coven Breaker', targetType: 'witch_E', targetLabel: '[E] Witches', targetCount: 2, coinReward: 170, xpReward: 600, desc: 'Eliminate 2 E-Tier Witches brewing poison in the Cursed Marsh.' },
+  witch_e_brew: { id: 'witch_e_brew', tier: 'late', title: 'Bitter Brew', targetType: 'witch_E', targetLabel: '[E] Witches', targetCount: 3, coinReward: 245, xpReward: 860, desc: 'Hunt down 3 E-Tier Witches and dodge their poison flasks.' },
 };
 
 export function getQuestSlot(nowMs = Date.now()) {
   return String(Math.floor(nowMs / QUEST_REFRESH_MS));
+}
+
+function seededRand(seed) {
+  let s = (Number(seed) ^ 0x9e3779b9) >>> 0;
+  return () => {
+    s = (Math.imul(s ^ (s >>> 15), 0x85ebca6b) + 0xc2b2ae35) >>> 0;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+function shuffleWithRng(arr, rng) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function pickQuestsForSlot(slotStr, avoidIds = []) {
+  const slotNum = Number(slotStr) || 0;
+  const rng = seededRand(slotNum * 2654435761 + 17);
+  const avoidSet = new Set(avoidIds);
+
+  const pickFromTier = (tierName, count) => {
+    const all = Object.values(QUEST_DEFS).filter((q) => q.tier === tierName).map((q) => q.id);
+    const fresh = shuffleWithRng(all.filter((id) => !avoidSet.has(id)), rng);
+    const stale = shuffleWithRng(all.filter((id) => avoidSet.has(id)), rng);
+    return [...fresh, ...stale].slice(0, count);
+  };
+
+  return [
+    ...pickFromTier('early', 2),
+    ...pickFromTier('mid', 2),
+    ...pickFromTier('late', 2),
+  ];
+}
+
+export function getAvailableQuestIds(nowMs = Date.now()) {
+  const curNum = Math.floor(nowMs / QUEST_REFRESH_MS);
+  const prevPicked = pickQuestsForSlot(String(curNum - 1), []);
+  return pickQuestsForSlot(String(curNum), prevPicked);
 }
 
 export function getMsUntilNextQuestRefresh(nowMs = Date.now()) {
@@ -123,7 +180,9 @@ export function getMsUntilNextQuestRefresh(nowMs = Date.now()) {
 
 export function formatCountdown(ms) {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(totalSec / 3600)).padStart(2, '0')}h ${String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0')}m ${String(totalSec % 60).padStart(2, '0')}s`;
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}m ${String(secs).padStart(2, '0')}s`;
 }
 
 export const TREES = [
@@ -179,18 +238,18 @@ export const CLASSES = {
 
 export const ITEM_DEFS = {
   wooden_sword: { id: 'wooden_sword', name: 'Wooden Sword', shortName: 'W.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 3, damageType: 'physical', cooldown: 1.0, range: 46, color: '#38bdf8', desc: 'Starter blade. 3 physical dmg · 1.0s CD.' },
-  stone_sword: { id: 'stone_sword', name: 'Stone Sword', shortName: 'S.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 5, damageType: 'physical', cooldown: 0.95, range: 50, price: 20, shop: 'weapon_shop', color: '#93c5fd', desc: 'Upgraded stone blade. 5 physical dmg · 0.95s CD.' },
-  iron_sword: { id: 'iron_sword', name: 'Iron Sword', shortName: 'I.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 6.5, damageType: 'physical', cooldown: 0.9, range: 54, price: 35, shop: 'weapon_shop', color: '#e2e8f0', desc: 'Forged iron blade. 6.5 physical dmg · 0.9s CD.' },
+  stone_sword: { id: 'stone_sword', name: 'Stone Sword', shortName: 'S.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 5, damageType: 'physical', cooldown: 0.95, range: 50, price: 20, shop: 'weapon_shop', color: '#93c5fd', desc: 'Carved stone blade. 5.0 physical dmg · 0.95s CD.' },
+  iron_sword: { id: 'iron_sword', name: 'Iron Sword', shortName: 'I.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 6.5, damageType: 'physical', cooldown: 0.9, range: 54, price: 35, shop: 'weapon_shop', color: '#e2e8f0', desc: 'Tempered iron broadsword. 6.5 physical dmg · 0.9s CD.' },
   obsidian_blade: { id: 'obsidian_blade', name: 'Obsidian Blade', shortName: 'O.Blade', type: 'weapon', classReq: 'basic_swordsman', damage: 8.5, damageType: 'physical', cooldown: 0.85, range: 58, price: 75, shop: 'weapon_shop', color: '#c084fc', desc: 'Volcanic edge. 8.5 physical dmg · 0.85s CD · wide reach.' },
 
   wooden_bow: { id: 'wooden_bow', name: 'Wooden Bow', shortName: 'W.Bow', type: 'weapon', classReq: 'archer', damage: 3.5, damageType: 'physical', cooldown: 2.2, maxChargeSec: 2.5, minRange: 130, maxRange: 305, color: '#4ade80', desc: 'Starter bow. 3.5 dmg (+20% max charge) · 2.2s CD.' },
-  reinforced_bow: { id: 'reinforced_bow', name: 'Reinforced Bow', shortName: 'R.Bow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, price: 20, shop: 'weapon_shop', color: '#86efac', desc: 'Upgraded bow. 5.5 dmg (6.6 max charge) · 2.0s CD.' },
-  shredder_bow: { id: 'shredder_bow', name: 'Shredder Bow', shortName: 'ShredBow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, pierceCount: 1, price: 45, shop: 'weapon_shop', color: '#facc15', desc: '5.5 dmg (6.6 max charge) + pierces 1 mob.' },
+  reinforced_bow: { id: 'reinforced_bow', name: 'Reinforced Bow', shortName: 'R.Bow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, price: 20, shop: 'weapon_shop', color: '#86efac', desc: 'Steel-braced bow. 5.5 dmg (6.6 max charge) · 2.0s CD.' },
+  shredder_bow: { id: 'shredder_bow', name: 'Shredder Bow', shortName: 'ShredBow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, pierceCount: 1, price: 45, shop: 'weapon_shop', color: '#facc15', desc: '5.5 dmg (6.6 max charge) · arrows pierce 1 target.' },
   viper_longbow: { id: 'viper_longbow', name: 'Viper Longbow', shortName: 'V.Bow', type: 'weapon', classReq: 'archer', damage: 7.5, damageType: 'physical', cooldown: 1.85, maxChargeSec: 2.5, minRange: 165, maxRange: 370, pierceCount: 2, price: 75, shop: 'weapon_shop', color: '#22d3ee', desc: '7.5 dmg (9.0 max charge) · pierces 2 mobs · 370px range.' },
 
   oak_staff: { id: 'oak_staff', name: 'Oak Staff', shortName: 'Staff', type: 'weapon', classReq: 'wizard', element: 'arcane', projectileKind: 'arcane_bolt', damage: 5.0, damageType: 'magical', cooldown: 1.55, range: 285, splashRadius: 48, color: '#c084fc', desc: 'Arcane element. 5.0 magic dmg · 1.55s CD · splash.' },
-  ember_staff: { id: 'ember_staff', name: 'Ember Staff', shortName: 'Ember', type: 'weapon', classReq: 'wizard', element: 'fire', projectileKind: 'fire_bolt', damage: 6.5, damageType: 'magical', cooldown: 1.45, range: 300, splashRadius: 54, price: 25, shop: 'weapon_shop', color: '#fb923c', desc: 'Fire element. 6.5 magic dmg · 1.45s CD · splash.' },
-  tide_staff: { id: 'tide_staff', name: 'Tide Staff', shortName: 'Tide', type: 'weapon', classReq: 'wizard', element: 'water', projectileKind: 'water_bolt', damage: 8.0, damageType: 'magical', cooldown: 1.3, range: 325, splashRadius: 62, price: 45, shop: 'weapon_shop', color: '#38bdf8', desc: 'Water element. 8.0 magic dmg · 1.3s CD · splash.' },
+  ember_staff: { id: 'ember_staff', name: 'Ember Staff', shortName: 'Ember', type: 'weapon', classReq: 'wizard', element: 'fire', projectileKind: 'fire_bolt', damage: 6.5, damageType: 'magical', cooldown: 1.45, range: 300, splashRadius: 54, price: 25, shop: 'weapon_shop', color: '#fb923c', desc: 'Fire element. 6.5 magic dmg · 1.45s CD · flame splash.' },
+  tide_staff: { id: 'tide_staff', name: 'Tide Staff', shortName: 'Tide', type: 'weapon', classReq: 'wizard', element: 'water', projectileKind: 'water_bolt', damage: 8.0, damageType: 'magical', cooldown: 1.3, range: 325, splashRadius: 62, price: 45, shop: 'weapon_shop', color: '#38bdf8', desc: 'Water element. 8.0 magic dmg · 1.3s CD · tidal splash.' },
   storm_staff: { id: 'storm_staff', name: 'Storm Staff', shortName: 'Storm', type: 'weapon', classReq: 'wizard', element: 'lightning', projectileKind: 'storm_bolt', damage: 10.0, damageType: 'magical', cooldown: 1.2, range: 345, splashRadius: 70, price: 75, shop: 'weapon_shop', color: '#fef08a', desc: 'Lightning element. 10.0 magic dmg · 1.2s CD · huge shock splash.' },
 
   basic_tamer_staff: { id: 'basic_tamer_staff', name: 'Basic Tamer Staff', shortName: 'T.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 2.0, damageType: 'magical', cooldown: 1.4, range: 270, splashRadius: 0, tameBonus: 0, color: '#34d399', desc: 'Starter Tamer staff. Low dmg (2.0) · 50% [E] Slime tame chance.' },
@@ -238,9 +297,15 @@ export const MOB_VISUALS = {
   witch_E: { kind: 'witch', tier: 'E', label: '[E] Witch', maxHp: 130, xpReward: 185, coinDrop: 26, radius: 16, minSafeZoneDist: 1180, bodyColor: '#4c1d95', rimColor: '#1e1b4b', glossColor: '#a3e635', minimapColor: '#a3e635' },
 };
 
+export function getShopStockSorted(shopId, classId) {
+  return Object.values(ITEM_DEFS)
+    .filter((def) => def.shop === shopId && (!def.classReq || def.classReq === classId))
+    .sort((a, b) => (a.price || 0) - (b.price || 0));
+}
+
 export function isMeleeWeapon(w) { return Boolean(w.isUnarmed || w.id === 'wooden_sword' || w.id === 'stone_sword' || w.id === 'iron_sword' || w.id === 'obsidian_blade'); }
 export function isBowWeapon(w) { return w.id === 'wooden_bow' || w.id === 'reinforced_bow' || w.id === 'shredder_bow' || w.id === 'viper_longbow'; }
-export function isStaffWeapon(w) { return Boolean(w.id && (w.id.includes('staff'))); }
+export function isStaffWeapon(w) { return Boolean(w.id && w.id.includes('staff')); }
 export function ceilCoins(val) { const num = Number(val); return !Number.isFinite(num) || num <= 0 ? 0 : Math.ceil(num); }
 export function isPointInSafeZone(x, y, pad = 0) { return x >= SAFE_ZONE.x - pad && x <= SAFE_ZONE.x + SAFE_ZONE.w + pad && y >= SAFE_ZONE.y - pad && y <= SAFE_ZONE.y + SAFE_ZONE.h + pad; }
 export function distanceOutsideSafeZone(x, y) { const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w)), dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h)); return Math.hypot(dx, dy); }

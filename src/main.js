@@ -44,6 +44,7 @@ import {
   expandRect,
   formatCountdown,
   formatDuration,
+  getAvailableQuestIds,
   getBowRange,
   getHitbox,
   getHurtbox,
@@ -75,6 +76,7 @@ import {
   xpToLevelProgress,
 } from './gameData.js';
 import { renderMinimap, renderWorld } from './renderer.js';
+import { createShopSceneController } from './shopScene.js';
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const ARENA_WS_URL = (
@@ -95,9 +97,15 @@ if (activeClass.id === 'archer' && !archerUnlocked) activeClass = CLASSES.basic_
 let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClass);
 
 let completedDayUTC = profile?.completedDayUTC || getQuestSlot();
+let availableQuests = getAvailableQuestIds();
 let activeQuest = null;
 let completedQuests = [];
 let pets = Array.isArray(profile?.pets) ? profile.pets.slice(0, MAX_PETS) : [];
+
+// Multi-server state (Server 1 - Server 5, auto-balances at 25, max 40)
+let selectedServerId = 'auto';
+let currentServerName = 'Server 1';
+let serverMenuOpen = false;
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
@@ -106,7 +114,6 @@ let classMenuFromLogin = false;
 let invMenuOpen = false;
 let storeMenuOpen = false;
 let questMenuOpen = false;
-let activeShopId = 'weapon_shop';
 let nearShop = null;
 let nearQuestMaster = false;
 let selectedInvKey = null;
@@ -115,7 +122,6 @@ let isDying = false;
 let isDead = false;
 let deathAnimElapsed = 0;
 let pendingDeathSummary = null;
-let needStarterPickOnRespawn = false;
 
 let spawnProtectedUntil = 0;
 let wasSpawnProtected = false;
@@ -123,7 +129,7 @@ let combatUntil = 0;
 let speedBoostUntil = 0;
 let lastSafeBlockWarnAt = 0;
 
-// Poison DoT state (from Witch)
+// Poison DoT state (from Witch's poison flask)
 let poisonUntil = 0;
 let poisonDps = 0;
 let poisonTickAccum = 0;
@@ -202,8 +208,10 @@ const minimapCtx = minimapCanvas.getContext('2d');
 const zoneLabelEl = document.getElementById('zone-label');
 const mpStatusEl = document.getElementById('mp-status');
 const openInvBtn = document.getElementById('open-inv-btn');
+const openServerBtn = document.getElementById('open-server-btn');
 const questTrackerEl = document.getElementById('quest-tracker');
 const combatBadgeEl = document.getElementById('combat-badge');
+const poisonBadgeEl = document.getElementById('poison-badge');
 const interactPromptEl = document.getElementById('interact-prompt');
 const hotbarEl = document.getElementById('hotbar');
 
@@ -263,20 +271,18 @@ const invDetailDescEl = document.getElementById('inv-detail-desc');
 const invDetailActionsEl = document.getElementById('inv-detail-actions');
 const invMsgEl = document.getElementById('inv-msg');
 
-const storeMenuEl = document.getElementById('store-menu');
-const storeTitleEl = document.getElementById('store-title');
-const storeSubtitleEl = document.getElementById('store-subtitle');
-const storeCoinsEl = document.getElementById('store-coins');
-const storeItemsListEl = document.getElementById('store-items-list');
-const storeMsgEl = document.getElementById('store-msg');
-const closeStoreBtn = document.getElementById('close-store-btn');
-
 const questMenuEl = document.getElementById('quest-menu');
 const questStatusPillEl = document.getElementById('quest-status-pill');
 const questActiveBoxEl = document.getElementById('quest-active-box');
 const questListEl = document.getElementById('quest-list');
 const questMsgEl = document.getElementById('quest-msg');
 const closeQuestBtn = document.getElementById('close-quest-btn');
+
+const serverMenuEl = document.getElementById('server-menu');
+const serverListEl = document.getElementById('server-list');
+const serverMsgEl = document.getElementById('server-msg');
+const refreshServersBtn = document.getElementById('refresh-servers-btn');
+const closeServerBtn = document.getElementById('close-server-btn');
 
 const classMenuEl = document.getElementById('class-menu');
 const classModalDescEl = document.getElementById('class-modal-desc');
@@ -359,13 +365,44 @@ let googleScriptFailed = false;
 let googleRenderRetryTimer = null;
 let googleResizeDebounceTimer = null;
 let invMsgTimer = null;
-let storeMsgTimer = null;
 let questMsgTimer = null;
 let classMsgTimer = null;
 
 const touchMode =
   window.matchMedia('(pointer: coarse)').matches &&
   (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
+
+// --- 1st-Person Interactive Shop Scene Controller ---
+const shopScene = createShopSceneController({
+  modalEl: document.getElementById('store-menu'),
+  canvas: document.getElementById('shop-scene-canvas'),
+  titleEl: document.getElementById('shop-scene-title'),
+  coinsEl: document.getElementById('shop-scene-coins'),
+  greetingPanelEl: document.getElementById('shop-greeting-panel'),
+  keeperNameEl: document.getElementById('shop-keeper-name'),
+  keeperTextEl: document.getElementById('shop-keeper-text'),
+  yesBtnEl: document.getElementById('shop-yes-btn'),
+  noBtnEl: document.getElementById('shop-no-btn'),
+  browsePanelEl: document.getElementById('shop-browse-panel'),
+  prevBtnEl: document.getElementById('shop-prev-btn'),
+  nextBtnEl: document.getElementById('shop-next-btn'),
+  counterEl: document.getElementById('shop-item-counter'),
+  itemNameEl: document.getElementById('shop-item-name'),
+  itemPriceEl: document.getElementById('shop-item-price'),
+  itemDescEl: document.getElementById('shop-item-desc'),
+  buyBtnEl: document.getElementById('shop-buy-btn'),
+  backBtnEl: document.getElementById('shop-back-btn'),
+  msgEl: document.getElementById('shop-scene-msg'),
+  closeXEl: document.getElementById('shop-close-x'),
+  onBuy: (itemId) => sendActionOrWarn({ type: 'buy_item', itemId }, (t, err) => shopScene.setMessage(t, err)),
+  onClose: () => {
+    storeMenuOpen = false;
+    refreshCursorState();
+  },
+  getPlayerCoins: () => player.coins,
+  getInventory: () => player.inventory,
+  getActiveClassId: () => activeClass.id,
+});
 
 // --- Equipment, Quests, Hotbar & Zone Helpers ---
 function getEquippedItem(slot) {
@@ -407,6 +444,10 @@ function isPoisoned() {
   return Date.now() < poisonUntil;
 }
 
+function getPoisonRemainingSec() {
+  return Math.max(0, Math.ceil((poisonUntil - Date.now()) / 1000));
+}
+
 function isInCombat() {
   return isLoggedIn && !isDead && !isDying && Date.now() < combatUntil;
 }
@@ -418,7 +459,7 @@ function getCombatRemainingSec() {
 function tagCombat() {
   if (!isLoggedIn || isDead || isDying) return;
   combatUntil = Math.max(combatUntil, Date.now() + COMBAT_TAG_MS);
-  updateCombatBadgeUI();
+  updateStatusBadgesUI();
 }
 
 function isSpawnProtected() {
@@ -437,6 +478,7 @@ function isAnyMenuOpen() {
     invMenuOpen ||
     storeMenuOpen ||
     questMenuOpen ||
+    serverMenuOpen ||
     isDead ||
     isDying
   );
@@ -461,11 +503,11 @@ function getSpellColor(kind) {
   if (kind === 'water_bolt') return '#38bdf8';
   if (kind === 'storm_bolt') return '#facc15';
   if (kind === 'tamer_bolt') return '#34d399';
-  if (kind === 'witch_bolt') return '#a3e635';
+  if (kind === 'witch_bolt' || kind === 'witch_poison') return '#a3e635';
   return '#c084fc';
 }
 
-function triggerSpellSplash(proj, primaryMobId = '') {
+function triggerSpellSplash(proj, primaryMobId = '', primaryPlayerId = '') {
   if (!proj.splashRadius) return;
   const radius = proj.splashRadius;
   const splashDmg = Math.max(1, Math.round(proj.damage * 0.65 * 10) / 10);
@@ -476,6 +518,14 @@ function triggerSpellSplash(proj, primaryMobId = '') {
     const my = m.renderY ?? m.y;
     if (Math.hypot(mx - proj.x, my - proj.y) <= radius) {
       publishMobHit(m, splashDmg, 'magical', 'projectile');
+    }
+  }
+  for (const [rpId, rp] of remotePlayers.entries()) {
+    if (rp.dead || rp.spawnProtected || rpId === primaryPlayerId) continue;
+    const rx = (rp.renderX ?? rp.x) + 16;
+    const ry = (rp.renderY ?? rp.y) + 20;
+    if (Math.hypot(rx - proj.x, ry - proj.y) <= radius) {
+      publishHitToPlayer(rpId, rp, splashDmg, 'magical', 'projectile');
     }
   }
 }
@@ -502,6 +552,7 @@ function syncLocalQuestSlot() {
   if (completedDayUTC !== slot) {
     completedDayUTC = slot;
     completedQuests = [];
+    availableQuests = getAvailableQuestIds();
     saveProgressToProfile();
     renderQuestTrackerUI();
     if (questMenuOpen) renderQuestUI();
@@ -527,6 +578,7 @@ function clearTransientCombatState() {
 }
 
 function showTimedMsg(el, text, isError, currentTimer, setTimer) {
+  if (!el) return;
   el.textContent = text;
   el.classList.toggle('error', isError);
   if (currentTimer) clearTimeout(currentTimer);
@@ -542,10 +594,6 @@ function showTimedMsg(el, text, isError, currentTimer, setTimer) {
 
 function setInvMsg(text, isError = false) {
   showTimedMsg(invMsgEl, text, isError, invMsgTimer, (t) => { invMsgTimer = t; });
-}
-
-function setStoreMsg(text, isError = false) {
-  showTimedMsg(storeMsgEl, text, isError, storeMsgTimer, (t) => { storeMsgTimer = t; });
 }
 
 function setQuestMsg(text, isError = false) {
@@ -713,11 +761,14 @@ function saveProgressToProfile() {
   persistAccount(profile);
 }
 
-// --- HUD, Quest Tracker, Hotbar, Inventory, Pet Panel, Store & Class UI ---
+// --- HUD, Quest Tracker, Hotbar, Inventory, Pet Panel, Server & Class UI ---
 function updateHpUI() {
   const displayHp = Number.isInteger(player.hp) ? player.hp : player.hp.toFixed(1);
   hpTextEl.textContent = `${displayHp} / ${player.maxHp}`;
   hpFillEl.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+  hpFillEl.style.background = isPoisoned()
+    ? 'linear-gradient(90deg,#65a30d,#bef264)'
+    : 'linear-gradient(90deg,#16a34a,#4ade80)';
 }
 
 function updateXpUI() {
@@ -729,17 +780,25 @@ function updateXpUI() {
 function updateCoinsUI() {
   player.coins = ceilCoins(player.coins);
   coinsLabelEl.textContent = `Coins: ${player.coins}`;
-  if (storeMenuOpen) renderStoreUI();
+  if (storeMenuOpen) shopScene.syncState();
   if (classMenuOpen) syncClassModalUI();
 }
 
-function updateCombatBadgeUI() {
+function updateStatusBadgesUI() {
   const rem = getCombatRemainingSec();
   if (rem > 0 && isLoggedIn && !isDead && !isDying) {
     combatBadgeEl.classList.remove('hidden');
     combatBadgeEl.textContent = `Combat: ${rem}s (No Safe Zone)`;
   } else {
     combatBadgeEl.classList.add('hidden');
+  }
+
+  const pRem = getPoisonRemainingSec();
+  if (pRem > 0 && isLoggedIn && !isDead && !isDying) {
+    poisonBadgeEl.classList.remove('hidden');
+    poisonBadgeEl.textContent = `POISONED: ${pRem}s (-${poisonDps}/s)`;
+  } else {
+    poisonBadgeEl.classList.add('hidden');
   }
 }
 
@@ -773,7 +832,7 @@ function renderQuestTrackerUI() {
   questTrackerEl.classList.remove('hidden');
   questTrackerEl.classList.toggle('ready', ready);
   questTrackerEl.innerHTML =
-    `<span class="quest-tracker-title">${ready ? 'RETURN TO QUEST MASTER' : def.title}</span>` +
+    `<span class="quest-tracker-title">${ready ? 'RETURN TO ELDER ALDRIC' : def.title}</span>` +
     `<span class="quest-tracker-sub">${activeQuest.progress} / ${def.targetCount} ${def.targetLabel}</span>` +
     `<span class="quest-tracker-sub" style="color:#fde68a;">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span>` +
     `<div class="quest-progress-track"><div class="quest-progress-fill${ready ? ' ready' : ''}" style="width:${pct}%;"></div></div>`;
@@ -831,7 +890,11 @@ function renderQuestUI() {
   }
 
   questListEl.innerHTML = '';
-  for (const def of Object.values(QUEST_DEFS)) {
+  const boardDefs = (availableQuests.length > 0 ? availableQuests : getAvailableQuestIds())
+    .map((id) => QUEST_DEFS[id])
+    .filter(Boolean);
+
+  for (const def of boardDefs) {
     const isCurrent = activeQuest?.id === def.id;
     const isDone = completedQuests.includes(def.id);
     const card = document.createElement('div');
@@ -849,7 +912,7 @@ function renderQuestUI() {
     btn.type = 'button';
     btn.className = 'quest-btn';
     if (isCurrent) { btn.disabled = true; btn.textContent = 'Active'; }
-    else if (isDone) { btn.disabled = true; btn.textContent = '15m CD'; }
+    else if (isDone) { btn.disabled = true; btn.textContent = '20m CD'; }
     else if (activeQuest) { btn.disabled = true; btn.textContent = 'Busy'; }
     else {
       btn.className = 'quest-btn accept';
@@ -930,7 +993,7 @@ function activateHotbarSlot(slotIdx) {
 }
 
 function renderHotbarUI() {
-  const show = isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying;
+  const show = isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying && !storeMenuOpen;
   hotbarEl.classList.toggle('hidden', !show);
   if (!show) return;
 
@@ -980,44 +1043,6 @@ function syncClassModalUI() {
   document.querySelectorAll('.class-card').forEach((card) => {
     card.classList.toggle('selected', hasChosenClass && card.dataset.class === activeClass.id);
   });
-}
-
-function renderStoreUI() {
-  const shop = SHOPS.find((s) => s.id === activeShopId) || SHOPS[0];
-  storeTitleEl.textContent = shop.name;
-  storeSubtitleEl.innerHTML = `${shop.subtitle} Press <strong>E</strong> or <strong>Esc</strong> to close.`;
-  storeCoinsEl.textContent = `Coins: ${player.coins}`;
-  storeItemsListEl.innerHTML = '';
-
-  const stock = Object.values(ITEM_DEFS).filter(
-    (def) => def.shop === shop.id && (!def.classReq || def.classReq === activeClass.id)
-  );
-  if (stock.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'inv-detail-empty';
-    empty.textContent = `No items sold here for ${activeClass.name} yet.`;
-    storeItemsListEl.appendChild(empty);
-    return;
-  }
-  for (const def of stock) {
-    const canAfford = player.coins >= def.price;
-    const hasStackSpace = def.maxStack > 1 && player.inventory.some((it) => it.itemId === def.id && (it.qty || 1) < def.maxStack);
-    const bagFull = !hasStackSpace && player.inventory.length >= MAX_BAG_ITEMS;
-
-    const row = document.createElement('div');
-    row.className = 'store-item-row';
-    row.innerHTML =
-      `<div class="inv-detail-icon">${getItemSvg(def.id, 34)}</div>` +
-      `<div class="store-item-info"><span class="store-item-name">${def.name}</span><p class="store-item-desc">${def.desc}</p></div>`;
-    const buyBtn = document.createElement('button');
-    buyBtn.type = 'button';
-    buyBtn.className = 'store-buy-btn';
-    buyBtn.disabled = !canAfford || bagFull;
-    buyBtn.textContent = bagFull ? 'Bag Full' : `Buy · ${def.price} Coins`;
-    buyBtn.onclick = () => sendActionOrWarn({ type: 'buy_item', itemId: def.id }, setStoreMsg);
-    row.appendChild(buyBtn);
-    storeItemsListEl.appendChild(row);
-  }
 }
 
 function renderInventoryUI() {
@@ -1089,7 +1114,7 @@ function renderInventoryDetail() {
     invDetailNameEl.textContent = `Gold Coins (x${player.coins})`;
     invDetailMetaEl.textContent = 'CURRENCY';
     invDetailMetaEl.className = 'inv-detail-meta';
-    invDetailDescEl.textContent = 'You keep 75% of coins on death (rounded up) and drop 25%.';
+    invDetailDescEl.textContent = 'You keep 75% of coins and 75% of XP on death.';
     const d1 = document.createElement('button');
     d1.type = 'button'; d1.className = 'inv-action-btn drop'; d1.textContent = 'Drop 1';
     d1.onclick = () => sendInventoryAction({ type: 'drop_coin', amount: 1 });
@@ -1160,6 +1185,72 @@ function renderInventoryDetail() {
   invDetailActionsEl.appendChild(dropBtn);
 }
 
+// --- Multi-Server Selector (Servers 1 - 5) ---
+async function fetchAndRenderServers() {
+  if (!serverListEl) return;
+  serverListEl.innerHTML = '<p class="inv-detail-empty" style="margin:0;">Loading servers...</p>';
+  if (serverMsgEl) serverMsgEl.textContent = '';
+
+  try {
+    const httpBase = ARENA_WS_URL.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/ws$/, '');
+    const res = await fetch(`${httpBase}/servers`, { cache: 'no-store' });
+    const data = await res.json();
+    const list = Array.isArray(data.servers) ? data.servers : [];
+    serverListEl.innerHTML = '';
+
+    for (const s of list) {
+      const isCurrent = s.name === currentServerName;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `server-row-btn${isCurrent ? ' current' : ''}`;
+      btn.disabled = Boolean(s.full && !isCurrent);
+
+      const capClass = s.full ? 'full' : s.players >= (s.balanceThreshold || 25) ? 'busy' : '';
+      const statusText = isCurrent ? 'CURRENT' : s.full ? 'FULL' : `${s.players} / ${s.maxPlayers}`;
+      btn.innerHTML =
+        `<span>${s.name}</span>` +
+        `<span class="server-cap-tag ${capClass}">${statusText}</span>`;
+
+      btn.onclick = () => {
+        if (isCurrent) {
+          setServerMenuOpen(false);
+          return;
+        }
+        selectedServerId = s.id;
+        currentServerName = s.name;
+        if (openServerBtn) openServerBtn.textContent = currentServerName;
+        setServerMenuOpen(false);
+        clearTransientCombatState();
+        remotePlayers.clear();
+        mobs.clear();
+        droppedCoins.clear();
+        droppedItems.clear();
+        connectArenaSocket();
+        spawnPopup(player.x + player.w / 2, player.y - 42, `JOINED ${s.name.toUpperCase()}`, '#38bdf8');
+      };
+      serverListEl.appendChild(btn);
+    }
+  } catch {
+    serverListEl.innerHTML = '<p class="inv-detail-empty" style="margin:0;">Could not load server list. Try Refresh.</p>';
+  }
+}
+
+function setServerMenuOpen(open) {
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
+    closeSubMenus();
+    refreshCursorState();
+    return;
+  }
+  const next = Boolean(open);
+  closeSubMenus();
+  serverMenuOpen = next;
+  if (serverMenuOpen) {
+    serverMenuEl?.classList.remove('hidden');
+    fetchAndRenderServers();
+  }
+  refreshCursorState();
+}
+
 // --- Network & Entity Sync ---
 function pruneStaleRemotePlayers() {
   const now = Date.now();
@@ -1176,7 +1267,7 @@ function updateLobbyStatus() {
   if (!wsConnected) { mpStatusEl.textContent = mpLastError ? `World · ${mpLastError}` : 'Connecting...'; mpStatusEl.style.color = '#fde68a'; return; }
   if (serverOutdated) { mpStatusEl.textContent = 'OLD SERVER · Run wrangler deploy'; mpStatusEl.style.color = '#fca5a5'; return; }
   pruneStaleRemotePlayers();
-  mpStatusEl.textContent = `${remotePlayers.size + 1} online · ${countAliveMobs()} mobs${mpPingMs != null ? ` · ${Math.round(mpPingMs)}ms` : ''}`;
+  mpStatusEl.textContent = `${currentServerName} · ${remotePlayers.size + 1}/40 · ${countAliveMobs()} mobs`;
   mpStatusEl.style.color = '#e2e8f0';
 }
 
@@ -1195,6 +1286,7 @@ function upsertRemotePlayer(id, rp) {
     dead: Boolean(rp.dead),
     webHp: Number(rp.webHp) || 0,
     speedBoosted: Boolean(rp.speedBoosted),
+    poisoned: Boolean(rp.poisoned),
     pets: Array.isArray(rp.pets) ? rp.pets : (prev?.pets || []),
     deathAnim: becameDead ? 0 : rp.dead ? (prev?.deathAnim ?? REMOTE_DEATH_ANIM_SEC) : 0,
     updatedAt: Date.now(),
@@ -1302,7 +1394,12 @@ function connectArenaSocket() {
   if (!ARENA_WS_URL || !isLoggedIn || !profile?.username) { updateLobbyStatus(); return; }
   disconnectArenaSocket();
   wsKicked = false; serverOutdated = false; mpLastError = ''; mpHeartbeatTimer = 0; updateLobbyStatus();
-  const params = new URLSearchParams({ room: 'global', clientId, accountId: profile.accountId, username: profile.username });
+  const params = new URLSearchParams({
+    room: selectedServerId,
+    clientId,
+    accountId: profile.accountId,
+    username: profile.username,
+  });
   const socket = new WebSocket(`${ARENA_WS_URL}?${params.toString()}`);
   ws = socket;
 
@@ -1327,16 +1424,25 @@ function connectArenaSocket() {
     if (msg.type === 'pong') { if (lastPingSentAt > 0) setPingDisplay(performance.now() - lastPingSentAt); updateLobbyStatus(); return; }
     if (msg.type === 'snapshot') {
       remotePlayers.clear(); for (const rp of Array.isArray(msg.players) ? msg.players : []) upsertRemotePlayer(rp.id, rp);
+      if (msg.serverName) {
+        currentServerName = msg.serverName;
+        if (openServerBtn) openServerBtn.textContent = currentServerName;
+      }
+      if (msg.roomId) selectedServerId = msg.roomId;
+      if (Array.isArray(msg.availableQuests) && msg.availableQuests.length > 0) {
+        availableQuests = msg.availableQuests;
+      }
       mobs.clear();
-      if (msg.serverVersion !== 'v9.5' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v10.0' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v9.5!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v10.0!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
       }
       droppedCoins.clear(); for (const c of Array.isArray(msg.coins) ? msg.coins : []) upsertCoin(c);
       droppedItems.clear(); for (const it of Array.isArray(msg.items) ? msg.items : []) upsertDroppedItem(it);
+      if (questMenuOpen) renderQuestUI();
       updateLobbyStatus(); return;
     }
     if (msg.type === 'state') { upsertRemotePlayer(msg.id, msg); updateLobbyStatus(); return; }
@@ -1356,42 +1462,32 @@ function connectArenaSocket() {
       if (Number.isFinite(Number(msg.maxHp))) player.maxHp = Number(msg.maxHp);
       if (Number.isFinite(Number(msg.hp))) player.hp = Math.min(player.maxHp, Number(msg.hp));
       saveProgressToProfile(); updateHpUI(); updateXpUI(); updateCoinsUI(); syncHudClassInfo(); renderHotbarUI();
-      if (invMenuOpen) renderInventoryUI(); if (storeMenuOpen) renderStoreUI(); if (classMenuOpen) syncClassModalUI(); publishPlayerState(true); return;
+      if (invMenuOpen) renderInventoryUI(); if (storeMenuOpen) shopScene.syncState(); if (classMenuOpen) syncClassModalUI(); publishPlayerState(true); return;
     }
-    if (msg.type === 'tame_success') {
-      spawnPopup(player.x + player.w / 2, player.y - 54, `TAMED ${msg.pet?.label || 'MOB'}! (${msg.chancePct}%)`, '#34d399');
-      return;
-    }
-    if (msg.type === 'tame_fail') {
-      spawnPopup(player.x + player.w / 2, player.y - 46, `Tame failed (${msg.chancePct}%)`, '#94a3b8');
-      return;
-    }
-    if (msg.type === 'tame_full') {
-      spawnPopup(player.x + player.w / 2, player.y - 46, `PARTY FULL (${msg.maxPets}/${msg.maxPets})`, '#fbbf24');
-      return;
-    }
-    if (msg.type === 'pet_died') {
-      spawnPopup(player.x + player.w / 2, player.y - 56, `PET LOST: ${msg.label || 'Pet'}`, '#f87171');
-      if (invMenuOpen) renderPetPanel();
-      return;
-    }
-    if (msg.type === 'pet_untamed') {
-      setInvMsg(`Released ${msg.label || 'pet'}.`);
-      return;
-    }
+    if (msg.type === 'tame_success') { spawnPopup(player.x + player.w / 2, player.y - 54, `TAMED ${msg.pet?.label || 'MOB'}! (${msg.chancePct}%)`, '#34d399'); return; }
+    if (msg.type === 'tame_fail') { spawnPopup(player.x + player.w / 2, player.y - 46, `Tame failed (${msg.chancePct}%)`, '#94a3b8'); return; }
+    if (msg.type === 'tame_full') { spawnPopup(player.x + player.w / 2, player.y - 46, `PARTY FULL (${msg.maxPets}/${msg.maxPets})`, '#fbbf24'); return; }
+    if (msg.type === 'pet_died') { spawnPopup(player.x + player.w / 2, player.y - 56, `PET LOST: ${msg.label || 'Pet'}`, '#f87171'); if (invMenuOpen) renderPetPanel(); return; }
+    if (msg.type === 'pet_untamed') { setInvMsg(`Released ${msg.label || 'pet'}.`); return; }
     if (msg.type === 'poisoned') {
       poisonDps = Number(msg.dps) || 3;
-      poisonUntil = Date.now() + (Number(msg.durationSec) || 5) * 1000;
+      const dur = Number(msg.durationSec) || 6;
+      poisonUntil = Date.now() + dur * 1000;
       poisonTickAccum = 0;
-      spawnPopup(player.x + player.w / 2, player.y - 52, `POISONED! (${poisonDps}/s)`, '#a3e635');
+      tagCombat();
+      updateHpUI();
+      updateStatusBadgesUI();
+      spawnBurst(player.x + player.w / 2, player.y + 20, 32, '#a3e635');
+      spawnPopup(player.x + player.w / 2, player.y - 54, `POISONED! (${poisonDps}/s · ${dur}s)`, '#bef264');
       return;
     }
     if (msg.type === 'quest_sync') {
       const prevReady = isActiveQuestReady();
+      if (Array.isArray(msg.availableQuests) && msg.availableQuests.length > 0) availableQuests = msg.availableQuests;
       const qClean = sanitizeLocalQuests(msg.activeQuest, msg.completedQuests, msg.completedDayUTC);
       activeQuest = qClean.activeQuest; completedQuests = qClean.completedQuests; completedDayUTC = qClean.completedDayUTC;
       saveProgressToProfile(); renderQuestTrackerUI(); if (questMenuOpen) renderQuestUI();
-      if (!prevReady && isActiveQuestReady()) spawnPopup(player.x + player.w / 2, player.y - 54, 'QUEST COMPLETE! Visit Town', '#4ade80');
+      if (!prevReady && isActiveQuestReady()) spawnPopup(player.x + player.w / 2, player.y - 54, 'QUEST COMPLETE! Visit Elder Aldric', '#4ade80');
       return;
     }
     if (msg.type === 'quest_result') {
@@ -1404,7 +1500,11 @@ function connectArenaSocket() {
     }
     if (msg.type === 'inv_error') { setInvMsg(msg.message || 'Inventory action failed.', true); return; }
     if (msg.type === 'class_error') { setClassMsg(msg.message || 'Cannot switch class.', true); return; }
-    if (msg.type === 'store_result') { setStoreMsg(msg.message || (msg.ok ? 'Purchased!' : 'Purchase failed.'), !msg.ok); if (msg.ok && storeMenuOpen) renderStoreUI(); return; }
+    if (msg.type === 'store_result') {
+      shopScene.setMessage(msg.message || (msg.ok ? 'Purchased!' : 'Purchase failed.'), !msg.ok);
+      if (msg.ok && storeMenuOpen) shopScene.syncState();
+      return;
+    }
     if (msg.type === 'safe_heal') { if (!isDead && !isDying) { player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp); updateHpUI(); spawnPopup(player.x + player.w / 2, player.y - 36, `+${msg.amount || 10} HP`, '#4ade80'); } return; }
     if (msg.type === 'potion_used') {
       if (!isDead && !isDying) {
@@ -1434,7 +1534,7 @@ function connectArenaSocket() {
       const droppedCoinsCount = ceilCoins(msg.droppedCoins);
       player.level = keptLvl; player.xp = keptXp; player.xpToNext = getXpToNext(keptLvl); player.coins = keptCoins;
       saveProgressToProfile(); updateXpUI(); updateCoinsUI(); syncHudClassInfo();
-      const lossLine = `Kept 25% XP (LVL ${keptLvl}), ${keptCoins} coins & gear · Dropped ${droppedCoinsCount} coins & potions`;
+      const lossLine = `Kept 75% XP (LVL ${keptLvl}), ${keptCoins} coins & gear · Dropped ${droppedCoinsCount} coins & potions`;
       if (pendingDeathSummary) pendingDeathSummary.lossText = lossLine;
       if (isDead) deathLossEl.textContent = lossLine;
       return;
@@ -1565,8 +1665,9 @@ function refreshCursorState() {
 function closeSubMenus() {
   classMenuOpen = false; classMenuFromLogin = false; classMenuEl.classList.add('hidden');
   invMenuOpen = false; invMenuEl.classList.add('hidden');
-  storeMenuOpen = false; storeMenuEl.classList.add('hidden');
+  storeMenuOpen = false; shopScene.close(true);
   questMenuOpen = false; questMenuEl.classList.add('hidden');
+  serverMenuOpen = false; serverMenuEl?.classList.add('hidden');
 }
 
 function setAuthOpen(open) {
@@ -1596,14 +1697,17 @@ function setInventoryOpen(open) {
   refreshCursorState();
 }
 
-function setStoreOpen(open, shopId = activeShopId) {
+function setStoreOpen(open, shopId = 'weapon_shop') {
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
     closeSubMenus(); refreshCursorState(); return;
   }
   const next = Boolean(open);
   closeSubMenus();
   storeMenuOpen = next;
-  if (storeMenuOpen) { activeShopId = shopId; setStoreMsg(''); renderStoreUI(); storeMenuEl.classList.remove('hidden'); }
+  if (storeMenuOpen) {
+    const shopObj = SHOPS.find((s) => s.id === shopId) || SHOPS[0];
+    shopScene.open(shopObj);
+  }
   refreshCursorState();
 }
 
@@ -1671,10 +1775,10 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   syncMaxHpFromArmor(false); player.hp = player.maxHp;
   player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0;
   input.block = false; input.attack = false;
-  isDying = false; isDead = false; deathAnimElapsed = 0; pendingDeathSummary = null; needStarterPickOnRespawn = false; combatUntil = 0;
+  isDying = false; isDead = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0;
   deathMenuEl.classList.add('hidden'); isLoggedIn = true; resetPasswordMode = false; needGoogleReverifyForReset = false;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; clearLockoutState(); persistAccount(acct);
-  updateXpUI(); updateCoinsUI(); updateCombatBadgeUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
+  updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
   setAuthOpen(false); setClassMenuOpen(true, true); connectArenaSocket();
   spawnPopup(player.x + player.w / 2, player.y - 38, popupMsg, '#38bdf8');
 }
@@ -1774,7 +1878,7 @@ switchAccountBtn.addEventListener('click', () => {
   activeQuest = null; completedQuests = []; pets = []; closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
   profile = null; pendingGoogleAccount = null; freshGoogleVerified = false; resetPasswordMode = false; needGoogleReverifyForReset = false;
   remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); localStorage.removeItem(ACTIVE_SESSION_KEY);
-  updateCombatBadgeUI(); updateLobbyStatus(); renderHotbarUI(); renderQuestTrackerUI(); setAuthOpen(true); setAuthError('Signed out.');
+  updateStatusBadgesUI(); updateLobbyStatus(); renderHotbarUI(); renderQuestTrackerUI(); setAuthOpen(true); setAuthError('Signed out.');
 });
 
 closeAuthBtn.addEventListener('click', () => { if (isLoggedIn) { wsKicked = false; setAuthOpen(false); if (!hasChosenClass && !isDead && !isDying) setClassMenuOpen(true, true); } });
@@ -1799,8 +1903,10 @@ document.querySelectorAll('.class-card').forEach((card) => {
 });
 
 openInvBtn.addEventListener('click', () => setInventoryOpen(!invMenuOpen));
+openServerBtn?.addEventListener('click', () => setServerMenuOpen(!serverMenuOpen));
+refreshServersBtn?.addEventListener('click', fetchAndRenderServers);
+closeServerBtn?.addEventListener('click', () => setServerMenuOpen(false));
 closeInvBtn.addEventListener('click', () => setInventoryOpen(false));
-closeStoreBtn.addEventListener('click', () => setStoreOpen(false));
 closeQuestBtn.addEventListener('click', () => setQuestOpen(false));
 closeMenuBtn.addEventListener('click', () => { if (hasChosenClass) setClassMenuOpen(false); });
 openClassBtn.addEventListener('click', () => setClassMenuOpen(true, false));
@@ -1814,10 +1920,11 @@ respawnBtn.addEventListener('click', () => {
   input.block = false; input.attack = false; aimStickPulled = false; lastAttackerId = ''; lastAttackerName = ''; lastAttackerAt = 0;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
   sendWs({ type: 'respawn' });
-  if (needStarterPickOnRespawn) { needStarterPickOnRespawn = false; hasChosenClass = false; saveProgressToProfile(); setClassMenuOpen(true, true); }
-  else { ensureOwnedGearEquippedLocally(); sendWs({ type: 'change_class', classId: activeClass.id, initialPick: true }); saveProgressToProfile(); }
+  ensureOwnedGearEquippedLocally();
+  sendWs({ type: 'change_class', classId: activeClass.id, initialPick: true });
+  saveProgressToProfile();
   syncMaxHpFromArmor(false); player.hp = player.maxHp;
-  updateHpUI(); updateXpUI(); updateCoinsUI(); updateCombatBadgeUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI(); refreshCursorState(); publishPlayerState(true); updateLobbyStatus();
+  updateHpUI(); updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI(); refreshCursorState(); publishPlayerState(true); updateLobbyStatus();
   spawnPopup(player.x + player.w / 2, player.y - 38, 'RESPAWNED IN TOWN', '#38bdf8');
 });
 
@@ -1875,9 +1982,10 @@ function gainXP(amount) {
   saveProgressToProfile(); updateXpUI(); syncBlockButtonUI(); if (classMenuOpen) syncClassModalUI(); publishPlayerState(true);
 }
 
+// Keep 75% XP, 75% coins, all gear & permanent class unlocks on death
 function startPlayerDeath(killerId, killerName) {
   if (isDead || isDying) return;
-  const keptProg = xpToLevelProgress(Math.floor(getTotalXp(player.level, player.xp) * 0.25));
+  const keptProg = xpToLevelProgress(Math.floor(getTotalXp(player.level, player.xp) * 0.75));
   const prevCoins = ceilCoins(player.coins), keptCoins = ceilCoins(prevCoins * 0.75), droppedCoinsCount = Math.max(0, prevCoins - keptCoins);
   const isPlayerKill = Boolean(killerId && !killerId.startsWith('mob:') && killerId !== clientId && Date.now() - lastAttackerAt < KILL_CREDIT_WINDOW_MS);
   const displayKiller = killerName || lastAttackerName || 'Wilderness Hazard';
@@ -1892,8 +2000,8 @@ function startPlayerDeath(killerId, killerName) {
   player.hp = 0; player.vx = 0; player.vy = 0; player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false; aimStickPulled = false;
   player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
   player.inventory = keptInventory; player.equipped = { weapon: keptIds.has(player.equipped.weapon) ? player.equipped.weapon : null, armor: keptIds.has(player.equipped.armor) ? player.equipped.armor : null }; player.hotbar = player.hotbar.map((uid) => (uid && keptIds.has(uid) ? uid : null));
-  saveProgressToProfile(); updateHpUI(); updateXpUI(); updateCoinsUI(); updateCombatBadgeUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
-  pendingDeathSummary = { killerText: isPlayerKill ? `Slain by ${displayKiller}` : `Defeated by ${displayKiller}`, lossText: `Kept 25% XP (LVL ${keptProg.level}), ${keptCoins} coins & gear · Dropped ${droppedCoinsCount} coins & potions` };
+  saveProgressToProfile(); updateHpUI(); updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
+  pendingDeathSummary = { killerText: isPlayerKill ? `Slain by ${displayKiller}` : `Defeated by ${displayKiller}`, lossText: `Kept 75% XP (LVL ${keptProg.level}), ${keptCoins} coins & gear · Dropped ${droppedCoinsCount} coins & potions` };
   sendWs({ type: 'died', killerId: isPlayerKill ? killerId : '', victimName: profile?.username || 'Player' }); publishPlayerState(true); refreshCursorState(); updateLobbyStatus();
 }
 
@@ -1909,14 +2017,30 @@ function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = ''
   return { finalDamage, blockedPct, died: false };
 }
 
-// --- Keyboard & Mouse Controls ---
+// --- Keyboard, Mouse & Responsive Mobile Viewport ---
 const keyMap = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right' };
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') { if (invMenuOpen) setInventoryOpen(false); else if (storeMenuOpen) setStoreOpen(false); else if (questMenuOpen) setQuestOpen(false); else if (classMenuOpen && hasChosenClass) setClassMenuOpen(false); return; }
-  if (e.code === 'KeyE' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) { if (storeMenuOpen) setStoreOpen(false); else if (questMenuOpen) setQuestOpen(false); else if (invMenuOpen) setInventoryOpen(false); else if (nearShop && !classMenuOpen) setStoreOpen(true, nearShop.id); else if (nearQuestMaster && !classMenuOpen) setQuestOpen(true); else setInventoryOpen(true); return; }
+  if (e.code === 'Escape') {
+    if (invMenuOpen) setInventoryOpen(false);
+    else if (storeMenuOpen) setStoreOpen(false);
+    else if (questMenuOpen) setQuestOpen(false);
+    else if (serverMenuOpen) setServerMenuOpen(false);
+    else if (classMenuOpen && hasChosenClass) setClassMenuOpen(false);
+    return;
+  }
+  if (e.code === 'KeyE' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) {
+    if (storeMenuOpen) setStoreOpen(false);
+    else if (questMenuOpen) setQuestOpen(false);
+    else if (invMenuOpen) setInventoryOpen(false);
+    else if (serverMenuOpen) setServerMenuOpen(false);
+    else if (nearShop && !classMenuOpen) setStoreOpen(true, nearShop.id);
+    else if (nearQuestMaster && !classMenuOpen) setQuestOpen(true);
+    else setInventoryOpen(true);
+    return;
+  }
   if (e.code === 'KeyI' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) { setInventoryOpen(!invMenuOpen); return; }
   if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && hasChosenClass) { setClassMenuOpen(!classMenuOpen, false); return; }
-  if (!authOpen && !classMenuOpen && !storeMenuOpen && !questMenuOpen && isLoggedIn && !isDead && !isDying && hasChosenClass && /^Digit[1-5]$/.test(e.code)) { activateHotbarSlot(Number(e.code.slice(5)) - 1); return; }
+  if (!authOpen && !classMenuOpen && !storeMenuOpen && !questMenuOpen && !serverMenuOpen && isLoggedIn && !isDead && !isDying && hasChosenClass && /^Digit[1-5]$/.test(e.code)) { activateHotbarSlot(Number(e.code.slice(5)) - 1); return; }
   if (isAnyMenuOpen()) return;
   if (keyMap[e.code]) input[keyMap[e.code]] = true;
   if (e.code === 'Space') { e.preventDefault(); input.attack = true; }
@@ -1927,8 +2051,17 @@ window.addEventListener('mousemove', (e) => { const r = canvas.getBoundingClient
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 canvas.addEventListener('mousedown', (e) => { if (isAnyMenuOpen() || wsKicked) return; if (e.button === 0 && !isBlockingNow()) input.attack = true; if (e.button === 2) triggerBlock(); });
 window.addEventListener('mouseup', (e) => { if (e.button === 0) input.attack = false; });
-function resizeCanvas() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
-resizeCanvas(); window.addEventListener('resize', resizeCanvas);
+
+function resizeCanvas() {
+  const w = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
+  const h = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
+  canvas.width = w;
+  canvas.height = h;
+}
+resizeCanvas();
+window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
+window.visualViewport?.addEventListener('resize', resizeCanvas);
 
 // --- Obstacles & Combat Projectiles ---
 function getObstacleBoxes() { return [...SHOPS.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h })), { x: QUEST_MASTER.x, y: QUEST_MASTER.y, w: QUEST_MASTER.w, h: QUEST_MASTER.h }, ...TREES.map((t) => getHitbox(t)), ...RUIN_PILLARS, ...ROCKS.map((r) => getHitbox(r))]; }
@@ -1968,9 +2101,12 @@ function update(dt) {
       applyDamageToPlayer(poisonDps, 'magical', 'mob:witch', '[E] Witch Poison');
       publishPlayerState(true);
     }
+  } else if (poisonUntil > 0 && Date.now() >= poisonUntil) {
+    poisonUntil = 0;
+    updateHpUI();
   }
 
-  updateCombatBadgeUI();
+  updateStatusBadgesUI();
   questCountdownTimer += dt;
   if (questCountdownTimer >= 1) {
     questCountdownTimer = 0;
@@ -1981,7 +2117,7 @@ function update(dt) {
   }
   const zInfo = getZoneInfo(player.x + player.w / 2, player.y + player.h / 2); zoneLabelEl.textContent = zInfo.label; zoneLabelEl.classList.toggle('danger', zInfo.danger);
 
-  if (isDying) { deathAnimElapsed += dt; if (deathAnimElapsed >= DEATH_ANIM_SEC) { isDying = false; isDead = true; deathKillerEl.textContent = pendingDeathSummary?.killerText || 'Defeated.'; deathLossEl.textContent = pendingDeathSummary?.lossText || 'Kept 25% XP, 75% coins & gear · Dropped potions'; deathMenuEl.classList.remove('hidden'); refreshCursorState(); updateLobbyStatus(); } }
+  if (isDying) { deathAnimElapsed += dt; if (deathAnimElapsed >= DEATH_ANIM_SEC) { isDying = false; isDead = true; deathKillerEl.textContent = pendingDeathSummary?.killerText || 'Defeated.'; deathLossEl.textContent = pendingDeathSummary?.lossText || 'Kept 75% XP, 75% coins & gear · Dropped potions'; deathMenuEl.classList.remove('hidden'); refreshCursorState(); updateLobbyStatus(); } }
 
   const posA = Math.min(1, dt * 16), aimA = Math.min(1, dt * 20), mobA = Math.min(1, dt * 12);
   for (const rp of remotePlayers.values()) { if (rp.dead) { rp.deathAnim = Math.min(REMOTE_DEATH_ANIM_SEC, (rp.deathAnim || 0) + dt); continue; } const tx = (rp.x ?? 0) + (rp.vx || 0) * Math.min(dt, 0.05), ty = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05); rp.renderX = (rp.renderX ?? tx) + (tx - (rp.renderX ?? tx)) * posA; rp.renderY = (rp.renderY ?? ty) + (ty - (rp.renderY ?? ty)) * posA; rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA; rp.renderWalk = Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0; if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt); }
@@ -2003,8 +2139,8 @@ function update(dt) {
     for (const shop of SHOPS) if (Math.hypot(px - shop.doorX, py - shop.doorY) <= shop.interactRadius) { nearShop = shop; break; }
     if (!nearShop && Math.hypot(px - QUEST_MASTER.standX, py - QUEST_MASTER.standY) <= QUEST_MASTER.interactRadius) nearQuestMaster = true;
   }
-  if (nearShop && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden', 'quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to open <strong>${nearShop.name}</strong>` : `Press <strong>E</strong> to open ${nearShop.name}`; }
-  else if (nearQuestMaster && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); const act = isActiveQuestReady() ? 'claim reward from' : 'talk to'; interactPromptEl.innerHTML = touchMode ? `Tap to ${act} <strong>Quest Master</strong>` : `Press <strong>E</strong> to ${act} Quest Master`; }
+  if (nearShop && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden', 'quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to visit <strong>${nearShop.name}</strong>` : `Press <strong>E</strong> to visit ${nearShop.name}`; }
+  else if (nearQuestMaster && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); const act = isActiveQuestReady() ? 'claim reward from' : 'talk to'; interactPromptEl.innerHTML = touchMode ? `Tap to ${act} <strong>${QUEST_MASTER.name}</strong>` : `Press <strong>E</strong> to ${act} ${QUEST_MASTER.name}`; }
   else { interactPromptEl.classList.add('hidden'); interactPromptEl.classList.remove('quest-prompt'); }
 
   if (isAnyMenuOpen() || wsKicked) return;
@@ -2020,7 +2156,7 @@ function update(dt) {
 
   const w = getActiveWeapon();
   if (inSafeZone) { cdLabelEl.textContent = 'Safe Town (No PvP)'; cdLabelEl.style.color = '#4ade80'; }
-  else if (isPoisoned()) { cdLabelEl.textContent = `POISON: ${Math.ceil((poisonUntil - Date.now()) / 1000)}s`; cdLabelEl.style.color = '#a3e635'; }
+  else if (isPoisoned()) { cdLabelEl.textContent = `POISONED: ${getPoisonRemainingSec()}s`; cdLabelEl.style.color = '#bef264'; }
   else if (player.webHp > 0) { cdLabelEl.textContent = `Webbed! (${player.webHp} dmg left)`; cdLabelEl.style.color = '#facc15'; }
   else if (shieldedNow) { cdLabelEl.textContent = `Spawn Shield: ${((spawnProtectedUntil - Date.now()) / 1000).toFixed(1)}s`; cdLabelEl.style.color = '#38bdf8'; }
   else if (isBlockingNow()) { cdLabelEl.textContent = 'Attack Locked (Shield)'; cdLabelEl.style.color = '#60a5fa'; }
@@ -2055,24 +2191,33 @@ function update(dt) {
   } else { player.chargeSec = 0; if (player.swingTimer > 0 && (isBlockingNow() || inSafeZone)) player.swingTimer = 0; }
   player.wasAttackHeld = input.attack;
 
-  const dummyHurt = getHurtbox(dummy), obstacles = getObstacleBoxes();
+  const dummyHurt = getHurtbox(dummy), obstacles = getObstacleBoxes(), playerHurt = getHurtbox(player);
   for (let i = projectiles.length - 1; i >= 0; i -= 1) {
     const pr = projectiles[i], prevX = pr.x, prevY = pr.y;
     pr.x += pr.vx * dt; pr.y += pr.vy * dt; pr.traveled += Math.hypot(pr.vx * dt, pr.vy * dt);
     const own = !pr.ownerId || pr.ownerId === clientId;
+    const isMobProj = typeof pr.ownerId === 'string' && pr.ownerId.startsWith('mob:');
     const isSpell = pr.kind !== 'arrow';
 
     if (isPointInSafeZone(pr.x, pr.y, 0)) { if (isSpell && pr.splashRadius) spawnBurst(pr.x, pr.y, pr.splashRadius * 0.6, getSpellColor(pr.kind)); projectiles.splice(i, 1); continue; }
+
+    // Visual impact pop for incoming Witch bolts / poison flasks
+    if (isMobProj && !isDead && !isDying && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(playerHurt, pr.radius + 4))) {
+      spawnBurst(pr.x, pr.y, pr.kind === 'witch_poison' ? 28 : 18, getSpellColor(pr.kind));
+      projectiles.splice(i, 1);
+      continue;
+    }
+
     if (own && !shieldedNow && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
       dummy.hurtTimer = 0.14; spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${pr.damage}`, pr.damageType === 'magical' ? getSpellColor(pr.kind) : '#facc15');
-      if (isSpell) triggerSpellSplash(pr, ''); projectiles.splice(i, 1); continue;
+      if (isSpell) triggerSpellSplash(pr, '', ''); projectiles.splice(i, 1); continue;
     }
     if (own && !shieldedNow) {
       let removeProj = false;
       for (const [rpId, rp] of remotePlayers.entries()) {
         if (rp.spawnProtected || rp.dead) continue;
         if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 }, pr.radius))) {
-          publishHitToPlayer(rpId, rp, pr.damage, pr.damageType, 'projectile'); if (isSpell) triggerSpellSplash(pr, ''); removeProj = true; break;
+          publishHitToPlayer(rpId, rp, pr.damage, pr.damageType, 'projectile'); if (isSpell) triggerSpellSplash(pr, '', rpId); removeProj = true; break;
         }
       }
       if (removeProj) { projectiles.splice(i, 1); continue; }
@@ -2082,7 +2227,7 @@ function update(dt) {
         const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius;
         if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
           publishMobHit(m, pr.damage, pr.damageType, 'projectile');
-          if (isSpell) { triggerSpellSplash(pr, m.id); removeProj = true; break; }
+          if (isSpell) { triggerSpellSplash(pr, m.id, ''); removeProj = true; break; }
           if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitMobIds) pr.hitMobIds = []; pr.hitMobIds.push(m.id); spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 38, 'PIERCE!', '#facc15'); }
           else { removeProj = true; break; }
         }
@@ -2091,7 +2236,7 @@ function update(dt) {
     }
     const hitObs = obstacles.some((o) => segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(o, pr.radius * 0.5)));
     const outBounds = pr.traveled >= pr.maxDist || pr.x < WORLD_BORDER.x || pr.x > WORLD_BORDER.x + WORLD_BORDER.w || pr.y < WORLD_BORDER.y || pr.y > WORLD_BORDER.y + WORLD_BORDER.h;
-    if (hitObs || outBounds) { if (isSpell) triggerSpellSplash(pr, ''); projectiles.splice(i, 1); }
+    if (hitObs || outBounds) { if (isSpell && own) triggerSpellSplash(pr, '', ''); projectiles.splice(i, 1); }
   }
 
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0), dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
@@ -2118,7 +2263,7 @@ function update(dt) {
   else if (mpSendTimer >= 0.05) { mpSendTimer = 0; publishPlayerState(false); }
 }
 
-function render(nowMs) {
+function render(nowMs, dt) {
   const eqW = getEquippedItem('weapon'), eqA = getEquippedItem('armor'), activeWeapon = getActiveWeapon();
   const renderState = {
     isLoggedIn, player, dummy, mobs, pets, remotePlayers, droppedCoins, droppedItems, projectiles, spellBursts, damagePopups,
@@ -2133,6 +2278,9 @@ function render(nowMs) {
   };
   viewTransform = renderWorld(ctx, canvas, renderState, nowMs);
   renderMinimap(minimapCtx, minimapCanvas, renderState);
+  if (shopScene.isOpen()) {
+    shopScene.updateAndRender(dt, nowMs);
+  }
 }
 
 // --- Startup Initialization ---
@@ -2156,11 +2304,17 @@ if (profile) {
   syncMaxHpFromArmor(false);
   player.hp = player.maxHp;
 }
-updateXpUI(); updateCoinsUI(); updateCombatBadgeUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
+updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
 if (isLoggedIn) { setAuthOpen(false); setClassMenuOpen(true, true); spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; connectArenaSocket(); }
 else { setClassMenuOpen(false); setAuthOpen(true); updateLobbyStatus(); }
 initGoogleSignIn(0);
 
 let lastTime = performance.now();
-function loop(nowMs) { const dt = Math.min(0.05, (nowMs - lastTime) / 1000); lastTime = nowMs; update(dt); render(nowMs); requestAnimationFrame(loop); }
+function loop(nowMs) {
+  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTime) / 1000));
+  lastTime = nowMs;
+  update(dt);
+  render(nowMs, dt);
+  requestAnimationFrame(loop);
+}
 requestAnimationFrame(loop);

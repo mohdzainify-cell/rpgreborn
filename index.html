@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>rpgreborn</title>
     <link rel="stylesheet" href="/src/style.css" />
     <script id="google-gsi-script" src="https://accounts.google.com/gsi/client" async defer></script>
@@ -20,9 +20,13 @@
         <button type="button" id="open-inv-btn" class="hud-btn top-inv-btn">
           Inventory <span class="key-hint">(E)</span>
         </button>
+        <button type="button" id="open-server-btn" class="hud-btn top-inv-btn server-btn">
+          Server 1
+        </button>
       </div>
       <div id="quest-tracker" class="quest-tracker hidden"></div>
       <div id="combat-badge" class="combat-badge hidden">Combat: 15s</div>
+      <div id="poison-badge" class="poison-badge hidden">POISONED: 6s</div>
     </div>
 
     <button type="button" id="interact-prompt" class="interact-prompt hidden">
@@ -31,6 +35,7 @@
 
     <div id="hotbar" class="hotbar hidden"></div>
 
+    <!-- Auth Modal -->
     <div id="auth-menu" class="modal-backdrop auth-backdrop">
       <div class="modal-card auth-card">
         <h2 id="auth-title">Player Sign In</h2>
@@ -66,15 +71,17 @@
       </div>
     </div>
 
+    <!-- Death Modal -->
     <div id="death-menu" class="modal-backdrop death-backdrop hidden">
       <div class="modal-card death-card">
         <h2>You Died</h2>
         <p id="death-killer" class="death-killer">Defeated in the wilderness.</p>
-        <p id="death-loss" class="death-loss">Kept 25% XP, 75% coins &amp; gear · Dropped potions</p>
+        <p id="death-loss" class="death-loss">Kept 75% XP, 75% coins &amp; gear · Dropped potions</p>
         <button type="button" id="respawn-btn" class="hud-btn danger-primary">Respawn in Town (3s Shield)</button>
       </div>
     </div>
 
+    <!-- Inventory Modal -->
     <div id="inv-menu" class="modal-backdrop inv-backdrop hidden">
       <div class="modal-card inv-modal">
         <div class="inv-header">
@@ -116,38 +123,89 @@
       </div>
     </div>
 
+    <!-- 1st-Person Interactive Shop Scene Modal -->
     <div id="store-menu" class="modal-backdrop inv-backdrop hidden">
-      <div class="modal-card store-modal">
-        <div class="inv-header">
-          <div>
-            <h2 id="store-title">Weapon Shop</h2>
-            <p id="store-subtitle" class="inv-subtitle">Press <strong>E</strong> or <strong>Esc</strong> to close.</p>
+      <div class="modal-card shop-scene-modal">
+        <div class="shop-scene-topbar">
+          <h2 id="shop-scene-title">Garrick's Forge Stall</h2>
+          <div class="shop-scene-top-right">
+            <span id="shop-scene-coins" class="inv-count-pill coin-pill">Coins: 0</span>
+            <button type="button" id="shop-close-x" class="hud-btn shop-x-btn" aria-label="Close Shop">✕</button>
           </div>
-          <span id="store-coins" class="inv-count-pill coin-pill">Coins: 0</span>
         </div>
-        <div id="store-items-list" class="store-items-list"></div>
-        <p id="store-msg" class="inv-msg"></p>
-        <button type="button" id="close-store-btn" class="hud-btn">Close</button>
+
+        <div class="shop-stage">
+          <canvas id="shop-scene-canvas" width="640" height="360"></canvas>
+
+          <!-- Browse Mode Left/Right Arrows flanking the zoomed spinning item -->
+          <div id="shop-browse-panel" class="shop-browse-overlay hidden">
+            <button type="button" id="shop-prev-btn" class="shop-arrow-btn left" aria-label="Previous Item">&#9664;</button>
+            <button type="button" id="shop-next-btn" class="shop-arrow-btn right" aria-label="Next Item">&#9654;</button>
+            <span id="shop-item-counter" class="shop-counter-pill">1 / 3</span>
+
+            <div class="shop-item-card">
+              <div class="shop-item-card-head">
+                <span id="shop-item-name" class="shop-item-title">Stone Sword</span>
+                <span id="shop-item-price" class="shop-item-price-tag">20 Coins</span>
+              </div>
+              <p id="shop-item-desc" class="shop-item-desc-text">Carved stone blade. 5.0 physical dmg · 0.95s CD.</p>
+              <div class="shop-item-card-actions">
+                <button type="button" id="shop-back-btn" class="hud-btn">Step Back</button>
+                <button type="button" id="shop-buy-btn" class="store-buy-btn">Buy · 20 Coins</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Greeting Mode Dialogue Box -->
+          <div id="shop-greeting-panel" class="shop-greeting-box">
+            <div id="shop-keeper-name" class="shop-keeper-tag">Garrick the Forgemaster</div>
+            <p id="shop-keeper-text" class="shop-keeper-dialogue">Welcome, traveler! Want to buy something?</p>
+            <div class="shop-greeting-actions">
+              <button type="button" id="shop-yes-btn" class="hud-btn primary">Want to buy something</button>
+              <button type="button" id="shop-no-btn" class="hud-btn">No thanks</button>
+            </div>
+          </div>
+        </div>
+
+        <p id="shop-scene-msg" class="inv-msg" style="margin-top:6px;"></p>
       </div>
     </div>
 
+    <!-- Quest Board Modal -->
     <div id="quest-menu" class="modal-backdrop inv-backdrop hidden">
       <div class="modal-card quest-modal">
         <div class="inv-header">
           <div>
-            <h2>Quest Master</h2>
-            <p class="inv-subtitle">Bounties refresh every <strong>15 minutes</strong>. Press <strong>E</strong> to close.</p>
+            <h2>Elder Aldric's Board</h2>
+            <p class="inv-subtitle">Randomized bounties refresh every <strong>20 minutes</strong>. Press <strong>E</strong> to close.</p>
           </div>
           <span id="quest-status-pill" class="inv-count-pill quest-pill">No Active Quest</span>
         </div>
         <div id="quest-active-box" class="quest-active-box hidden"></div>
-        <div class="inv-section-label">Quests</div>
+        <div class="inv-section-label">Available Bounties</div>
         <div id="quest-list" class="quest-list"></div>
         <p id="quest-msg" class="inv-msg"></p>
         <button type="button" id="close-quest-btn" class="hud-btn">Close</button>
       </div>
     </div>
 
+    <!-- Server Selector Modal (Servers 1 - 5) -->
+    <div id="server-menu" class="modal-backdrop inv-backdrop hidden">
+      <div class="modal-card server-modal">
+        <div class="inv-header">
+          <div>
+            <h2>Select Server</h2>
+            <p class="inv-subtitle">Max 40 players per server · Auto-balances at 25.</p>
+          </div>
+          <button type="button" id="refresh-servers-btn" class="hud-btn">Refresh</button>
+        </div>
+        <div id="server-list" class="server-list"></div>
+        <p id="server-msg" class="inv-msg"></p>
+        <button type="button" id="close-server-btn" class="hud-btn">Close</button>
+      </div>
+    </div>
+
+    <!-- Class Selection Modal -->
     <div id="class-menu" class="modal-backdrop class-backdrop hidden">
       <div class="modal-card class-modal">
         <div class="class-modal-header">

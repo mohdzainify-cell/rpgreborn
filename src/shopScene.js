@@ -1,0 +1,685 @@
+import { ITEM_DEFS, MAX_BAG_ITEMS, getShopStockSorted } from './gameData.js';
+import { px } from './renderWorldObjects.js';
+
+// Virtual low-res 1st-person pixel-art canvas (scales crisply on both PC & mobile)
+const SCENE_W = 320;
+const SCENE_H = 180;
+const SHELF_Y = 92;
+const SLOT_SPACING = 96;
+
+const offCanvas = document.createElement('canvas');
+offCanvas.width = SCENE_W;
+offCanvas.height = SCENE_H;
+const octx = offCanvas.getContext('2d');
+octx.imageSmoothingEnabled = false;
+
+// --- High-detail 1st-person Shopkeeper Portraits behind the wooden counter ---
+function drawFirstPersonKeeper(c, cx, cy, kind, timeSec, talking) {
+  const bob = Math.round(Math.sin(timeSec * 2.8) * 1.4);
+  const blink = Math.sin(timeSec * 0.9 + 0.4) > 0.96;
+  const mouthOpen = talking && Math.sin(timeSec * 16) > 0.15;
+
+  // Shoulders & torso
+  if (kind === 'smith') {
+    // Garrick the Forgemaster
+    px(c, cx - 28, cy + 8 + bob, 56, 36, '#1e293b');
+    px(c, cx - 25, cy + 10 + bob, 50, 34, '#475569');
+    // Heavy leather smithing apron + brass buckles
+    px(c, cx - 18, cy + 12 + bob, 36, 32, '#5c3a1a');
+    px(c, cx - 14, cy + 14 + bob, 28, 30, '#78350f');
+    px(c, cx - 14, cy + 14 + bob, 4, 24, '#92400e');
+    px(c, cx + 10, cy + 14 + bob, 4, 24, '#92400e');
+    px(c, cx - 15, cy + 19 + bob, 5, 4, '#facc15');
+    px(c, cx + 10, cy + 19 + bob, 5, 4, '#facc15');
+    // Muscular arms resting on counter
+    px(c, cx - 32, cy + 16 + bob, 10, 22, '#c88b55');
+    px(c, cx + 22, cy + 16 + bob, 10, 22, '#c88b55');
+    // Head + beard + red bandana
+    px(c, cx - 15, cy - 22 + bob, 30, 32, '#2b180e');
+    px(c, cx - 13, cy - 20 + bob, 26, 28, '#e2a872');
+    px(c, cx - 13, cy - 1 + bob, 26, 12, '#3b2416');
+    px(c, cx - 10, cy + 7 + bob, 20, 6, '#2d1c12');
+    // Red blacksmith bandana & trailing knot
+    px(c, cx - 15, cy - 24 + bob, 30, 9, '#991b1b');
+    px(c, cx - 13, cy - 22 + bob, 26, 5, '#dc2626');
+    px(c, cx + 15, cy - 20 + bob, 6, 9, '#b91c1c');
+    px(c, cx + 17, cy - 16 + bob, 4, 8, '#dc2626');
+    // Thick brows & expressive eyes
+    px(c, cx - 9, cy - 12 + bob, 7, 2, '#2d1c12');
+    px(c, cx + 2, cy - 12 + bob, 7, 2, '#2d1c12');
+    if (!blink) {
+      px(c, cx - 7, cy - 9 + bob, 4, 4, '#0f172a');
+      px(c, cx + 3, cy - 9 + bob, 4, 4, '#0f172a');
+      px(c, cx - 6, cy - 9 + bob, 1, 1, '#ffffff');
+      px(c, cx + 4, cy - 9 + bob, 1, 1, '#ffffff');
+    }
+    px(c, cx - 3, cy + 1 + bob, 6, mouthOpen ? 4 : 2, mouthOpen ? '#7f1d1d' : '#f1c27d');
+  } else if (kind === 'armourer') {
+    // Thorne the Ironclad
+    px(c, cx - 30, cy + 8 + bob, 60, 36, '#0f172a');
+    px(c, cx - 27, cy + 10 + bob, 54, 34, '#475569');
+    px(c, cx - 20, cy + 12 + bob, 40, 32, '#64748b');
+    px(c, cx - 16, cy + 14 + bob, 32, 10, '#94a3b8');
+    // Gold knight crest on chestplate + big steel pauldrons
+    px(c, cx - 4, cy + 18 + bob, 8, 12, '#facc15');
+    px(c, cx - 2, cy + 20 + bob, 4, 8, '#fef08a');
+    px(c, cx - 34, cy + 10 + bob, 12, 16, '#94a3b8');
+    px(c, cx + 22, cy + 10 + bob, 12, 16, '#94a3b8');
+    px(c, cx - 32, cy + 12 + bob, 8, 4, '#cbd5e1');
+    px(c, cx + 24, cy + 12 + bob, 8, 4, '#cbd5e1');
+    // Head + open steel knight helmet with cyan plume
+    px(c, cx - 15, cy - 22 + bob, 30, 32, '#1e293b');
+    px(c, cx - 12, cy - 14 + bob, 24, 22, '#e2a872');
+    px(c, cx - 16, cy - 26 + bob, 32, 14, '#334155');
+    px(c, cx - 14, cy - 24 + bob, 28, 9, '#64748b');
+    px(c, cx - 12, cy - 24 + bob, 24, 3, '#cbd5e1');
+    px(c, cx - 4, cy - 35 + bob, 8, 10, '#0284c7');
+    px(c, cx - 2, cy - 37 + bob, 6, 6, '#38bdf8');
+    if (!blink) {
+      px(c, cx - 7, cy - 8 + bob, 4, 4, '#0f172a');
+      px(c, cx + 3, cy - 8 + bob, 4, 4, '#0f172a');
+      px(c, cx - 6, cy - 8 + bob, 1, 1, '#ffffff');
+      px(c, cx + 4, cy - 8 + bob, 1, 1, '#ffffff');
+    }
+    px(c, cx - 8, cy + 1 + bob, 16, 4, '#475569');
+    px(c, cx - 3, cy + 2 + bob, 6, mouthOpen ? 4 : 2, mouthOpen ? '#7f1d1d' : '#1e293b');
+  } else {
+    // Mirella the Apothecary
+    px(c, cx - 26, cy + 8 + bob, 52, 36, '#2e1065');
+    px(c, cx - 23, cy + 10 + bob, 46, 34, '#581c87');
+    px(c, cx - 14, cy + 12 + bob, 28, 32, '#7e22ce');
+    // White apothecary collar & gold scarf
+    px(c, cx - 10, cy + 10 + bob, 20, 8, '#f8fafc');
+    px(c, cx - 4, cy + 16 + bob, 8, 22, '#facc15');
+    px(c, cx - 2, cy + 18 + bob, 4, 18, '#fef08a');
+    // Head + flowing dark hair + round spectacles
+    px(c, cx - 16, cy - 18 + bob, 32, 30, '#1e1b4b');
+    px(c, cx - 12, cy - 18 + bob, 24, 26, '#f1c27d');
+    // Pointed royal-purple alchemist hat
+    px(c, cx - 24, cy - 22 + bob, 48, 6, '#2e1065');
+    px(c, cx - 22, cy - 21 + bob, 44, 3, '#4c1d95');
+    px(c, cx - 13, cy - 32 + bob, 26, 11, '#581c87');
+    px(c, cx - 8, cy - 40 + bob, 16, 8, '#6b21a8');
+    px(c, cx - 3, cy - 45 + bob, 10, 5, '#7e22ce');
+    px(c, cx - 13, cy - 24 + bob, 26, 3, '#facc15');
+    // Gold spectacles + blinking eyes
+    px(c, cx - 10, cy - 10 + bob, 8, 7, '#fbbf24');
+    px(c, cx + 2, cy - 10 + bob, 8, 7, '#fbbf24');
+    px(c, cx - 2, cy - 7 + bob, 4, 2, '#fbbf24');
+    px(c, cx - 9, cy - 9 + bob, 6, 5, '#e0f2fe');
+    px(c, cx + 3, cy - 9 + bob, 6, 5, '#e0f2fe');
+    if (!blink) {
+      px(c, cx - 7, cy - 8 + bob, 3, 3, '#0f172a');
+      px(c, cx + 4, cy - 8 + bob, 3, 3, '#0f172a');
+    }
+    px(c, cx - 3, cy + 1 + bob, 6, mouthOpen ? 4 : 2, mouthOpen ? '#be123c' : '#9f1239');
+  }
+}
+
+// --- High-detail pixel-art item renderer with 3D turntable spin ---
+function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, timeSec) {
+  const def = ITEM_DEFS[itemId];
+  if (!def) return;
+
+  // Cushion pedestal resting on the shelf
+  px(c, cx - 22, cy + 18, 44, 6, '#1c1008');
+  px(c, cx - 20, cy + 16, 40, 5, '#7f1d1d');
+  px(c, cx - 18, cy + 16, 36, 2, '#ef4444');
+  px(c, cx - 16, cy + 21, 32, 2, '#facc15');
+
+  const hoverY = isFocused ? Math.round(Math.sin(timeSec * 4.2) * 3) - 6 : 0;
+  const spinCos = isFocused ? Math.cos(spinAngle) : 1;
+  const scaleX = isFocused ? (Math.abs(spinCos) < 0.14 ? (spinCos >= 0 ? 0.14 : -0.14) : spinCos) : 1;
+  const edgeShift = isFocused ? Math.round(Math.sin(spinAngle) * 2.5) : 0;
+
+  if (isFocused) {
+    // Soft rarity glow & orbiting pixel sparkles behind the zoomed spinning item
+    c.save();
+    c.globalAlpha = 0.24 + Math.sin(timeSec * 5) * 0.06;
+    c.fillStyle = def.color || '#facc15';
+    c.beginPath();
+    c.arc(cx, cy - 4 + hoverY, 26, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
+
+    for (let i = 0; i < 4; i += 1) {
+      const a = timeSec * 2.4 + (i * Math.PI) / 2;
+      const sx = cx + Math.cos(a) * 24;
+      const sy = cy - 4 + hoverY + Math.sin(a) * 14;
+      px(c, sx - 1, sy - 1, 2, 2, '#fef9c3');
+    }
+  }
+
+  c.save();
+  c.translate(Math.round(cx), Math.round(cy - 2 + hoverY));
+  c.scale(scaleX, 1);
+
+  if (itemId === 'health_potion' || itemId === 'speed_potion') {
+    const isSpd = itemId === 'speed_potion';
+    const glassOut = isSpd ? '#075985' : '#7f1d1d';
+    const liqMain = isSpd ? '#38bdf8' : '#ef4444';
+    const liqHi = isSpd ? '#bae6fd' : '#fecaca';
+    // 3D depth rim
+    px(c, -10 + edgeShift, -4, 20, 20, '#0f172a');
+    // Cork & bottle neck
+    px(c, -4, -18, 8, 5, '#a16207');
+    px(c, -5, -13, 10, 4, '#cbd5e1');
+    // Round glass flask
+    px(c, -11, -5, 22, 19, '#0f172a');
+    px(c, -9, -3, 18, 15, glassOut);
+    px(c, -8, 1, 16, 10, liqMain);
+    px(c, -6, 2, 5, 5, liqHi);
+    if (isSpd) {
+      px(c, -1, -2, 3, 5, '#fef08a');
+      px(c, -3, 2, 6, 3, '#fef08a');
+      px(c, 0, 5, 3, 5, '#fef08a');
+    }
+  } else if (itemId.includes('sword') || itemId === 'obsidian_blade') {
+    const isObs = itemId === 'obsidian_blade';
+    const isIron = itemId === 'iron_sword';
+    const isStone = itemId === 'stone_sword';
+    const bladeDark = isObs ? '#2e1065' : isIron ? '#64748b' : isStone ? '#475569' : '#78350f';
+    const bladeMain = isObs ? '#581c87' : isIron ? '#e2e8f0' : isStone ? '#94a3b8' : '#b8844c';
+    const bladeEdge = isObs ? '#d8b4fe' : isIron ? '#ffffff' : isStone ? '#e2e8f0' : '#f3d5a5';
+    const guardCol = isObs || isIron ? '#facc15' : '#334155';
+
+    // Extruded edge for 3D spin thickness
+    px(c, -4 + edgeShift, -24, 8, 30, '#0f172a');
+    // Blade tip & fuller
+    px(c, -2, -26, 4, 4, bladeEdge);
+    px(c, -4, -22, 8, 26, bladeDark);
+    px(c, -3, -22, 6, 25, bladeMain);
+    px(c, -1, -21, 2, 23, bladeEdge);
+    // Crossguard, pommel & grip
+    px(c, -11, 3, 22, 5, '#0f172a');
+    px(c, -10, 4, 20, 3, guardCol);
+    px(c, -2, 4, 4, 3, isObs ? '#f43f5e' : '#38bdf8');
+    px(c, -3, 8, 6, 9, '#451a03');
+    px(c, -4, 16, 8, 4, guardCol);
+  } else if (itemId.includes('bow')) {
+    const isViper = itemId === 'viper_longbow';
+    const isShred = itemId === 'shredder_bow';
+    const isReinf = itemId === 'reinforced_bow';
+    const limbOut = isViper ? '#083344' : isShred ? '#78350f' : isReinf ? '#334155' : '#713f12';
+    const limbIn = isViper ? '#22d3ee' : isShred ? '#facc15' : isReinf ? '#86efac' : '#d97706';
+
+    // Recurved bow limbs
+    px(c, -6 + edgeShift, -22, 6, 44, '#0f172a');
+    px(c, -8, -22, 8, 6, limbOut);
+    px(c, -2, -16, 8, 8, limbOut);
+    px(c, 2, -8, 6, 16, limbOut);
+    px(c, -2, 8, 8, 8, limbOut);
+    px(c, -8, 16, 8, 6, limbOut);
+
+    px(c, -6, -20, 4, 5, limbIn);
+    px(c, 0, -14, 4, 7, limbIn);
+    px(c, 4, -7, 3, 14, limbIn);
+    px(c, 0, 7, 4, 7, limbIn);
+    px(c, -6, 15, 4, 5, limbIn);
+
+    // Bowstring & nocked glowing arrow
+    px(c, -8, -19, 2, 38, '#e2e8f0');
+    px(c, -12, -1, 24, 3, limbIn);
+    px(c, 10, -4, 6, 9, '#f8fafc');
+  } else if (itemId.includes('staff')) {
+    const orbCol = def.color || '#c084fc';
+    const shaftCol =
+      itemId === 'sovereign_staff' ? '#4c0519'
+        : itemId === 'storm_staff' ? '#1e293b'
+          : itemId === 'tide_staff' ? '#1e3a8a'
+            : '#5c3a1a';
+    const shaftHi =
+      itemId === 'sovereign_staff' ? '#9f1239'
+        : itemId === 'storm_staff' ? '#475569'
+          : itemId === 'tide_staff' ? '#3b82f6'
+            : '#92400e';
+
+    // Carved staff shaft
+    px(c, -3 + edgeShift, -12, 6, 32, '#0f172a');
+    px(c, -2, -10, 5, 29, shaftCol);
+    px(c, -1, -10, 2, 29, shaftHi);
+    // Gold prong cradle
+    px(c, -8, -14, 16, 4, '#facc15');
+    px(c, -9, -22, 3, 9, '#facc15');
+    px(c, 6, -22, 3, 9, '#facc15');
+    // Glowing elemental crystal orb
+    px(c, -7, -25, 14, 13, '#0f172a');
+    px(c, -6, -24, 12, 11, orbCol);
+    px(c, -3, -22, 5, 4, '#ffffff');
+  } else {
+    // Detailed pixel-art Armor chestplate / robe / harness
+    const trim = def.color || '#e2e8f0';
+    const bodyCol =
+      itemId === 'dragonscale_plate' ? '#991b1b'
+        : itemId === 'shadowleaf_mantle' ? '#065f46'
+          : itemId === 'celestial_robe' ? '#0369a1'
+            : itemId === 'overlord_regalia' ? '#881337'
+              : itemId === 'knight_plate' ? '#94a3b8'
+                : itemId === 'archmage_vestment' ? '#6b21a8'
+                  : itemId === 'alpha_harness' ? '#b45309'
+                    : itemId === 'windstrider_cloak' ? '#0f766e'
+                      : '#334155';
+
+    px(c, -15 + edgeShift, -16, 30, 32, '#0f172a');
+    // Pauldrons
+    px(c, -18, -16, 9, 10, '#0f172a');
+    px(c, -17, -15, 7, 8, trim);
+    px(c, 9, -16, 9, 10, '#0f172a');
+    px(c, 10, -15, 7, 8, trim);
+    // Main breastplate / tunic
+    px(c, -12, -15, 24, 30, bodyCol);
+    px(c, -10, -13, 20, 8, 'rgba(255,255,255,0.14)');
+    // Center emblem trim & belt
+    px(c, -3, -14, 6, 28, trim);
+    px(c, -12, 6, 24, 4, '#1e293b');
+    px(c, -4, 5, 8, 6, '#facc15');
+  }
+
+  c.restore();
+}
+
+function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
+  const isWeapons = shop.id === 'weapon_shop';
+  const isArmoury = shop.id === 'armoury';
+
+  // Deep timber cabin back wall (shifts slightly for parallax when turning 1st-person view)
+  const par = Math.round(panOffsetX * 0.25);
+  px(c, -120, -40, SCENE_W + 240, SCENE_H + 80, '#1f1209');
+
+  // Vertical wooden wall boards
+  for (let x = -120 + (par % 22); x < SCENE_W + 120; x += 22) {
+    px(c, x, -20, 20, SCENE_H + 40, '#361f10');
+    px(c, x, -20, 2, SCENE_H + 40, '#4a2b16');
+    px(c, x + 19, -20, 2, SCENE_H + 40, '#1a0e06');
+  }
+
+  // Horizontal wooden beam framing
+  px(c, -120, 24, SCENE_W + 240, 10, '#261409');
+  px(c, -120, 26, SCENE_W + 240, 4, '#5c3a1a');
+
+  // Thematic stall props along the back wall
+  if (isWeapons) {
+    // Glowing forge hearth on left side of back wall
+    const fx = 28 - par;
+    px(c, fx, 40, 56, 76, '#1e293b');
+    px(c, fx + 4, 44, 48, 68, '#334155');
+    px(c, fx + 10, 62, 36, 46, '#090d16');
+    const fh = 14 + Math.floor(Math.sin(timeSec * 12) * 4);
+    px(c, fx + 14, 108 - fh, 28, fh, '#ea580c');
+    px(c, fx + 18, 108 - fh + 4, 20, Math.max(4, fh - 4), '#facc15');
+    px(c, fx + 22, 100, 12, 8, '#fef9c3');
+  } else if (isArmoury) {
+    // Mounted heraldic shields on back wall
+    for (const sx of [38 - par, SCENE_W - 72 - par]) {
+      px(c, sx, 46, 28, 34, '#1e293b');
+      px(c, sx + 3, 49, 22, 28, '#475569');
+      px(c, sx + 6, 52, 16, 22, '#1d4ed8');
+      px(c, sx + 12, 52, 4, 22, '#facc15');
+      px(c, sx + 6, 60, 16, 4, '#facc15');
+    }
+  } else {
+    // Hanging dried herb bundles & glowing alchemy bottles on upper wall
+    for (let i = 0; i < 4; i += 1) {
+      const hx = 36 + i * 76 - par;
+      px(c, hx, 34, 4, 14, '#15803d');
+      px(c, hx - 3, 42, 10, 8, '#16a34a');
+      px(c, hx - 1, 34, 6, 3, '#facc15');
+    }
+  }
+
+  // Striped market awning valance across the top of the 1st-person view
+  const stripeA = isWeapons ? '#1d4ed8' : isArmoury ? '#334155' : '#be123c';
+  const stripeB = isWeapons ? '#dbeafe' : isArmoury ? '#cbd5e1' : '#ffe4e6';
+  const sw = 24;
+  for (let i = -3; i < 18; i += 1) {
+    const sx = i * sw - (par % (sw * 2));
+    const col = Math.abs(i) % 2 === 0 ? stripeA : stripeB;
+    px(c, sx, 0, sw, 20, col);
+    px(c, sx + 2, 20, sw - 4, 5, col);
+    px(c, sx + 4, 25, sw - 8, 2, '#0f172a');
+  }
+
+  // Two swaying warm hanging lanterns casting soft light
+  for (const lx of [62 - par, SCENE_W - 62 - par]) {
+    const sway = Math.round(Math.sin(timeSec * 2.5 + lx) * 2);
+    px(c, lx + sway, 22, 2, 12, '#1e293b');
+    c.fillStyle = 'rgba(253, 224, 71, 0.14)';
+    c.beginPath();
+    c.arc(lx + sway + 1, 40, 34 + Math.sin(timeSec * 6 + lx) * 2, 0, Math.PI * 2);
+    c.fill();
+    px(c, lx - 4 + sway, 34, 10, 12, '#334155');
+    px(c, lx - 2 + sway, 36, 6, 8, '#facc15');
+    px(c, lx - 1 + sway, 38, 4, 4, '#fef9c3');
+  }
+}
+
+export function createShopSceneController(opts) {
+  const {
+    modalEl,
+    canvas,
+    titleEl,
+    coinsEl,
+    greetingPanelEl,
+    keeperNameEl,
+    keeperTextEl,
+    yesBtnEl,
+    noBtnEl,
+    browsePanelEl,
+    prevBtnEl,
+    nextBtnEl,
+    counterEl,
+    itemNameEl,
+    itemPriceEl,
+    itemDescEl,
+    buyBtnEl,
+    backBtnEl,
+    msgEl,
+    closeXEl,
+    onBuy,
+    onClose,
+    getPlayerCoins,
+    getInventory,
+    getActiveClassId,
+  } = opts;
+
+  const ctx = canvas ? canvas.getContext('2d') : null;
+  let open = false;
+  let activeShop = null;
+  let stock = [];
+  let mode = 'greeting'; // 'greeting' | 'browse'
+  let selectedIdx = 0;
+
+  // Virtual 1st-person camera state (smooth zoom + swift horizontal head-turn pan)
+  let camX = SCENE_W / 2;
+  let camY = SCENE_H / 2;
+  let camZoom = 1.0;
+  let targetCamX = SCENE_W / 2;
+  let targetCamY = SCENE_H / 2;
+  let targetZoom = 1.0;
+  let prevCamX = SCENE_W / 2;
+  let spinAngle = 0;
+  let greetElapsed = 0;
+  let msgTimer = null;
+
+  // Touch swipe tracking on the 1st-person canvas for effortless mobile browsing
+  let touchStartX = null;
+
+  function getShelfItemX(idx) {
+    const totalW = Math.max(0, (stock.length - 1) * SLOT_SPACING);
+    const startX = SCENE_W / 2 - totalW / 2;
+    return startX + idx * SLOT_SPACING;
+  }
+
+  function updateCameraTargets() {
+    if (mode === 'greeting' || stock.length === 0) {
+      targetCamX = SCENE_W / 2;
+      targetCamY = SCENE_H / 2;
+      targetZoom = 1.0;
+    } else {
+      targetCamX = getShelfItemX(selectedIdx);
+      targetCamY = SHELF_Y - 2;
+      targetZoom = 2.05;
+    }
+  }
+
+  function setMessage(text, isError = false) {
+    if (!msgEl) return;
+    msgEl.textContent = text;
+    msgEl.classList.toggle('error', Boolean(isError));
+    if (msgTimer) clearTimeout(msgTimer);
+    if (text) {
+      msgTimer = setTimeout(() => {
+        msgEl.textContent = '';
+        msgEl.classList.remove('error');
+      }, 2800);
+    }
+  }
+
+  function syncUI() {
+    if (!open || !activeShop) return;
+    const coins = getPlayerCoins();
+    const inv = getInventory();
+
+    if (titleEl) titleEl.textContent = activeShop.name;
+    if (coinsEl) coinsEl.textContent = `Coins: ${coins}`;
+
+    const isGreeting = mode === 'greeting';
+    greetingPanelEl?.classList.toggle('hidden', !isGreeting);
+    browsePanelEl?.classList.toggle('hidden', isGreeting);
+
+    if (isGreeting) {
+      if (keeperNameEl) keeperNameEl.textContent = activeShop.keeperName;
+      if (keeperTextEl) {
+        keeperTextEl.textContent =
+          stock.length > 0
+            ? activeShop.greeting
+            : `Sorry, traveler—I don't carry gear for your current class right now.`;
+      }
+      if (yesBtnEl) yesBtnEl.disabled = stock.length === 0;
+    } else if (stock.length > 0) {
+      selectedIdx = Math.max(0, Math.min(stock.length - 1, selectedIdx));
+      const def = stock[selectedIdx];
+      const canAfford = coins >= def.price;
+      const hasStackSpace =
+        def.maxStack > 1 && inv.some((it) => it.itemId === def.id && (it.qty || 1) < def.maxStack);
+      const bagFull = !hasStackSpace && inv.length >= MAX_BAG_ITEMS;
+
+      if (counterEl) counterEl.textContent = `${selectedIdx + 1} / ${stock.length}`;
+      if (itemNameEl) {
+        itemNameEl.textContent = def.name;
+        itemNameEl.style.color = def.color || '#f8fafc';
+      }
+      if (itemPriceEl) itemPriceEl.textContent = `${def.price} Coins`;
+      if (itemDescEl) itemDescEl.textContent = def.desc;
+
+      if (prevBtnEl) prevBtnEl.disabled = selectedIdx <= 0;
+      if (nextBtnEl) nextBtnEl.disabled = selectedIdx >= stock.length - 1;
+      if (buyBtnEl) {
+        buyBtnEl.disabled = !canAfford || bagFull;
+        buyBtnEl.textContent = bagFull
+          ? 'Bag Full'
+          : !canAfford
+            ? `Need ${def.price} Coins`
+            : `Buy · ${def.price} Coins`;
+      }
+    }
+  }
+
+  function stepItem(delta) {
+    if (!open || mode !== 'browse' || stock.length === 0) return;
+    const next = Math.max(0, Math.min(stock.length - 1, selectedIdx + delta));
+    if (next === selectedIdx) return;
+    selectedIdx = next;
+    spinAngle = 0; // Fresh spin start when panning to the next item
+    updateCameraTargets();
+    syncUI();
+  }
+
+  function enterBrowseMode() {
+    if (stock.length === 0) return;
+    mode = 'browse';
+    selectedIdx = 0;
+    spinAngle = 0;
+    updateCameraTargets();
+    syncUI();
+  }
+
+  function returnToGreeting() {
+    mode = 'greeting';
+    updateCameraTargets();
+    syncUI();
+  }
+
+  function openShop(shopObj) {
+    activeShop = shopObj;
+    stock = getShopStockSorted(shopObj.id, getActiveClassId());
+    mode = 'greeting';
+    selectedIdx = 0;
+    spinAngle = 0;
+    greetElapsed = 0;
+    camX = SCENE_W / 2;
+    camY = SCENE_H / 2;
+    camZoom = 1.0;
+    prevCamX = camX;
+    updateCameraTargets();
+    open = true;
+    setMessage('');
+    modalEl?.classList.remove('hidden');
+    syncUI();
+  }
+
+  function closeShop(silent = false) {
+    if (!open) return;
+    open = false;
+    activeShop = null;
+    modalEl?.classList.add('hidden');
+    setMessage('');
+    if (!silent && onClose) onClose();
+  }
+
+  function updateAndRender(dt, nowMs) {
+    if (!open || !activeShop || !canvas || !ctx) return;
+    const timeSec = nowMs / 1000;
+    greetElapsed += dt;
+
+    // Swift exponential ease for 1st-person zoom & head-turn pan
+    const lerpRate = Math.min(1, dt * 11.5);
+    prevCamX = camX;
+    camX += (targetCamX - camX) * lerpRate;
+    camY += (targetCamY - camY) * lerpRate;
+    camZoom += (targetZoom - camZoom) * lerpRate;
+
+    if (mode === 'browse') {
+      spinAngle += dt * 2.15;
+    }
+
+    // Subtle 1st-person head-turn tilt while swiftly panning from one item to another
+    const panVel = (camX - prevCamX) / Math.max(0.008, dt);
+    const headTilt = Math.max(-0.045, Math.min(0.045, -panVel * 0.00014));
+
+    // Render pixel-art 1st-person scene into 320x180 buffer
+    octx.imageSmoothingEnabled = false;
+    octx.fillStyle = '#0f0a06';
+    octx.fillRect(0, 0, SCENE_W, SCENE_H);
+
+    octx.save();
+    octx.translate(SCENE_W / 2, SCENE_H / 2);
+    octx.rotate(headTilt);
+    octx.scale(camZoom, camZoom);
+    octx.translate(-camX, -camY);
+
+    drawShopInteriorBackground(octx, activeShop, camX - SCENE_W / 2, timeSec);
+
+    // Long interior wooden display shelf holding ALL items this shop sells
+    const shelfLeft = Math.min(20, getShelfItemX(0) - 56);
+    const shelfRight = Math.max(SCENE_W - 20, getShelfItemX(Math.max(0, stock.length - 1)) + 56);
+    px(octx, shelfLeft, SHELF_Y + 18, shelfRight - shelfLeft, 10, '#3b2416');
+    px(octx, shelfLeft, SHELF_Y + 18, shelfRight - shelfLeft, 4, '#854d0e');
+    px(octx, shelfLeft, SHELF_Y + 18, shelfRight - shelfLeft, 1, '#ca8a04');
+    // Shelf wall brackets
+    for (let bx = shelfLeft + 24; bx < shelfRight - 16; bx += 72) {
+      px(octx, bx, SHELF_Y + 28, 6, 14, '#27170e');
+      px(octx, bx + 1, SHELF_Y + 28, 3, 12, '#5c3a1a');
+    }
+
+    // Draw every item on the shelf (focused item spins & glows when zoomed in)
+    for (let i = 0; i < stock.length; i += 1) {
+      const ix = getShelfItemX(i);
+      const isFocused = mode === 'browse' && i === selectedIdx;
+      drawDetailedShopItem(octx, stock[i].id, ix, SHELF_Y, spinAngle, isFocused, timeSec);
+
+      // Tiny wooden order number / tier plaque on shelf lip
+      px(octx, ix - 12, SHELF_Y + 21, 24, 6, isFocused ? '#facc15' : '#261409');
+      px(octx, ix - 10, SHELF_Y + 22, 20, 4, isFocused ? '#78350f' : '#4a2e14');
+    }
+
+    // Shopkeeper stands in foreground during greeting, gently fades out when zoomed past them to the shelves
+    const keeperAlpha = Math.max(0, Math.min(1, 1.55 - (camZoom - 1.0) * 1.45));
+    if (keeperAlpha > 0.03) {
+      octx.save();
+      octx.globalAlpha = keeperAlpha;
+      const talking = mode === 'greeting' && greetElapsed < 2.2;
+      drawFirstPersonKeeper(octx, SCENE_W / 2, 122, activeShop.keeperKind, timeSec, talking);
+
+      // Polished foreground wooden counter in front of the player
+      px(octx, -80, 152, SCENE_W + 160, 34, '#3b2416');
+      px(octx, -80, 152, SCENE_W + 160, 6, '#a16207');
+      px(octx, -80, 152, SCENE_W + 160, 2, '#eab308');
+      for (let cx = -60; cx < SCENE_W + 60; cx += 28) {
+        px(octx, cx, 158, 2, 26, '#261409');
+      }
+      octx.restore();
+    }
+
+    octx.restore();
+
+    // Scale 320x180 pixel-art scene crisply onto display canvas
+    const cw = Math.max(320, Math.round(canvas.clientWidth || 640));
+    const ch = Math.max(180, Math.round(canvas.clientHeight || 360));
+    if (canvas.width !== cw || canvas.height !== ch) {
+      canvas.width = cw;
+      canvas.height = ch;
+    }
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(offCanvas, 0, 0, SCENE_W, SCENE_H, 0, 0, cw, ch);
+  }
+
+  // Wire up UI buttons & keyboard/swipe navigation
+  yesBtnEl?.addEventListener('click', enterBrowseMode);
+  noBtnEl?.addEventListener('click', () => closeShop(false));
+  closeXEl?.addEventListener('click', () => closeShop(false));
+  backBtnEl?.addEventListener('click', returnToGreeting);
+  prevBtnEl?.addEventListener('click', () => stepItem(-1));
+  nextBtnEl?.addEventListener('click', () => stepItem(1));
+  buyBtnEl?.addEventListener('click', () => {
+    if (!open || mode !== 'browse' || !stock[selectedIdx]) return;
+    onBuy(stock[selectedIdx].id);
+  });
+
+  // Mobile touch swipe on the 1st-person shop canvas
+  canvas?.addEventListener(
+    'touchstart',
+    (e) => {
+      if (!open || mode !== 'browse') return;
+      touchStartX = e.changedTouches[0]?.clientX ?? null;
+    },
+    { passive: true }
+  );
+  canvas?.addEventListener(
+    'touchend',
+    (e) => {
+      if (!open || mode !== 'browse' || touchStartX == null) return;
+      const dx = (e.changedTouches[0]?.clientX ?? touchStartX) - touchStartX;
+      touchStartX = null;
+      if (Math.abs(dx) >= 34) stepItem(dx < 0 ? 1 : -1);
+    },
+    { passive: true }
+  );
+
+  // Keyboard arrows / A & D while browsing
+  window.addEventListener('keydown', (e) => {
+    if (!open) return;
+    if (mode === 'browse') {
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+        e.preventDefault();
+        stepItem(1);
+      } else if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+        e.preventDefault();
+        stepItem(-1);
+      }
+    }
+  });
+
+  return {
+    open: openShop,
+    close: closeShop,
+    isOpen: () => open,
+    syncState: () => {
+      if (!open || !activeShop) return;
+      stock = getShopStockSorted(activeShop.id, getActiveClassId());
+      syncUI();
+    },
+    setMessage,
+    updateAndRender,
+  };
+}
