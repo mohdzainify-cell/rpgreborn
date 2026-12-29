@@ -39,7 +39,7 @@ import {
   px,
 } from './renderWorldObjects.js';
 
-// Offscreen low-resolution buffer so the entire world scales up as crisp retro pixel art
+// Offscreen low-resolution buffer so the entire world scales up as chunky retro pixel art
 const pixelCanvas = document.createElement('canvas');
 const pctx = pixelCanvas.getContext('2d');
 pctx.imageSmoothingEnabled = false;
@@ -88,6 +88,7 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
         px(c, wx - rx * 0.55, wy - ry * 0.55, rx * 1.1, ry * 1.1, '#475569');
         px(c, wx - rx * 0.45, wy - ry * 0.45, rx * 0.9, 3, '#94a3b8');
         px(c, wx - 4, wy - ry * 0.3, 4, ry * 0.6, '#1e293b');
+        px(c, wx + 8, wy - 6, 10, 4, '#4d7c0f');
       } else if (seed > 0.45) {
         const hi = isDeep ? '#1e4237' : isMid ? '#266358' : '#317c4f';
         px(c, wx - rx * 0.4, wy - ry * 0.45, rx * 0.8, ry * 0.75, hi);
@@ -105,7 +106,7 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
   for (let gy = gyStart; gy <= gyEnd; gy += 1) {
     for (let gx = gxStart; gx <= gxEnd; gx += 1) {
       const h = hash2D(gx * 7.3, gy * 5.9);
-      if (h < 0.28) continue;
+      if (h < 0.24) continue;
 
       const x = gx * grassCell + Math.floor(hash2D(gx + 2, gy) * (grassCell - 8));
       const y = gy * grassCell + Math.floor(hash2D(gx, gy + 4) * (grassCell - 8));
@@ -124,7 +125,7 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
       px(c, x + 3 + sway, y - 2, 2, 8, bladeTip);
       px(c, x + 6 + sway, y + 1, 2, 5, bladeMain);
 
-      if (h > 0.72) {
+      if (h > 0.7) {
         const fx = x + 10 + Math.floor(hash2D(gx + 9, gy + 3) * 10);
         const fy = y - 2 + Math.floor(hash2D(gx + 5, gy + 8) * 10);
         if (isRuins) {
@@ -161,7 +162,7 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
   const pCell = 36;
   for (let x = Math.max(rx, Math.floor(minX / pCell) * pCell); x < Math.min(rx + WORLD_BORDER.w, maxX); x += pCell) {
     const h = hash2D(x, ry);
-    if (h > 0.45) {
+    if (h > 0.42) {
       px(c, x + Math.floor(h * 14), ry + 10 + Math.floor(hash2D(x + 2, ry) * (roadW - 22)), 4, 2, '#644a32');
     }
   }
@@ -274,29 +275,35 @@ function drawMobPixel(c, m, timeSec) {
   if (cfg.kind === 'golem') {
     const step = m.alive && moving ? Math.floor(Math.sin(timeSec * 6) * 3) : 0;
     px(c, x - 24, y + 10, 48, 10, 'rgba(0,0,0,0.48)');
-    // Heavy stone legs
+    // Heavy stone legs with beveled shading
     px(c, x - 14, y + 4 + step, 10, 14, '#1e293b');
     px(c, x - 12, y + 4 + step, 6, 12, '#475569');
+    px(c, x - 12, y + 4 + step, 4, 2, '#94a3b8');
     px(c, x + 4, y + 4 - step, 10, 14, '#1e293b');
     px(c, x + 6, y + 4 - step, 6, 12, '#475569');
+    px(c, x + 6, y + 4 - step, 4, 2, '#94a3b8');
     // Broad mossy stone torso
     px(c, x - 20, y - 22, 40, 28, flash ? '#fecaca' : cfg.rimColor);
     px(c, x - 16, y - 18, 32, 22, flash ? '#fca5a5' : cfg.bodyColor);
     px(c, x - 14, y - 18, 28, 4, '#94a3b8');
-    // Moss shoulder cap
-    px(c, x - 16, y - 22, 14, 4, '#4d7c0f');
-    px(c, x + 6, y - 22, 10, 4, '#65a30d');
-    // Swinging stone arms
+    px(c, x - 12, y - 2, 24, 2, '#334155');
+    // Moss shoulder caps
+    px(c, x - 18, y - 24, 16, 4, '#4d7c0f');
+    px(c, x - 16, y - 22, 10, 2, '#84cc16');
+    px(c, x + 4, y - 24, 14, 4, '#65a30d');
+    // Swinging boulder arms & fists
     px(c, x - 28, y - 14 + step, 10, 22, '#334155');
     px(c, x - 26, y - 12 + step, 6, 18, '#64748b');
+    px(c, x - 28, y + 4 + step, 10, 4, '#94a3b8');
     px(c, x + 18, y - 14 - step, 10, 22, '#334155');
     px(c, x + 20, y - 12 - step, 6, 18, '#64748b');
-    // Glowing cyan eyes & golden chest rune
+    px(c, x + 18, y + 4 - step, 10, 4, '#94a3b8');
+    // Glowing cyan eyes & pulsing golden chest rune
     px(c, x - 9, y - 12, 6, 4, '#38bdf8');
     px(c, x + 3, y - 12, 6, 4, '#38bdf8');
     px(c, x - 8, y - 11, 2, 2, '#e0f2fe');
     px(c, x + 4, y - 11, 2, 2, '#e0f2fe');
-    px(c, x - 3, y - 4, 6, 6, '#facc15');
+    px(c, x - 3, y - 4, 6, 6, Math.sin(timeSec * 5) > 0 ? '#facc15' : '#eab308');
     px(c, x - 1, y - 2, 2, 2, '#fef9c3');
   } else if (cfg.kind === 'spider') {
     const step = m.alive && moving ? Math.floor(Math.sin(timeSec * 14) * 3) : 0;
@@ -315,15 +322,18 @@ function drawMobPixel(c, m, timeSec) {
     }
     px(c, x - 13, y - 13, 26, 18, flash ? '#fecaca' : cfg.accentColor || '#f43f5e');
     px(c, x - 11, y - 11, 22, 14, flash ? '#fca5a5' : cfg.bodyColor);
-    px(c, x - 5, y - 8, 10, 2, '#fb7185');
+    // Hourglass marking
+    px(c, x - 5, y - 8, 10, 2, cfg.tier === 'D' ? '#fde047' : '#fb7185');
     px(c, x - 3, y - 6, 6, 2, '#facc15');
-    px(c, x - 5, y - 4, 10, 2, '#fb7185');
+    px(c, x - 5, y - 4, 10, 2, cfg.tier === 'D' ? '#fde047' : '#fb7185');
     px(c, x - 7, y + 2, 14, 9, '#1e1b4b');
     px(c, x - 4, y + 10, 2, 4, '#f8fafc');
     px(c, x + 2, y + 10, 2, 4, '#f8fafc');
     if (m.alive) {
       px(c, x - 5, y + 4, 3, 3, '#ff4444');
       px(c, x + 2, y + 4, 3, 3, '#ff4444');
+      px(c, x - 5, y + 4, 1, 1, '#fef08a');
+      px(c, x + 2, y + 4, 1, 1, '#fef08a');
     }
   } else {
     const isC = cfg.tier === 'C';
@@ -347,10 +357,13 @@ function drawMobPixel(c, m, timeSec) {
       px(c, x + 2, by - 4, 4, 4, '#bae6fd');
     }
     px(c, bx + 4, by + 4, 6, 4, cfg.glossColor);
+    px(c, bx + 4, by + 9, 3, 2, 'rgba(255,255,255,0.5)');
     if (m.alive) {
       const lx = Math.max(-2, Math.min(2, Math.round((m.vx || 0) * 0.04)));
       px(c, x - 6 + lx, by + bodyH - 8, 4, 4, m.aggro ? '#991b1b' : '#0f172a');
       px(c, x + 2 + lx, by + bodyH - 8, 4, 4, m.aggro ? '#991b1b' : '#0f172a');
+      px(c, x - 5 + lx, by + bodyH - 8, 1, 1, '#ffffff');
+      px(c, x + 3 + lx, by + bodyH - 8, 1, 1, '#ffffff');
     }
   }
   c.restore();
@@ -383,36 +396,50 @@ function drawPlayerPixel(c, p, opts, timeSec) {
   }
 
   const stride = fall > 0 ? 0 : Math.round(Math.sin(p.walkPhase) * 4);
+  // Boots with top cuff highlight
   px(c, x + 8, y + 30 + Math.round(stride * 0.5), 6, 8, '#3b2416');
+  px(c, x + 8, y + 30 + Math.round(stride * 0.5), 6, 2, '#6b4423');
   px(c, x + 18, y + 30 - Math.round(stride * 0.5), 6, 8, '#3b2416');
+  px(c, x + 18, y + 30 - Math.round(stride * 0.5), 6, 2, '#6b4423');
 
+  // Archer back quiver & feathered arrows
   if (cls.id === 'archer' && fall <= 0) {
     px(c, x + 2, y + 12, 6, 14, '#78350f');
     px(c, x + 2, y + 8, 2, 4, '#f8fafc');
     px(c, x + 6, y + 10, 2, 4, '#cbd5e1');
   }
 
+  // Detailed class armor with pauldrons & belt buckle
   if (!armorId) {
     px(c, x + 6, y + 14, 20, 18, flash ? '#fda4af' : '#475569');
     px(c, x + 8, y + 16, 16, 12, flash ? '#fecaca' : '#64748b');
   } else if (armorId === 'apprentice_robe' || armorId === 'scholar_mantle' || armorId === 'archmage_vestment') {
-    const outer = armorId === 'archmage_vestment' ? '#4c1d95' : armorId === 'scholar_mantle' ? '#3b0764' : '#3b0764';
+    const outer = armorId === 'archmage_vestment' ? '#4c1d95' : '#3b0764';
     const inner = armorId === 'archmage_vestment' ? '#7e22ce' : armorId === 'scholar_mantle' ? '#6d28d9' : '#581c87';
     const trim = armorId === 'archmage_vestment' ? '#f472b6' : '#facc15';
     px(c, x + 6, y + 14, 20, 20, flash ? '#fda4af' : outer);
     px(c, x + 8, y + 16, 16, 16, flash ? '#fecaca' : inner);
     px(c, x + 14, y + 14, 4, 20, trim);
+    px(c, x + 4, y + 14, 4, 6, trim);
+    px(c, x + 24, y + 14, 4, 6, trim);
   } else if (armorId === 'chainmail_vest' || armorId === 'knight_plate') {
     const outer = armorId === 'knight_plate' ? '#94a3b8' : '#475569';
     const inner = armorId === 'knight_plate' ? '#e2e8f0' : '#64748b';
+    const trim = armorId === 'knight_plate' ? '#facc15' : '#cbd5e1';
     px(c, x + 6, y + 14, 20, 18, flash ? '#fda4af' : outer);
     px(c, x + 8, y + 16, 16, 14, flash ? '#fecaca' : inner);
-    px(c, x + 14, y + 15, 4, 14, armorId === 'knight_plate' ? '#facc15' : '#cbd5e1');
+    px(c, x + 14, y + 15, 4, 14, trim);
+    px(c, x + 4, y + 14, 4, 6, inner);
+    px(c, x + 24, y + 14, 4, 6, inner);
+    px(c, x + 6, y + 26, 20, 4, '#334155');
+    px(c, x + 14, y + 26, 4, 4, trim);
   } else if (armorId === 'scout_tunic' || armorId === 'windstrider_cloak') {
     const outer = armorId === 'windstrider_cloak' ? '#115e59' : '#14532d';
     const inner = armorId === 'windstrider_cloak' ? '#0f766e' : '#16a34a';
     px(c, x + 6, y + 14, 20, 18, flash ? '#fda4af' : outer);
     px(c, x + 8, y + 16, 16, 12, flash ? '#fecaca' : inner);
+    px(c, x + 4, y + 14, 4, 12, '#042f2e');
+    px(c, x + 24, y + 14, 4, 12, '#042f2e');
     px(c, x + 6, y + 26, 20, 4, '#3b2416');
     px(c, x + 14, y + 26, 4, 4, '#5eead4');
   } else {
@@ -424,6 +451,7 @@ function drawPlayerPixel(c, p, opts, timeSec) {
     px(c, x + 14, y + 26, 4, 4, '#facc15');
   }
 
+  // Head + shaded jawline + animated blinking eyes
   px(c, x + 8, y + 2, 16, 14, flash ? '#fecaca' : '#f1c27d');
   px(c, x + 8, y + 12, 16, 2, '#d99b66');
   const blink = Math.sin(timeSec * 0.8 + x * 0.01) > 0.96;
@@ -431,8 +459,11 @@ function drawPlayerPixel(c, p, opts, timeSec) {
   if (!blink && p.facing !== 'up') {
     px(c, x + 12 + eyeOff, y + 8, 2, 4, '#0f172a');
     px(c, x + 18 + eyeOff, y + 8, 2, 4, '#0f172a');
+    px(c, x + 12 + eyeOff, y + 8, 1, 1, '#ffffff');
+    px(c, x + 18 + eyeOff, y + 8, 1, 1, '#ffffff');
   }
 
+  // Class headwear
   if (cls.id === 'wizard') {
     px(c, x + 4, y + 2, 24, 4, '#3b0764');
     px(c, x + 8, y - 6, 16, 8, '#4c1d95');
@@ -441,6 +472,9 @@ function drawPlayerPixel(c, p, opts, timeSec) {
   } else {
     px(c, x + 6, y, 20, 6, cls.id === 'archer' ? '#166534' : '#3b2416');
     px(c, x + 8, y - 2, 16, 4, cls.id === 'archer' ? '#15803d' : '#4a2d18');
+    if (cls.id === 'archer') {
+      px(c, x + 22, y - 4, 4, 4, '#fde047');
+    }
   }
 
   if (fall <= 0) {
@@ -592,9 +626,10 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const targetH = isCompact ? 380 : 540;
   const screenScale = Math.max(0.6, Math.min(1.9, Math.min(canvas.width / targetW, canvas.height / targetH)));
 
-  const pxBlock = isCompact ? 4 : canvas.width >= 1650 ? 4 : 3;
-  const bufW = Math.max(200, Math.ceil(canvas.width / pxBlock));
-  const bufH = Math.max(150, Math.ceil(canvas.height / pxBlock));
+  // Chunkier retro pixel blocks across desktop & mobile
+  const pxBlock = isCompact ? 5 : canvas.width >= 1650 ? 5 : 4;
+  const bufW = Math.max(180, Math.ceil(canvas.width / pxBlock));
+  const bufH = Math.max(120, Math.ceil(canvas.height / pxBlock));
   if (pixelCanvas.width !== bufW || pixelCanvas.height !== bufH) {
     pixelCanvas.width = bufW;
     pixelCanvas.height = bufH;

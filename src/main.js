@@ -46,11 +46,11 @@ import {
   getHurtbox,
   getItemSvg,
   getLockoutState,
-  getMsUntilNextISTMidnight,
+  getMsUntilNextUTCMidnight,
   getOrCreateTabId,
   getShieldReductionPct,
   getSwordsmanAngle,
-  getTodayIST,
+  getTodayUTC,
   getTotalXp,
   getXpToNext,
   getZoneInfo,
@@ -89,7 +89,7 @@ if (activeClass.id === 'wizard' && !wizardUnlocked) activeClass = CLASSES.basic_
 if (activeClass.id === 'archer' && !archerUnlocked) activeClass = CLASSES.basic_swordsman;
 let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClass);
 
-let completedDayIST = profile?.completedDayIST || getTodayIST();
+let completedDayUTC = profile?.completedDayUTC || getTodayUTC();
 let activeQuest = null;
 let completedQuests = [];
 
@@ -454,7 +454,7 @@ function triggerSpellSplash(proj, primaryMobId = '') {
 }
 
 function sanitizeLocalQuests(rawQuest, rawCompleted, rawDay) {
-  const today = getTodayIST();
+  const today = getTodayUTC();
   const completed = [];
   if (rawDay === today && Array.isArray(rawCompleted)) {
     for (const qId of rawCompleted) {
@@ -467,13 +467,13 @@ function sanitizeLocalQuests(rawQuest, rawCompleted, rawDay) {
     const progress = Math.max(0, Math.min(def.targetCount, Math.floor(Number(rawQuest.progress) || 0)));
     if (!completed.includes(def.id)) active = { id: def.id, progress };
   }
-  return { activeQuest: active, completedQuests: completed, completedDayIST: today };
+  return { activeQuest: active, completedQuests: completed, completedDayUTC: today };
 }
 
 function syncLocalQuestDay() {
-  const today = getTodayIST();
-  if (completedDayIST !== today) {
-    completedDayIST = today;
+  const today = getTodayUTC();
+  if (completedDayUTC !== today) {
+    completedDayUTC = today;
     completedQuests = [];
     saveProgressToProfile();
     renderQuestTrackerUI();
@@ -560,7 +560,7 @@ function ensureInventoryShape(acct) {
   if (clsId === 'wizard' && !wizOk) clsId = 'basic_swordsman';
   if (clsId === 'archer' && !archOk) clsId = 'basic_swordsman';
 
-  const qClean = sanitizeLocalQuests(acct.activeQuest, acct.completedQuests, acct.completedDayIST);
+  const qClean = sanitizeLocalQuests(acct.activeQuest, acct.completedQuests, acct.completedDayUTC);
 
   if (!Array.isArray(acct.inventory)) {
     const starter = createStarterInventory(clsId);
@@ -669,7 +669,7 @@ function saveProgressToProfile() {
     hotbar: player.hotbar,
     activeQuest,
     completedQuests,
-    completedDayIST,
+    completedDayUTC,
   };
   persistAccount(profile);
 }
@@ -741,7 +741,7 @@ function renderQuestTrackerUI() {
 }
 
 function renderQuestUI() {
-  const resetInStr = formatCountdown(getMsUntilNextISTMidnight());
+  const resetInStr = formatCountdown(getMsUntilNextUTCMidnight());
   const ready = isActiveQuestReady();
   questStatusPillEl.classList.toggle('ready', ready);
 
@@ -786,7 +786,7 @@ function renderQuestUI() {
     topRow.appendChild(actions);
     questActiveBoxEl.appendChild(topRow);
   } else {
-    questStatusPillEl.textContent = `Reset ${resetInStr}`;
+    questStatusPillEl.textContent = `UTC Reset ${resetInStr}`;
     questActiveBoxEl.classList.add('hidden');
     questActiveBoxEl.innerHTML = '';
   }
@@ -810,7 +810,7 @@ function renderQuestUI() {
     btn.type = 'button';
     btn.className = 'quest-btn';
     if (isCurrent) { btn.disabled = true; btn.textContent = 'Active'; }
-    else if (isDoneToday) { btn.disabled = true; btn.textContent = 'IST Reset'; }
+    else if (isDoneToday) { btn.disabled = true; btn.textContent = 'UTC Reset'; }
     else if (activeQuest) { btn.disabled = true; btn.textContent = 'Busy'; }
     else {
       btn.className = 'quest-btn accept';
@@ -1225,7 +1225,7 @@ function connectArenaSocket() {
       type: 'sync_profile', classId: activeClass.id, archerUnlocked, wizardUnlocked,
       level: player.level, xp: player.xp, coins: ceilCoins(player.coins),
       inventory: player.inventory, equipped: player.equipped, hotbar: player.hotbar,
-      activeQuest, completedQuests, completedDayIST,
+      activeQuest, completedQuests, completedDayUTC,
     });
     publishPlayerState(true); updateLobbyStatus();
     wsPingTimer = setInterval(() => { lastPingSentAt = performance.now(); sendWs({ type: 'ping', t: Date.now() }); }, 2000);
@@ -1240,9 +1240,9 @@ function connectArenaSocket() {
     if (msg.type === 'snapshot') {
       remotePlayers.clear(); for (const rp of Array.isArray(msg.players) ? msg.players : []) upsertRemotePlayer(rp.id, rp);
       mobs.clear();
-      if (msg.serverVersion !== 'v8.1' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v8.2' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v8.1!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v8.2!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
@@ -1270,8 +1270,8 @@ function connectArenaSocket() {
     }
     if (msg.type === 'quest_sync') {
       const prevReady = isActiveQuestReady();
-      const qClean = sanitizeLocalQuests(msg.activeQuest, msg.completedQuests, msg.completedDayIST);
-      activeQuest = qClean.activeQuest; completedQuests = qClean.completedQuests; completedDayIST = qClean.completedDayIST;
+      const qClean = sanitizeLocalQuests(msg.activeQuest, msg.completedQuests, msg.completedDayUTC);
+      activeQuest = qClean.activeQuest; completedQuests = qClean.completedQuests; completedDayUTC = qClean.completedDayUTC;
       saveProgressToProfile(); renderQuestTrackerUI(); if (questMenuOpen) renderQuestUI();
       if (!prevReady && isActiveQuestReady()) spawnPopup(player.x + player.w / 2, player.y - 54, 'QUEST COMPLETE! Visit Town', '#4ade80');
       return;
@@ -1384,7 +1384,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// --- Auth & Modal Controllers ---
+// --- Auth & Modal Controllers (FIXED closeSubMenus order) ---
 function setAuthError(msg) { authStatusEl.textContent = msg; authStatusEl.classList.toggle('error', Boolean(msg)); }
 function shouldShowGoogleButton() { return !pendingGoogleAccount?.googleVerified || needGoogleReverifyForReset; }
 
@@ -1461,32 +1461,78 @@ function setAuthOpen(open) {
 }
 
 function setInventoryOpen(open) {
-  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) { invMenuOpen = false; invMenuEl.classList.add('hidden'); refreshCursorState(); return; }
-  invMenuOpen = Boolean(open); closeSubMenus();
-  if (invMenuOpen) { setInvMsg(''); renderInventoryUI(); }
-  invMenuEl.classList.toggle('hidden', !invMenuOpen); refreshCursorState();
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
+    closeSubMenus();
+    refreshCursorState();
+    return;
+  }
+  const next = Boolean(open);
+  closeSubMenus();
+  invMenuOpen = next;
+  if (invMenuOpen) {
+    setInvMsg('');
+    renderInventoryUI();
+    invMenuEl.classList.remove('hidden');
+  }
+  refreshCursorState();
 }
 
 function setStoreOpen(open, shopId = activeShopId) {
-  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) { storeMenuOpen = false; storeMenuEl.classList.add('hidden'); refreshCursorState(); return; }
-  storeMenuOpen = Boolean(open); activeShopId = shopId; closeSubMenus();
-  if (storeMenuOpen) { setStoreMsg(''); renderStoreUI(); }
-  storeMenuEl.classList.toggle('hidden', !storeMenuOpen); refreshCursorState();
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
+    closeSubMenus();
+    refreshCursorState();
+    return;
+  }
+  const next = Boolean(open);
+  closeSubMenus();
+  storeMenuOpen = next;
+  if (storeMenuOpen) {
+    activeShopId = shopId;
+    setStoreMsg('');
+    renderStoreUI();
+    storeMenuEl.classList.remove('hidden');
+  }
+  refreshCursorState();
 }
 
 function setQuestOpen(open) {
-  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) { questMenuOpen = false; questMenuEl.classList.add('hidden'); refreshCursorState(); return; }
-  syncLocalQuestDay(); questMenuOpen = Boolean(open); closeSubMenus();
-  if (questMenuOpen) { setQuestMsg(''); renderQuestUI(); }
-  questMenuEl.classList.toggle('hidden', !questMenuOpen); refreshCursorState();
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
+    closeSubMenus();
+    refreshCursorState();
+    return;
+  }
+  syncLocalQuestDay();
+  const next = Boolean(open);
+  closeSubMenus();
+  questMenuOpen = next;
+  if (questMenuOpen) {
+    setQuestMsg('');
+    renderQuestUI();
+    questMenuEl.classList.remove('hidden');
+  }
+  refreshCursorState();
 }
 
 function setClassMenuOpen(open, fromLogin = false) {
-  if (open && !fromLogin && hasChosenClass && isInCombat()) { spawnPopup(player.x + player.w / 2, player.y - 38, `LOCKED (${getCombatRemainingSec()}s)`, '#f87171'); return; }
-  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying) { classMenuOpen = false; classMenuFromLogin = false; classMenuEl.classList.add('hidden'); refreshCursorState(); return; }
-  classMenuOpen = Boolean(open); classMenuFromLogin = classMenuOpen && Boolean(fromLogin); closeSubMenus();
-  if (classMenuOpen) { setClassMsg(''); syncClassModalUI(); }
-  classMenuEl.classList.toggle('hidden', !classMenuOpen); refreshCursorState();
+  if (open && !fromLogin && hasChosenClass && isInCombat()) {
+    spawnPopup(player.x + player.w / 2, player.y - 38, `LOCKED (${getCombatRemainingSec()}s)`, '#f87171');
+    return;
+  }
+  if (!isLoggedIn || authOpen || wsKicked || isDead || isDying) {
+    closeSubMenus();
+    refreshCursorState();
+    return;
+  }
+  const next = Boolean(open);
+  closeSubMenus();
+  classMenuOpen = next;
+  classMenuFromLogin = next && Boolean(fromLogin);
+  if (classMenuOpen) {
+    setClassMsg('');
+    syncClassModalUI();
+    classMenuEl.classList.remove('hidden');
+  }
+  refreshCursorState();
 }
 
 function bindPasswordToggle(inputEl, btnEl, fieldLabel) {
@@ -1516,7 +1562,7 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   const acct = ensureInventoryShape(rawAcct);
   profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman; hasChosenClass = Boolean(acct.hasChosenClass);
-  activeQuest = acct.activeQuest; completedQuests = acct.completedQuests; completedDayIST = acct.completedDayIST;
+  activeQuest = acct.activeQuest; completedQuests = acct.completedQuests; completedDayUTC = acct.completedDayUTC;
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y;
   player.level = Math.max(1, Math.floor(Number(acct.level) || 1)); player.xp = Math.max(0, Math.floor(Number(acct.xp) || 0));
   player.xpToNext = getXpToNext(player.level); player.coins = ceilCoins(acct.coins);
@@ -1538,7 +1584,7 @@ function handleGoogleCredentialResponse(response) {
     const googleAccountId = `google_${info.sub}`, existing = loadAccounts()[googleAccountId]; freshGoogleVerified = true;
     const wasReverifying = needGoogleReverifyForReset; needGoogleReverifyForReset = false;
     const starter = createStarterInventory(existing?.classId || 'basic_swordsman');
-    const qClean = sanitizeLocalQuests(existing?.activeQuest, existing?.completedQuests, existing?.completedDayIST);
+    const qClean = sanitizeLocalQuests(existing?.activeQuest, existing?.completedQuests, existing?.completedDayUTC);
     pendingGoogleAccount = {
       accountId: googleAccountId, email: info.email || '', picture: info.picture || '', googleVerified: true,
       username: existing?.username || info.given_name || info.name || '',
@@ -1616,7 +1662,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
     ...pendingGoogleAccount, username: cleanedName, passwordSalt: salt, passwordHash: await hashPassword(password, salt),
     credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false,
     level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
-    hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayIST: getTodayIST(),
+    hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getTodayUTC(),
   });
 });
 
@@ -1809,7 +1855,7 @@ function update(dt) {
   if (player.hurtFlashTimer > 0) player.hurtFlashTimer = Math.max(0, player.hurtFlashTimer - dt);
   updateCombatBadgeUI();
   questCountdownTimer += dt;
-  if (questCountdownTimer >= 1) { questCountdownTimer = 0; syncLocalQuestDay(); if (questMenuOpen && !activeQuest) questStatusPillEl.textContent = `Reset ${formatCountdown(getMsUntilNextISTMidnight())}`; }
+  if (questCountdownTimer >= 1) { questCountdownTimer = 0; syncLocalQuestDay(); if (questMenuOpen && !activeQuest) questStatusPillEl.textContent = `UTC Reset ${formatCountdown(getMsUntilNextUTCMidnight())}`; }
   const zInfo = getZoneInfo(player.x + player.w / 2, player.y + player.h / 2); zoneLabelEl.textContent = zInfo.label; zoneLabelEl.classList.toggle('danger', zInfo.danger);
 
   if (isDying) { deathAnimElapsed += dt; if (deathAnimElapsed >= DEATH_ANIM_SEC) { isDying = false; isDead = true; deathKillerEl.textContent = pendingDeathSummary?.killerText || 'Defeated.'; deathLossEl.textContent = pendingDeathSummary?.lossText || 'Kept 25% XP, 75% coins & gear · Dropped potions'; deathMenuEl.classList.remove('hidden'); refreshCursorState(); updateLobbyStatus(); } }
@@ -1961,7 +2007,7 @@ if (profile) {
   player.level = Math.max(1, Math.floor(Number(profile.level) || 1)); player.xp = Math.max(0, Math.floor(Number(profile.xp) || 0));
   player.xpToNext = getXpToNext(player.level); player.coins = ceilCoins(profile.coins);
   player.inventory = profile.inventory; player.equipped = profile.equipped; player.hotbar = profile.hotbar;
-  activeQuest = profile.activeQuest; completedQuests = profile.completedQuests; completedDayIST = profile.completedDayIST;
+  activeQuest = profile.activeQuest; completedQuests = profile.completedQuests; completedDayUTC = profile.completedDayUTC;
   syncMaxHpFromArmor(false); player.hp = player.maxHp;
 }
 updateXpUI(); updateCoinsUI(); updateCombatBadgeUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
