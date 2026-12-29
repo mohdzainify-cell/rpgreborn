@@ -1,4 +1,5 @@
 import {
+  AFK_ZONE,
   CLASSES,
   DEATH_ANIM_SEC,
   MOB_VISUALS,
@@ -20,6 +21,7 @@ import {
 } from './gameData.js';
 import {
   draw25DShop,
+  drawAfkBox,
   drawCoin,
   drawDroppedItem,
   drawDummy,
@@ -45,7 +47,7 @@ const pixelCanvas = document.createElement('canvas');
 const pctx = pixelCanvas.getContext('2d');
 pctx.imageSmoothingEnabled = false;
 
-function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
+function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, inAfkZone, afkProgress, timeSec) {
   const padMinX = Math.max(0, Math.floor(minX));
   const padMinY = Math.max(0, Math.floor(minY));
   const padMaxX = Math.min(WORLD_W, Math.ceil(maxX));
@@ -105,7 +107,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     }
   }
 
-  // Animated pixelated grass tufts, flowers, mushrooms & pebbles
   const grassCell = 44;
   const gxStart = Math.max(0, Math.floor(minX / grassCell));
   const gyStart = Math.max(0, Math.floor(minY / grassCell));
@@ -158,7 +159,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     }
   }
 
-  // Packed dirt & cobblestone-edged cross roads leading to the 4 outer fortress walls
   const roadW = 60;
   const rx = WORLD_BORDER.x;
   const ry = TOWN_CENTER.y - roadW / 2;
@@ -172,7 +172,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
   px(c, rx, ry + 6, WORLD_BORDER.w, roadW - 12, '#8b6b4a');
   px(c, vx + 6, vy, roadW - 12, WORLD_BORDER.h, '#8b6b4a');
 
-  // Subtle road stepping stones along visible road segments
   const stepCell = 48;
   const rsx0 = Math.max(rx + 8, Math.floor(minX / stepCell) * stepCell);
   const rsx1 = Math.min(rx + WORLD_BORDER.w - 16, Math.ceil(maxX / stepCell) * stepCell);
@@ -193,7 +192,7 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     }
   }
 
-  // Safe Town stone courtyard & central healing fountain
+  // Safe Town stone courtyard, central fountain & top-right AFK Box
   if (
     SAFE_ZONE.x + SAFE_ZONE.w >= minX &&
     SAFE_ZONE.x <= maxX &&
@@ -216,9 +215,9 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     }
 
     drawTownFountain(c, TOWN_CENTER.x, TOWN_CENTER.y, timeSec);
+    drawAfkBox(c, AFK_ZONE, Boolean(inAfkZone), Number(afkProgress) || 0, timeSec);
   }
 
-  // Safe Town perimeter dashed markers (turns red while combat-tagged)
   const bColor = isInCombat ? '#f87171' : '#4ade80';
   for (let x = SAFE_ZONE.x; x < SAFE_ZONE.x + SAFE_ZONE.w; x += 24) {
     if (x >= vx && x <= vx + roadW) continue;
@@ -231,7 +230,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
     px(c, SAFE_ZONE.x + SAFE_ZONE.w - 4, y, 4, 14, bColor);
   }
 
-  // High medieval stone fortress walls around the entire world edge
   drawHighStoneWalls(c, minX, minY, maxX, maxY, timeSec);
 }
 
@@ -269,7 +267,6 @@ function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor
 export function renderWorld(ctx, canvas, state, nowMs) {
   const timeSec = nowMs / 1000;
 
-  // Always keep internal canvas backing size locked to its live CSS viewport (fixes mobile free-cam drift)
   const cssW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
   const cssH = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
   if (canvas.width !== cssW || canvas.height !== cssH) {
@@ -278,12 +275,11 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   }
 
   const isCompact = cssW < 780 || cssH < 520 || state.touchMode;
-  // Slightly zoomed-out comfortable mobile view; original 960x540 wide view on PC
+  // Wider mobile view (520x340 baseline, min 0.88) for clear visibility; original 960x540 view on PC
   const screenScale = isCompact
-    ? Math.max(1.15, Math.min(2.1, Math.min(cssW / 410, cssH / 260)))
+    ? Math.max(0.88, Math.min(1.65, Math.min(cssW / 520, cssH / 340)))
     : Math.max(0.6, Math.min(1.9, Math.min(cssW / 960, cssH / 540)));
 
-  // Native 1:1 world-pixel buffer so zero fine pixel-art details get crushed
   const bufW = Math.max(160, Math.ceil(cssW / screenScale) + 2);
   const bufH = Math.max(120, Math.ceil(cssH / screenScale) + 2);
   if (pixelCanvas.width !== bufW || pixelCanvas.height !== bufH) {
@@ -314,7 +310,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const minY = camY - halfViewH - 96;
   const maxY = camY + halfViewH + 96;
 
-  drawOrganicMeadow(pctx, minX, minY, maxX, maxY, state.inCombat, timeSec);
+  drawOrganicMeadow(pctx, minX, minY, maxX, maxY, state.inCombat, state.inAfkZone, state.afkProgress, timeSec);
 
   if (state.isLoggedIn) {
     for (const c of state.droppedCoins.values()) {
@@ -444,13 +440,11 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
   pctx.restore();
 
-  // Blit crisp pixel-art world buffer to main display canvas
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = '#070d16';
   ctx.fillRect(0, 0, cssW, cssH);
   ctx.drawImage(pixelCanvas, 0, 0, bufW, bufH, 0, 0, bufW * screenScale, bufH * screenScale);
 
-  // Subtle pulsing toxic-green screen vignette when the local player is poisoned
   if (state.isLoggedIn && state.poisoned && !state.isDead && !state.isDying) {
     const pulse = 0.22 + Math.sin(timeSec * 6) * 0.08;
     const grad = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.28, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.7);
@@ -460,7 +454,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     ctx.fillRect(0, 0, cssW, cssH);
   }
 
-  // Crisp screen-space floating signs, health bars & damage popups
   if (state.isLoggedIn) {
     const toScreenX = (wx) => wx * screenScale + offsetX;
     const toScreenY = (wy) => wy * screenScale + offsetY;
@@ -478,6 +471,25 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       ctx.strokeRect(sx - 50, sy - 13, 100, 17);
       ctx.fillStyle = shop.roofTrim;
       ctx.fillText(shop.signText, sx, sy - 1);
+    }
+
+    // Floating AFK Box sign + live countdown while standing inside
+    const ax = toScreenX(AFK_ZONE.x + AFK_ZONE.w / 2);
+    const ay = toScreenY(AFK_ZONE.y - 10);
+    if (ax >= -100 && ax <= cssW + 100 && ay >= -40 && ay <= cssH + 40) {
+      const afkText = state.inAfkZone
+        ? `AFK +1c (${Math.max(1, Math.ceil(state.afkRemainingSec || 60))}s)`
+        : 'AFK BOX · 1c/min';
+      ctx.font = 'bold 10.5px "Courier New", monospace';
+      ctx.textAlign = 'center';
+      const boxW = Math.max(114, ctx.measureText(afkText).width + 14);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(ax - boxW / 2, ay - 13, boxW, 17);
+      ctx.strokeStyle = state.inAfkZone ? '#fef08a' : '#facc15';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(ax - boxW / 2, ay - 13, boxW, 17);
+      ctx.fillStyle = state.inAfkZone ? '#fef08a' : '#fbbf24';
+      ctx.fillText(afkText, ax, ay - 1);
     }
 
     const qx = toScreenX(QUEST_MASTER.x + 68);
@@ -589,25 +601,29 @@ export function renderMinimap(mctx, mCanvas, state) {
   mctx.fillStyle = '#0d1f16';
   mctx.fillRect(0, 0, mw, mh);
 
-  // Outer Cursed Marsh tint
   mctx.strokeStyle = 'rgba(132, 204, 22, 0.25)';
   mctx.lineWidth = 10;
   mctx.strokeRect(6, 6, mw - 12, mh - 12);
 
-  // High Stone Wall border on minimap
   mctx.strokeStyle = '#94a3b8';
   mctx.lineWidth = 2;
   mctx.strokeRect(1, 1, mw - 2, mh - 2);
 
-  // Safe Town rectangle
   mctx.fillStyle = 'rgba(74, 222, 128, 0.26)';
   mctx.fillRect(Math.round(SAFE_ZONE.x * sx), Math.round(SAFE_ZONE.y * sy), Math.round(SAFE_ZONE.w * sx), Math.round(SAFE_ZONE.h * sy));
 
-  // Quest Master dot
+  // Golden AFK Box marker in top-right corner of Safe Town
+  mctx.fillStyle = '#facc15';
+  mctx.fillRect(
+    Math.round(AFK_ZONE.x * sx),
+    Math.round(AFK_ZONE.y * sy),
+    Math.max(3, Math.round(AFK_ZONE.w * sx)),
+    Math.max(3, Math.round(AFK_ZONE.h * sy))
+  );
+
   mctx.fillStyle = state.questReady ? '#4ade80' : '#facc15';
   mctx.fillRect(Math.round((QUEST_MASTER.x + 42) * sx) - 2, Math.round((QUEST_MASTER.y + 21) * sy) - 2, 4, 4);
 
-  // Alive mobs
   for (const m of state.mobs.values()) {
     if (!m.alive) continue;
     const cfg = MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E;
@@ -616,20 +632,17 @@ export function renderMinimap(mctx, mCanvas, state) {
     mctx.fillRect(Math.round((m.renderX ?? m.x) * sx) - 1, Math.round((m.renderY ?? m.y) * sy) - 1, sz, sz);
   }
 
-  // Friendly pets
   for (const pet of state.pets || []) {
     mctx.fillStyle = '#34d399';
     mctx.fillRect(Math.round((pet.renderX ?? pet.x) * sx) - 1, Math.round((pet.renderY ?? pet.y) * sy) - 1, 2, 2);
   }
 
-  // Remote players
   for (const rp of state.remotePlayers.values()) {
     if (rp.dead) continue;
     mctx.fillStyle = '#38bdf8';
     mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 1, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 1, 3, 3);
   }
 
-  // Local player
   if (state.isLoggedIn && !state.isDead) {
     mctx.fillStyle = '#ffffff';
     mctx.fillRect(Math.round((state.player.x + 16) * sx) - 2, Math.round((state.player.y + 20) * sy) - 2, 4, 4);
