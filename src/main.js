@@ -459,6 +459,7 @@ function countAliveMobs() {
 function getSpellColor(kind) {
   if (kind === 'fire_bolt') return '#fb923c';
   if (kind === 'water_bolt') return '#38bdf8';
+  if (kind === 'storm_bolt') return '#facc15';
   if (kind === 'tamer_bolt') return '#34d399';
   if (kind === 'witch_bolt') return '#a3e635';
   return '#c084fc';

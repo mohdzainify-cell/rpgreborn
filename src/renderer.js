@@ -86,7 +86,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, isInCombat, timeSec) {
       px(c, wx - rx, wy - ry * 0.68, rx * 2, ry * 1.36, col);
 
       if (isMarsh && seed > 0.42) {
-        // Murky poison-green swamp puddles in Cursed Marsh
         px(c, wx - rx * 0.5, wy - ry * 0.4, rx, ry * 0.8, '#263820');
         px(c, wx - rx * 0.35, wy - ry * 0.25, rx * 0.7, ry * 0.45, '#3f6212');
         if (Math.sin(timeSec * 3 + wx) > 0.4) {
@@ -226,20 +225,16 @@ function drawMobPixel(c, m, timeSec, isPet = false) {
   if (cfg.kind === 'witch') {
     const bob = Math.round(Math.sin(timeSec * 3.5 + x) * 1.5);
     px(c, x - 14, y + 10, 28, 8, 'rgba(0,0,0,0.45)');
-    // Purple cloak
     px(c, x - 10, y - 4 + bob, 20, 18, flash ? '#fecaca' : '#3b0764');
     px(c, x - 8, y - 2 + bob, 16, 16, flash ? '#fca5a5' : '#581c87');
     px(c, x - 2, y - 2 + bob, 4, 16, '#a3e635');
-    // Pale face & glowing green eyes
     px(c, x - 6, y - 14 + bob, 12, 10, '#d9f99d');
     px(c, x - 4, y - 10 + bob, 2, 2, '#0f172a');
     px(c, x + 2, y - 10 + bob, 2, 2, '#0f172a');
-    // Pointed Witch hat
     px(c, x - 12, y - 16 + bob, 24, 4, '#1e1b4b');
     px(c, x - 7, y - 24 + bob, 14, 8, '#3b0764');
     px(c, x - 3, y - 30 + bob, 6, 6, '#4c1d95');
     px(c, x - 7, y - 18 + bob, 14, 2, '#a3e635');
-    // Bubbling poison vial in hand
     px(c, x + 10, y - 2 + bob, 6, 8, '#65a30d');
     px(c, x + 12, y - 4 + bob, 2, 2, '#e2e8f0');
   } else if (cfg.kind === 'golem') {
@@ -342,6 +337,26 @@ function drawPlayerPixel(c, p, opts, timeSec) {
     c.translate(-pivotX, -pivotY);
   }
 
+  // Flowing back cape for high-tier armors
+  if (
+    fall <= 0 &&
+    (armorId === 'dragonscale_plate' ||
+      armorId === 'shadowleaf_mantle' ||
+      armorId === 'celestial_robe' ||
+      armorId === 'overlord_regalia')
+  ) {
+    const sway = Math.round(Math.sin(timeSec * 6 + p.walkPhase) * 2);
+    const capeCol =
+      armorId === 'dragonscale_plate'
+        ? '#991b1b'
+        : armorId === 'shadowleaf_mantle'
+          ? '#064e3b'
+          : armorId === 'celestial_robe'
+            ? '#0c4a6e'
+            : '#881337';
+    px(c, x + 4 + sway, y + 16, 24, 16, capeCol);
+  }
+
   const stride = fall > 0 ? 0 : Math.round(Math.sin(p.walkPhase) * 4);
   px(c, x + 8, y + 30 + Math.round(stride * 0.5), 6, 8, '#3b2416');
   px(c, x + 18, y + 30 - Math.round(stride * 0.5), 6, 8, '#3b2416');
@@ -352,7 +367,28 @@ function drawPlayerPixel(c, p, opts, timeSec) {
     px(c, x + 6, y + 10, 2, 4, '#cbd5e1');
   }
 
-  if (armorId === 'beast_hide' || armorId === 'alpha_harness') {
+  // Armor body shading including new v9.2 tier
+  if (armorId === 'dragonscale_plate') {
+    px(c, x + 5, y + 14, 22, 18, flash ? '#fecaca' : '#7f1d1d');
+    px(c, x + 8, y + 16, 16, 14, flash ? '#fecaca' : '#dc2626');
+    px(c, x + 14, y + 15, 4, 15, '#facc15');
+    px(c, x + 3, y + 14, 5, 7, '#f59e0b');
+    px(c, x + 24, y + 14, 5, 7, '#f59e0b');
+  } else if (armorId === 'shadowleaf_mantle') {
+    px(c, x + 5, y + 14, 22, 18, flash ? '#fecaca' : '#022c22');
+    px(c, x + 8, y + 16, 16, 14, flash ? '#fecaca' : '#059669');
+    px(c, x + 13, y + 15, 6, 14, '#34d399');
+  } else if (armorId === 'celestial_robe') {
+    px(c, x + 5, y + 14, 22, 20, flash ? '#fecaca' : '#0c4a6e');
+    px(c, x + 8, y + 16, 16, 16, flash ? '#fecaca' : '#0284c7');
+    px(c, x + 14, y + 14, 4, 20, '#fef08a');
+  } else if (armorId === 'overlord_regalia') {
+    px(c, x + 5, y + 14, 22, 20, flash ? '#fecaca' : '#4c0519');
+    px(c, x + 8, y + 16, 16, 16, flash ? '#fecaca' : '#be123c');
+    px(c, x + 14, y + 14, 4, 20, '#facc15');
+    px(c, x + 3, y + 14, 5, 7, '#fb7185');
+    px(c, x + 24, y + 14, 5, 7, '#fb7185');
+  } else if (armorId === 'beast_hide' || armorId === 'alpha_harness') {
     const outer = armorId === 'alpha_harness' ? '#92400e' : '#065f46';
     const inner = armorId === 'alpha_harness' ? '#d97706' : '#059669';
     const trim = armorId === 'alpha_harness' ? '#facc15' : '#6ee7b7';
@@ -406,7 +442,6 @@ function drawPlayerPixel(c, p, opts, timeSec) {
     px(c, x + 8, y - 2, 16, 4, cls.id === 'archer' ? '#15803d' : '#4a2d18');
   }
 
-  // Potion drinking animation overlay
   if (opts.drinkAnim && opts.drinkAnim.timer > 0) {
     const lift = Math.round(Math.sin(opts.drinkAnim.timer * 10) * 2);
     const potCol = opts.drinkAnim.kind === 'speed' ? '#38bdf8' : '#ef4444';
@@ -424,19 +459,45 @@ function drawPlayerPixel(c, p, opts, timeSec) {
 
     c.save();
     c.translate(x + p.w / 2, y + 20);
-    if (weaponId === 'wooden_sword' || weaponId === 'stone_sword' || weaponId === 'iron_sword') {
+    if (weaponId === 'obsidian_blade') {
+      const ba = getSwordsmanAngle(p), sw = p.swingTimer || 0;
+      c.rotate(ba + (sw > 0 ? Math.sin((1 - sw / 0.2) * Math.PI) * 1.45 : 0) - 0.35);
+      px(c, 8, -5, 4, 10, '#facc15');
+      px(c, 12, -3, 24, 6, '#3b0764');
+      px(c, 14, -2, 20, 2, '#c084fc');
+    } else if (weaponId === 'wooden_sword' || weaponId === 'stone_sword' || weaponId === 'iron_sword') {
       const ba = getSwordsmanAngle(p), sw = p.swingTimer || 0;
       c.rotate(ba + (sw > 0 ? Math.sin((1 - sw / 0.2) * Math.PI) * 1.45 : 0) - 0.35);
       px(c, 8, -5, 4, 10, weaponId === 'iron_sword' ? '#facc15' : '#4a2e14');
       px(c, 12, -2, weaponId === 'iron_sword' ? 22 : 18, 4, weaponId === 'iron_sword' ? '#f8fafc' : '#cbd5e1');
+    } else if (weaponId === 'viper_longbow') {
+      c.rotate(p.aimAngle || 0);
+      px(c, 8, -14, 4, 28, '#083344');
+      px(c, 10, -12, 2, 24, '#22d3ee');
     } else if (weaponId === 'wooden_bow' || weaponId === 'reinforced_bow' || weaponId === 'shredder_bow') {
       c.rotate(p.aimAngle || 0);
       px(c, 8, -12, 4, 24, weaponId === 'shredder_bow' ? '#facc15' : '#92400e');
-    } else if (weaponId && (weaponId.includes('staff'))) {
-      const orbCol = weaponId === 'mythic_tamer_staff' ? '#facc15' : weaponId === 'beastmaster_staff' ? '#10b981' : weaponId === 'basic_tamer_staff' ? '#34d399' : weaponId === 'ember_staff' ? '#f97316' : weaponId === 'tide_staff' ? '#0ea5e9' : '#c084fc';
+    } else if (weaponId && weaponId.includes('staff')) {
+      const orbCol =
+        weaponId === 'sovereign_staff'
+          ? '#fb7185'
+          : weaponId === 'storm_staff'
+            ? '#facc15'
+            : weaponId === 'mythic_tamer_staff'
+              ? '#facc15'
+              : weaponId === 'beastmaster_staff'
+                ? '#10b981'
+                : weaponId === 'basic_tamer_staff'
+                  ? '#34d399'
+                  : weaponId === 'ember_staff'
+                    ? '#f97316'
+                    : weaponId === 'tide_staff'
+                      ? '#0ea5e9'
+                      : '#c084fc';
       c.rotate(p.aimAngle || 0);
-      px(c, 4, -2, 20, 4, '#713f12');
+      px(c, 4, -2, 20, 4, weaponId === 'sovereign_staff' ? '#4c0519' : '#713f12');
       px(c, 22, -4, 8, 8, (p.cooldownTimer || 0) <= 0 ? orbCol : '#475569');
+      if ((p.cooldownTimer || 0) <= 0) px(c, 24, -2, 4, 4, '#ffffff');
     }
     c.restore();
   }
@@ -510,7 +571,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     for (const r of ROCKS) if (r.x + r.w >= minX && r.x <= maxX && r.y + r.h >= minY && r.y <= maxY) drawables.push({ kind: 'rock', sortY: r.hit.oy + r.hit.h + r.y, data: r });
     drawables.push({ kind: 'dummy', sortY: state.dummy.hit.oy + state.dummy.hit.h + state.dummy.y, data: state.dummy });
     for (const m of state.mobs.values()) { if (!m.alive && (m.deathFade || 0) <= 0) continue; const mx = m.renderX ?? m.x, my = m.renderY ?? m.y; if (mx >= minX && mx <= maxX && my >= minY && my <= maxY) drawables.push({ kind: 'mob', sortY: my + 12, data: m }); }
-    for (const pet of state.pets || []) drawables.push({ kind: 'pet', sortY: pet.y + 12, data: pet });
+    for (const pet of state.pets || []) drawables.push({ kind: 'pet', sortY: (pet.renderY ?? pet.y) + 12, data: pet });
     for (const rp of state.remotePlayers.values()) {
       if (rp.dead && (rp.deathAnim ?? REMOTE_DEATH_ANIM_SEC) >= REMOTE_DEATH_ANIM_SEC) continue;
       drawables.push({ kind: 'remote', sortY: (rp.renderY ?? rp.y) + 37, data: rp });
@@ -538,7 +599,8 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
     for (const pr of state.projectiles) {
       pctx.save(); pctx.translate(Math.round(pr.x), Math.round(pr.y)); pctx.rotate(pr.angle);
-      if (pr.kind === 'arrow') { px(pctx, -12, -2, 18, 4, (pr.pierceLeft || 0) > 0 ? '#facc15' : '#b8844c'); px(pctx, 6, -4, 6, 8, '#e2e8f0'); }
+      if (pr.kind === 'arrow') { px(pctx, -12, -2, 18, 4, (pr.pierceLeft || 0) > 0 ? '#22d3ee' : '#b8844c'); px(pctx, 6, -4, 6, 8, (pr.pierceLeft || 0) > 0 ? '#e0f2fe' : '#e2e8f0'); }
+      else if (pr.kind === 'storm_bolt') { px(pctx, -10, -8, 20, 16, 'rgba(250,204,21,0.45)'); px(pctx, -6, -6, 12, 12, '#eab308'); px(pctx, -2, -2, 6, 4, '#fef9c3'); }
       else if (pr.kind === 'tamer_bolt') { px(pctx, -8, -8, 16, 16, 'rgba(52,211,153,0.4)'); px(pctx, -5, -5, 10, 10, '#10b981'); px(pctx, -2, -2, 4, 4, '#d1fae5'); }
       else if (pr.kind === 'witch_bolt') { px(pctx, -8, -8, 16, 16, 'rgba(163,230,53,0.45)'); px(pctx, -5, -5, 10, 10, '#65a30d'); px(pctx, -2, -2, 4, 4, '#ecfccb'); }
       else if (pr.kind === 'fire_bolt') { px(pctx, -10, -8, 20, 16, 'rgba(249,115,22,0.45)'); px(pctx, -6, -6, 12, 12, '#ea580c'); px(pctx, -2, -2, 6, 4, '#fef08a'); }
@@ -575,7 +637,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       drawEntityOverlayUI(ctx, toScreenX(mx), toScreenY(my - cfg.radius - 16), m.hp ?? cfg.maxHp, m.maxHp || cfg.maxHp, cfg.label, cfg.kind === 'witch' ? '#a3e635' : cfg.kind === 'golem' ? '#e2e8f0' : cfg.kind === 'spider' ? '#fda4af' : '#fbbf24', m.aggro ? '!' : '');
     }
     for (const pet of state.pets || []) {
-      drawEntityOverlayUI(ctx, toScreenX(pet.x), toScreenY(pet.y - 26), pet.hp, pet.maxHp, `[PET] ${pet.label}`, '#34d399');
+      drawEntityOverlayUI(ctx, toScreenX(pet.renderX ?? pet.x), toScreenY((pet.renderY ?? pet.y) - 26), pet.hp, pet.maxHp, `[PET] ${pet.label}`, '#34d399');
     }
     for (const rp of state.remotePlayers.values()) {
       if (rp.dead) continue;

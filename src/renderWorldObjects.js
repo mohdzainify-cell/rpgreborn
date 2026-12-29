@@ -12,32 +12,55 @@ export function px(c, x, y, w, h, color) {
 }
 
 export function drawTownFountain(c, cx, cy, timeSec) {
-  px(c, cx - 34, cy - 10, 72, 34, 'rgba(0,0,0,0.34)');
-  px(c, cx - 32, cy - 22, 64, 44, '#334155');
+  // Ground shadow
+  px(c, cx - 38, cy - 8, 78, 36, 'rgba(0,0,0,0.38)');
+
+  // Outer carved stone basin
+  px(c, cx - 34, cy - 24, 68, 48, '#1e293b');
+  px(c, cx - 32, cy - 22, 64, 44, '#475569');
   px(c, cx - 30, cy - 20, 60, 40, '#64748b');
-  px(c, cx - 28, cy + 12, 56, 8, '#334155');
-  px(c, cx - 30, cy - 22, 60, 4, '#cbd5e1');
+  px(c, cx - 30, cy - 22, 60, 3, '#cbd5e1');
+  px(c, cx - 28, cy + 14, 56, 8, '#334155');
+  // Basin stone seams
+  for (let i = -22; i <= 22; i += 14) {
+    px(c, cx + i, cy + 14, 2, 8, '#1e293b');
+    px(c, cx + i + 1, cy - 22, 2, 3, '#94a3b8');
+  }
 
-  px(c, cx - 24, cy - 14, 48, 26, '#0369a1');
-  px(c, cx - 22, cy - 12, 44, 22, '#0ea5e9');
+  // Deep shimmering water pool
+  px(c, cx - 25, cy - 15, 50, 28, '#075985');
+  px(c, cx - 23, cy - 13, 46, 24, '#0284c7');
+  px(c, cx - 20, cy - 10, 40, 18, '#0ea5e9');
+
+  // Animated concentric water ripples
   const rip = Math.floor((timeSec * 4) % 3) * 4;
-  px(c, cx - 10 - rip, cy - 4, 20 + rip * 2, 2, 'rgba(186,230,253,0.7)');
-  px(c, cx - 8 - rip, cy + 4, 16 + rip * 2, 2, 'rgba(186,230,253,0.5)');
+  px(c, cx - 10 - rip, cy - 4, 20 + rip * 2, 2, 'rgba(186,230,253,0.75)');
+  px(c, cx - 8 - rip, cy + 4, 16 + rip * 2, 2, 'rgba(224,242,254,0.55)');
 
-  px(c, cx - 8, cy - 26, 16, 26, '#475569');
-  px(c, cx - 6, cy - 26, 10, 24, '#94a3b8');
-  px(c, cx - 10, cy - 30, 20, 6, '#cbd5e1');
-  const jetH = 6 + Math.floor(Math.sin(timeSec * 10) * 2);
-  px(c, cx - 4, cy - 30 - jetH, 8, jetH, '#7dd3fc');
-  px(c, cx - 2, cy - 32 - jetH, 4, 4, '#e0f2fe');
+  // Central carved pedestal & upper bowl
+  px(c, cx - 9, cy - 28, 18, 28, '#334155');
+  px(c, cx - 7, cy - 28, 12, 26, '#64748b');
+  px(c, cx - 5, cy - 28, 6, 24, '#94a3b8');
+  px(c, cx - 12, cy - 32, 24, 6, '#475569');
+  px(c, cx - 10, cy - 32, 20, 3, '#cbd5e1');
+
+  // Animated water jet & splashing droplets
+  const jetH = 7 + Math.floor(Math.sin(timeSec * 10) * 2);
+  px(c, cx - 4, cy - 32 - jetH, 8, jetH, '#7dd3fc');
+  px(c, cx - 2, cy - 34 - jetH, 4, 4, '#f0f9ff');
   const dropOff = Math.floor((timeSec * 16) % 12);
-  px(c, cx - 8 - dropOff, cy - 28 + dropOff, 2, 2, '#bae6fd');
-  px(c, cx + 6 + dropOff, cy - 28 + dropOff, 2, 2, '#bae6fd');
+  px(c, cx - 9 - dropOff, cy - 30 + dropOff, 2, 2, '#bae6fd');
+  px(c, cx + 7 + dropOff, cy - 30 + dropOff, 2, 2, '#bae6fd');
+  px(c, cx - 6 - dropOff * 0.7, cy - 28 + dropOff, 2, 2, '#e0f2fe');
+  px(c, cx + 5 + dropOff * 0.7, cy - 28 + dropOff, 2, 2, '#e0f2fe');
 
   // Floating green heal sparkle inside Safe Town
-  const plusY = cy - 40 - Math.floor((timeSec * 14) % 16);
-  px(c, cx + 16, plusY, 2, 6, '#4ade80');
-  px(c, cx + 14, plusY + 2, 6, 2, '#4ade80');
+  const plusY = cy - 42 - Math.floor((timeSec * 14) % 18);
+  px(c, cx + 18, plusY, 2, 6, '#4ade80');
+  px(c, cx + 16, plusY + 2, 6, 2, '#4ade80');
+  const plusY2 = cy - 36 - Math.floor(((timeSec + 0.5) * 14) % 18);
+  px(c, cx - 22, plusY2, 2, 6, '#86efac');
+  px(c, cx - 24, plusY2 + 2, 6, 2, '#86efac');
 }
 
 export function drawQuestMaster(c, qm, isNear, timeSec) {
@@ -45,35 +68,43 @@ export function drawQuestMaster(c, qm, isNear, timeSec) {
   const bob = Math.floor(Math.sin(timeSec * 2.8) * 1.5);
   const blink = Math.sin(timeSec * 0.75 + 1.1) > 0.96;
 
-  px(c, x + 4, y + 12, w + 2, h - 6, 'rgba(2, 6, 23, 0.38)');
-  px(c, qm.standX - 18, y + h + 2, 36, 12, isNear ? '#facc15' : '#78350f');
-  if (isNear) {
-    px(c, qm.standX - 16, y + h + 4, 32, 8, '#854d0e');
-  }
+  // Ground shadow & interaction rug
+  px(c, x + 2, y + 12, w + 6, h - 4, 'rgba(2, 6, 23, 0.42)');
+  px(c, qm.standX - 20, y + h + 2, 40, 14, isNear ? '#facc15' : '#78350f');
+  px(c, qm.standX - 18, y + h + 4, 36, 10, isNear ? '#a16207' : '#92400e');
+  px(c, qm.standX - 14, y + h + 6, 28, 6, isNear ? '#fde047' : '#b45309');
 
   // Guild bounty board frame
   const bx = x + 4;
   const by = y - 16;
   const bw = 50;
   const bh = 42;
-  px(c, bx + 4, y + 22, 6, 20, '#4a2e14');
-  px(c, bx + bw - 10, y + 22, 6, 20, '#3d2514');
-  px(c, bx, by, bw, bh, '#4a2e14');
+  px(c, bx + 3, y + 22, 7, 20, '#3b2416');
+  px(c, bx + 4, y + 22, 4, 20, '#6b4423');
+  px(c, bx + bw - 10, y + 22, 7, 20, '#3b2416');
+  px(c, bx + bw - 9, y + 22, 4, 20, '#6b4423');
+  px(c, bx, by, bw, bh, '#3d2514');
   px(c, bx + 2, by + 2, bw - 4, bh - 4, '#6b4423');
   px(c, bx + 4, by + 6, bw - 8, bh - 12, '#8b5e34');
+  // Corkboard grain lines
+  px(c, bx + 6, by + 16, bw - 12, 1, 'rgba(60,36,18,0.35)');
+  px(c, bx + 6, by + 26, bw - 12, 1, 'rgba(60,36,18,0.35)');
 
   // Pinned quest parchments with wax seals
   const scrolls = [
-    [bx + 8, by + 10, '#fef3c7', '#ef4444'],
-    [bx + 20, by + 8, '#fde68a', '#3b82f6'],
-    [bx + 32, by + 12, '#fef9c3', '#f59e0b'],
-    [bx + 14, by + 22, '#fef3c7', '#a855f7'],
-    [bx + 28, by + 24, '#fde68a', '#22c55e'],
+    [bx + 7, by + 9, '#fef3c7', '#ef4444'],
+    [bx + 19, by + 7, '#fde68a', '#3b82f6'],
+    [bx + 32, by + 10, '#fef9c3', '#f59e0b'],
+    [bx + 12, by + 22, '#fef3c7', '#a855f7'],
+    [bx + 27, by + 23, '#fde68a', '#22c55e'],
   ];
   for (const [sx, sy, paper, seal] of scrolls) {
-    px(c, sx, sy, 8, 10, paper);
-    px(c, sx + 2, sy, 2, 2, seal);
-    px(c, sx + 2, sy + 4, 4, 2, 'rgba(68,48,30,0.45)');
+    px(c, sx + 1, sy + 1, 9, 11, 'rgba(0,0,0,0.28)');
+    px(c, sx, sy, 9, 11, paper);
+    px(c, sx + 3, sy, 2, 2, seal);
+    px(c, sx + 2, sy + 4, 5, 1, 'rgba(68,48,30,0.55)');
+    px(c, sx + 2, sy + 6, 4, 1, 'rgba(68,48,30,0.45)');
+    px(c, sx + 2, sy + 8, 5, 1, 'rgba(68,48,30,0.35)');
   }
 
   // Shingled golden mini roof over the board
@@ -83,21 +114,27 @@ export function drawQuestMaster(c, qm, isNear, timeSec) {
     const rx = bx - 6 + row * 2;
     px(c, rx, ry, rw, 4, row % 2 === 0 ? '#b45309' : '#78350f');
     px(c, rx, ry, 4, 3, '#fbbf24');
+    px(c, rx + rw - 4, ry, 4, 3, '#451a03');
   }
   px(c, bx + 4, by - 12, bw - 8, 2, '#fde047');
 
-  // Scroll barrel + rolled parchment
-  px(c, bx - 10, y + 26, 12, 14, '#5c3a1a');
-  px(c, bx - 8, y + 28, 8, 10, '#78350f');
-  px(c, bx - 6, y + 22, 4, 6, '#fef3c7');
-  px(c, bx - 6, y + 20, 4, 2, '#ef4444');
+  // Scroll barrel + rolled parchments
+  px(c, bx - 12, y + 36, 16, 6, 'rgba(0,0,0,0.35)');
+  px(c, bx - 11, y + 25, 13, 15, '#4a2e14');
+  px(c, bx - 9, y + 27, 9, 11, '#78350f');
+  px(c, bx - 11, y + 29, 13, 2, '#334155');
+  px(c, bx - 11, y + 35, 13, 2, '#334155');
+  px(c, bx - 8, y + 20, 4, 7, '#fef3c7');
+  px(c, bx - 8, y + 18, 4, 2, '#ef4444');
+  px(c, bx - 3, y + 21, 3, 6, '#fde68a');
 
   // Warm guild lantern
-  c.fillStyle = 'rgba(250, 204, 21, 0.2)';
+  c.fillStyle = 'rgba(250, 204, 21, 0.24)';
   c.beginPath();
-  c.arc(bx + bw + 2, by + 8, 16, 0, Math.PI * 2);
+  c.arc(bx + bw + 2, by + 8, 18 + Math.sin(timeSec * 6) * 2, 0, Math.PI * 2);
   c.fill();
-  px(c, bx + bw, by + 2, 4, 6, '#facc15');
+  px(c, bx + bw, by, 4, 2, '#334155');
+  px(c, bx + bw - 1, by + 2, 6, 6, '#facc15');
   px(c, bx + bw + 1, by + 4, 2, 2, '#fef9c3');
 
   // Animated Elder Quest Master NPC
@@ -110,6 +147,7 @@ export function drawQuestMaster(c, qm, isNear, timeSec) {
   px(c, nx - 2, ny + 2 + bob, 14, 14, '#15803d');
   px(c, nx + 2, ny + 2 + bob, 6, 14, '#facc15');
   px(c, nx + 4, ny + 2 + bob, 2, 14, '#fef08a');
+  px(c, nx - 6, ny + 2 + bob, 3, 10, '#166534');
   px(c, nx - 2, ny - 12 + bob, 14, 12, '#f1c27d');
   px(c, nx - 2, ny - 4 + bob, 14, 6, '#e2e8f0');
   px(c, nx, ny + 2 + bob, 10, 4, '#cbd5e1');
@@ -171,9 +209,9 @@ export function drawPixelShopkeeper(c, x, y, type, timeSec) {
       px(c, x + 2, y - 6 + bob, 2, 2, '#0f172a');
       px(c, x + 8, y - 6 + bob, 2, 2, '#0f172a');
     }
-    // Kite shield held at side
     px(c, x + 13, y + bob, 8, 12, '#cbd5e1');
     px(c, x + 15, y + 2 + bob, 4, 8, '#3b82f6');
+    px(c, x + 16, y + 4 + bob, 2, 4, '#fde047');
   } else {
     px(c, x - 2, y + 14, 6, 6, '#1e1b4b');
     px(c, x + 6, y + 14, 6, 6, '#1e1b4b');
@@ -204,48 +242,70 @@ export function draw25DShop(c, shop, isNear, timeSec) {
   const isWeapons = shop.id === 'weapon_shop';
   const isArmoury = shop.id === 'armoury';
 
-  px(c, x + 8, y + 22, w + 8, h - 10, 'rgba(2, 6, 23, 0.36)');
-  px(c, shop.doorX - 16, y + h - 2, 32, 10, '#334155');
-  px(c, shop.doorX - 14, y + h, 28, 6, '#64748b');
+  // Deep grounded shadow & doorstep mat
+  px(c, x + 6, y + 20, w + 12, h - 6, 'rgba(2, 6, 23, 0.42)');
+  px(c, shop.doorX - 18, y + h - 2, 36, 12, '#1e293b');
+  px(c, shop.doorX - 16, y + h, 32, 8, '#64748b');
   px(c, shop.doorX - 12, y + h + 8, 24, 10, isNear ? '#4ade80' : '#78350f');
   if (isNear) {
     px(c, shop.doorX - 10, y + h + 10, 20, 6, '#15803d');
   }
 
-  // Front & side walls
-  px(c, x + w - 4, y + 18, 8, h - 18, '#334155');
+  // Front & shaded side wall
+  px(c, x + w - 4, y + 18, 9, h - 18, '#1e293b');
   px(c, x, y + 18, w, h - 18, isArmoury ? '#cbd5e1' : '#e2d7c3');
-  px(c, x, y + h - 18, w, 18, '#475569');
+  // Subtle stucco / masonry shading lines
+  px(c, x + 4, y + 26, w - 8, 1, 'rgba(15,23,42,0.12)');
+  px(c, x + 4, y + 38, w - 8, 1, 'rgba(15,23,42,0.12)');
+
+  // Heavy stone foundation bricks
+  px(c, x, y + h - 20, w, 20, '#334155');
   for (let bx = x + 2; bx < x + w - 6; bx += 14) {
-    px(c, bx, y + h - 16, 12, 6, hash2D(bx, y) > 0.4 ? '#64748b' : '#58697e');
-    px(c, bx, y + h - 16, 10, 2, '#94a3b8');
-    px(c, bx + 4, y + h - 8, 10, 6, '#526071');
+    px(c, bx, y + h - 18, 12, 7, hash2D(bx, y) > 0.4 ? '#64748b' : '#58697e');
+    px(c, bx, y + h - 18, 10, 2, '#94a3b8');
+    px(c, bx + 4, y + h - 9, 10, 7, '#526071');
+    px(c, bx + 4, y + h - 9, 8, 2, '#7a8ea6');
   }
-  px(c, x, y + 18, 6, h - 18, isArmoury ? '#334155' : '#5c3a1a');
-  px(c, x + w - 6, y + 18, 6, h - 18, isArmoury ? '#1e293b' : '#422811');
-  px(c, x, y + h - 20, w, 4, isArmoury ? '#334155' : '#5c3a1a');
-  px(c, x, y + 22, w, 4, isArmoury ? '#1e293b' : '#3d2514');
 
-  // Windows
+  // Timber framing & cross beams
+  const beamCol = isArmoury ? '#334155' : '#5c3a1a';
+  const beamDark = isArmoury ? '#1e293b' : '#422811';
+  px(c, x, y + 18, 6, h - 18, beamCol);
+  px(c, x + w - 6, y + 18, 6, h - 18, beamDark);
+  px(c, x, y + h - 22, w, 4, beamCol);
+  px(c, x, y + 22, w, 4, beamDark);
+
+  // Leaded windows with flower boxes
   for (const wx of [x + 12, x + w - 30]) {
-    px(c, wx - 2, y + 32, 22, 20, '#3d2514');
-    px(c, wx, y + 34, 18, 16, isWeapons ? '#f59e0b' : isArmoury ? '#38bdf8' : '#fb7185');
-    px(c, wx + 2, y + 36, 14, 12, isWeapons ? '#fef08a' : isArmoury ? '#e0f2fe' : '#fecdd3');
-    px(c, wx + 8, y + 34, 2, 16, '#3d2514');
-    px(c, wx, y + 41, 18, 2, '#3d2514');
-    px(c, wx - 2, y + 50, 22, 4, '#6b4423');
-    px(c, wx - 2, y + 50, 20, 2, '#a16207');
+    px(c, wx - 2, y + 30, 22, 20, '#3d2514');
+    px(c, wx, y + 32, 18, 16, isWeapons ? '#f59e0b' : isArmoury ? '#38bdf8' : '#fb7185');
+    px(c, wx + 2, y + 34, 14, 12, isWeapons ? '#fef08a' : isArmoury ? '#e0f2fe' : '#fecdd3');
+    px(c, wx + 8, y + 32, 2, 16, '#3d2514');
+    px(c, wx, y + 39, 18, 2, '#3d2514');
+    // Window sill & flowers
+    px(c, wx - 2, y + 48, 22, 4, '#6b4423');
+    px(c, wx - 2, y + 48, 20, 2, '#a16207');
+    if (!isArmoury) {
+      px(c, wx + 2, y + 45, 3, 3, '#16a34a');
+      px(c, wx + 3, y + 43, 2, 2, isWeapons ? '#fde047' : '#f43f5e');
+      px(c, wx + 12, y + 45, 3, 3, '#16a34a');
+      px(c, wx + 13, y + 43, 2, 2, '#38bdf8');
+    }
   }
 
-  // Doorway
+  // Reinforced doorway
   const dx = shop.doorX - 11;
   px(c, dx - 3, y + h - 30, 28, 30, '#3d2514');
   px(c, dx, y + h - 28, 22, 28, '#1e1b4b');
-  px(c, dx + 2, y + h - 26, 14, 24, '#6b4423');
-  px(c, dx + 4, y + h - 24, 10, 8, '#854d0e');
+  px(c, dx + 2, y + h - 26, 14, 24, isArmoury ? '#475569' : '#6b4423');
+  px(c, dx + 4, y + h - 24, 10, 8, isArmoury ? '#64748b' : '#854d0e');
+  if (isArmoury) {
+    px(c, dx + 3, y + h - 18, 2, 2, '#cbd5e1');
+    px(c, dx + 13, y + h - 18, 2, 2, '#cbd5e1');
+  }
   px(c, dx + 13, y + h - 14, 3, 3, '#facc15');
 
-  // Layered shingled 2.5D roof
+  // Layered shingled 2.5D roof with highlight & ridge cap
   const roofDark = isWeapons ? '#1e3a8a' : isArmoury ? '#334155' : '#881337';
   const roofMid = isWeapons ? '#2563eb' : isArmoury ? '#475569' : '#be123c';
   const roofLight = isWeapons ? '#60a5fa' : isArmoury ? '#cbd5e1' : '#fb7185';
@@ -264,21 +324,21 @@ export function draw25DShop(c, shop, isNear, timeSec) {
     px(c, rx, ry, 4, 4, roofLight);
     px(c, rx + rw - 4, ry, 4, 4, '#0f172a');
   }
-  px(c, x + w / 2 - 22, y - 24, 44, 5, '#475569');
+  px(c, x + w / 2 - 22, y - 24, 44, 5, '#334155');
   px(c, x + w / 2 - 22, y - 24, 44, 2, roofRidge);
 
-  // Hanging lantern
+  // Glowing hanging lantern
   const lx = shop.doorX + 18;
   const ly = y + 28;
-  c.fillStyle = 'rgba(253, 224, 71, 0.22)';
+  c.fillStyle = 'rgba(253, 224, 71, 0.24)';
   c.beginPath();
-  c.arc(lx + 2, ly + 8, 16, 0, Math.PI * 2);
+  c.arc(lx + 2, ly + 8, 18 + Math.sin(timeSec * 5 + x) * 2, 0, Math.PI * 2);
   c.fill();
   px(c, lx, ly, 4, 4, '#334155');
   px(c, lx - 2, ly + 4, 8, 8, '#facc15');
   px(c, lx, ly + 6, 4, 4, '#fef9c3');
 
-  // Hanging sign icon
+  // Hanging emblem sign
   const signX = x - 8;
   const signY = y + 24;
   px(c, signX - 2, signY - 2, 16, 4, '#334155');
@@ -316,7 +376,7 @@ export function draw25DShop(c, shop, isNear, timeSec) {
     // Outdoor forge fire
     const fx = x - 44;
     const fy = y + 32;
-    px(c, fx, fy + 26, 36, 10, 'rgba(0,0,0,0.4)');
+    px(c, fx, fy + 26, 36, 10, 'rgba(0,0,0,0.42)');
     px(c, fx, fy, 34, 30, '#334155');
     px(c, fx + 2, fy + 2, 30, 26, '#475569');
     px(c, fx + 4, fy + 6, 26, 18, '#0f172a');
@@ -344,7 +404,7 @@ export function draw25DShop(c, shop, isNear, timeSec) {
     px(c, ax + 20, ay + 4, 10, 10, '#5c3a1a');
     px(c, ax + 22, ay + 4, 6, 4, '#38bdf8');
 
-    // Weapon display rack
+    // Weapon display rack (wooden / iron / obsidian)
     const rx = x + w + 8;
     const ry = y + 36;
     px(c, rx, ry + 26, 36, 6, 'rgba(0,0,0,0.35)');
@@ -353,8 +413,8 @@ export function draw25DShop(c, shop, isNear, timeSec) {
     px(c, rx, ry + 6, 36, 4, '#78350f');
     px(c, rx, ry + 18, 36, 4, '#78350f');
     px(c, rx + 8, ry + 2, 2, 18, '#d4a373');
-    px(c, rx + 18, ry, 4, 20, '#cbd5e1');
-    px(c, rx + 28, ry + 4, 2, 14, '#facc15');
+    px(c, rx + 18, ry, 4, 20, '#e2e8f0');
+    px(c, rx + 28, ry + 2, 3, 18, '#c084fc');
 
     drawPixelShopkeeper(c, shop.doorX - 24, y + h - 4, 'smith', timeSec);
   } else if (isArmoury) {
@@ -377,7 +437,7 @@ export function draw25DShop(c, shop, isNear, timeSec) {
 
     drawPixelShopkeeper(c, shop.doorX + 20, y + h - 4, 'armourer', timeSec);
   } else {
-    // Potion display shelves + awning
+    // Potion display shelves + striped cloth awning
     const sx = x - 44;
     const sy = y + 36;
     px(c, sx, sy + 28, 38, 6, 'rgba(0,0,0,0.36)');
@@ -411,16 +471,16 @@ export function draw25DShop(c, shop, isNear, timeSec) {
 }
 
 export function drawRuinPillar(c, p) {
-  px(c, p.x + 2, p.y + p.h - 4, p.w, 6, 'rgba(0,0,0,0.44)');
-  px(c, p.x, p.y - 20, p.w, p.h + 16, '#334155');
-  px(c, p.x + 4, p.y - 18, p.w - 8, p.h + 12, '#64748b');
-  px(c, p.x + 6, p.y - 18, 6, p.h + 8, '#94a3b8');
-  px(c, p.x + 2, p.y - 22, p.w - 4, 6, '#475569');
+  px(c, p.x + 2, p.y + p.h - 4, p.w, 6, 'rgba(0,0,0,0.46)');
+  px(c, p.x, p.y - 22, p.w, p.h + 18, '#1e293b');
+  px(c, p.x + 4, p.y - 20, p.w - 8, p.h + 14, '#64748b');
+  px(c, p.x + 6, p.y - 20, 6, p.h + 10, '#94a3b8');
+  px(c, p.x + 2, p.y - 24, p.w - 4, 6, '#475569');
   // Overgrown moss cap + glowing cyan rune
-  px(c, p.x + 4, p.y - 22, 12, 4, '#4d7c0f');
-  px(c, p.x + 18, p.y - 18, 6, 4, '#65a30d');
-  px(c, p.x + 12, p.y - 6, 8, 4, '#38bdf8');
-  px(c, p.x + 14, p.y - 2, 4, 4, '#e0f2fe');
+  px(c, p.x + 4, p.y - 24, 12, 4, '#4d7c0f');
+  px(c, p.x + 18, p.y - 20, 6, 4, '#65a30d');
+  px(c, p.x + 12, p.y - 8, 8, 4, '#38bdf8');
+  px(c, p.x + 14, p.y - 4, 4, 4, '#e0f2fe');
 }
 
 export function drawRock(c, rock) {
@@ -435,18 +495,19 @@ export function drawTree(c, tree, timeSec, idx) {
   const sway = Math.round(Math.sin(timeSec * 1.4 + idx * 1.3) * 2);
   const cx = tree.x + tree.w / 2;
 
-  px(c, cx - 22, tree.y + tree.h - 18, 46, 12, 'rgba(0,0,0,0.34)');
+  px(c, cx - 22, tree.y + tree.h - 18, 46, 12, 'rgba(0,0,0,0.36)');
   px(c, cx - 10, tree.y + 48, 22, 38, '#3b2416');
   px(c, cx - 8, tree.y + 48, 12, 36, '#6b4423');
   px(c, cx - 4, tree.y + 62, 4, 10, '#4a2d18');
   px(c, cx - 12, tree.y + 80, 6, 6, '#4a2d18');
   px(c, cx + 8, tree.y + 80, 6, 6, '#3b2416');
 
-  px(c, cx - 28 + sway, tree.y + 22, 56, 30, '#143828');
-  px(c, cx - 24 + sway, tree.y + 10, 48, 36, '#1e523a');
-  px(c, cx - 20 + sway, tree.y + 6, 38, 28, '#2d7a55');
-  px(c, cx - 14 + sway, tree.y + 4, 24, 18, '#40916c');
-  px(c, cx - 10 + sway, tree.y + 6, 12, 8, '#74c69d');
+  px(c, cx - 30 + sway, tree.y + 22, 60, 30, '#143828');
+  px(c, cx - 26 + sway, tree.y + 10, 52, 36, '#1e523a');
+  px(c, cx - 22 + sway, tree.y + 6, 42, 28, '#2d7a55');
+  px(c, cx - 16 + sway, tree.y + 4, 28, 18, '#40916c');
+  px(c, cx - 10 + sway, tree.y + 6, 14, 8, '#74c69d');
+  px(c, cx + 8 + sway, tree.y + 16, 10, 6, '#52b788');
 }
 
 export function drawDummy(c, d) {
