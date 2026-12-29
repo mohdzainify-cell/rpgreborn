@@ -18,6 +18,7 @@ export const HEARTBEAT_INTERVAL_SEC = 2.5;
 export const KILL_CREDIT_WINDOW_MS = 30000;
 export const MAX_BAG_ITEMS = 24;
 export const HOTBAR_SLOTS = 5;
+export const MAX_PETS = 5;
 export const POTION_MAX_STACK = 3;
 export const SPIDER_WEB_MAX_HP = 10;
 export const SPEED_POTION_MULT = 1.35;
@@ -26,28 +27,30 @@ export const ARCHER_UNLOCK_LEVEL = 2;
 export const ARCHER_UNLOCK_COINS = 25;
 export const WIZARD_UNLOCK_LEVEL = 5;
 export const WIZARD_UNLOCK_COINS = 100;
+export const TAMER_UNLOCK_LEVEL = 10;
+export const TAMER_UNLOCK_COINS = 1000;
 
 export const VIEW_W = 960;
 export const VIEW_H = 540;
 export const TILE = 32;
-export const WORLD_W = 5200;
-export const WORLD_H = 3400;
+export const WORLD_W = 6400;
+export const WORLD_H = 4200;
 export const WORLD_BORDER = { x: 44, y: 44, w: WORLD_W - 88, h: WORLD_H - 88 };
-export const SAFE_ZONE = { x: 2120, y: 1430, w: 960, h: 540 };
-export const TOWN_CENTER = { x: 2600, y: 1700 };
-export const SPAWN_POS = { x: 2584, y: 1746 };
+export const SAFE_ZONE = { x: 2720, y: 1830, w: 960, h: 540 };
+export const TOWN_CENTER = { x: 3200, y: 2100 };
+export const SPAWN_POS = { x: 3184, y: 2146 };
 
 export const SHOPS = [
   {
     id: 'weapon_shop',
     name: 'Weapon Shop',
-    subtitle: 'Upgraded weapons for your current class.',
-    x: 2290,
-    y: 1545,
+    subtitle: 'Upgraded weapons & Tamer staffs for your current class.',
+    x: 2890,
+    y: 1945,
     w: 96,
     h: 68,
-    doorX: 2338,
-    doorY: 1626,
+    doorX: 2938,
+    doorY: 2026,
     interactRadius: 72,
     roofColor: '#1d4ed8',
     roofTrim: '#93c5fd',
@@ -56,13 +59,13 @@ export const SHOPS = [
   {
     id: 'potion_shop',
     name: 'Potion Shop',
-    subtitle: 'Health & Speed potions (max stack 3) — bind to slots 1-5!',
-    x: 2814,
-    y: 1545,
+    subtitle: 'Health & Speed potions (max stack 3) — click to drink!',
+    x: 3414,
+    y: 1945,
     w: 96,
     h: 68,
-    doorX: 2862,
-    doorY: 1626,
+    doorX: 3462,
+    doorY: 2026,
     interactRadius: 72,
     roofColor: '#be123c',
     roofTrim: '#fda4af',
@@ -72,12 +75,12 @@ export const SHOPS = [
     id: 'armoury',
     name: 'Armoury',
     subtitle: 'Class armor with unique HP, defense & speed perks.',
-    x: 2714,
-    y: 1810,
+    x: 3314,
+    y: 2210,
     w: 96,
     h: 64,
-    doorX: 2762,
-    doorY: 1886,
+    doorX: 3362,
+    doorY: 2286,
     interactRadius: 72,
     roofColor: '#475569',
     roofTrim: '#e2e8f0',
@@ -88,270 +91,115 @@ export const SHOPS = [
 export const QUEST_MASTER = {
   id: 'quest_master',
   name: 'Quest Master',
-  x: 2398,
-  y: 1810,
+  x: 2998,
+  y: 2210,
   w: 84,
   h: 42,
-  standX: 2440,
-  standY: 1864,
+  standX: 3040,
+  standY: 2264,
   interactRadius: 82,
   signText: 'QUESTS',
 };
 
 export const QUEST_DEFS = {
-  slime_hunt_1: {
-    id: 'slime_hunt_1',
-    title: 'Slime Patrol',
-    targetType: 'slime_E',
-    targetLabel: '[E] Slimes',
-    targetCount: 3,
-    coinReward: 12,
-    xpReward: 35,
-    desc: 'Defeat 3 E-Tier Slimes outside the town gates.',
-  },
-  slime_hunt_2: {
-    id: 'slime_hunt_2',
-    title: 'Slime Sweeper',
-    targetType: 'slime_E',
-    targetLabel: '[E] Slimes',
-    targetCount: 5,
-    coinReward: 20,
-    xpReward: 60,
-    desc: 'Clear out 5 E-Tier Slimes roaming the outskirts.',
-  },
-  blue_slime_1: {
-    id: 'blue_slime_1',
-    title: 'Blue Threat',
-    targetType: 'slime_D',
-    targetLabel: '[D] Slimes',
-    targetCount: 3,
-    coinReward: 25,
-    xpReward: 95,
-    desc: 'Hunt down 3 tougher D-Tier Blue Slimes in the mid wilds.',
-  },
-  spider_hunt_1: {
-    id: 'spider_hunt_1',
-    title: 'Web Breaker',
-    targetType: 'spider_E',
-    targetLabel: '[E] Spiders',
-    targetCount: 2,
-    coinReward: 30,
-    xpReward: 120,
-    desc: 'Defeat 2 E-Tier Spiders lurking in the deep wilds.',
-  },
-  spider_hunt_2: {
-    id: 'spider_hunt_2',
-    title: 'Deep Cleanup',
-    targetType: 'spider_E',
-    targetLabel: '[E] Spiders',
-    targetCount: 4,
-    coinReward: 55,
-    xpReward: 220,
-    desc: 'Eliminate 4 E-Tier Spiders to make the outer roads safe.',
-  },
-  ruin_golem_1: {
-    id: 'ruin_golem_1',
-    title: 'Stone Breaker',
-    targetType: 'golem_E',
-    targetLabel: '[E] Stone Golems',
-    targetCount: 2,
-    coinReward: 70,
-    xpReward: 280,
-    desc: 'Defeat 2 E-Tier Stone Golems guarding the outer Stone Ruins.',
-  },
+  slime_hunt_1: { id: 'slime_hunt_1', title: 'Slime Patrol', targetType: 'slime_E', targetLabel: '[E] Slimes', targetCount: 3, coinReward: 12, xpReward: 35, desc: 'Defeat 3 E-Tier Slimes outside the town gates.' },
+  slime_hunt_2: { id: 'slime_hunt_2', title: 'Slime Sweeper', targetType: 'slime_E', targetLabel: '[E] Slimes', targetCount: 5, coinReward: 20, xpReward: 60, desc: 'Clear out 5 E-Tier Slimes roaming the outskirts.' },
+  blue_slime_1: { id: 'blue_slime_1', title: 'Blue Threat', targetType: 'slime_D', targetLabel: '[D] Slimes', targetCount: 3, coinReward: 25, xpReward: 95, desc: 'Hunt down 3 tougher D-Tier Blue Slimes in the mid wilds.' },
+  spider_hunt_1: { id: 'spider_hunt_1', title: 'Web Breaker', targetType: 'spider_E', targetLabel: '[E] Spiders', targetCount: 2, coinReward: 30, xpReward: 120, desc: 'Defeat 2 E-Tier Spiders lurking in the deep wilds.' },
+  spider_hunt_2: { id: 'spider_hunt_2', title: 'Deep Cleanup', targetType: 'spider_E', targetLabel: '[E] Spiders', targetCount: 4, coinReward: 55, xpReward: 220, desc: 'Eliminate 4 E-Tier Spiders to make the outer roads safe.' },
+  ruin_golem_1: { id: 'ruin_golem_1', title: 'Stone Breaker', targetType: 'golem_E', targetLabel: '[E] Stone Golems', targetCount: 2, coinReward: 70, xpReward: 280, desc: 'Defeat 2 E-Tier Stone Golems guarding the Stone Ruins.' },
+  marsh_witch_1: { id: 'marsh_witch_1', title: 'Witch Hunter', targetType: 'witch_E', targetLabel: '[E] Witches', targetCount: 2, coinReward: 110, xpReward: 420, desc: 'Eliminate 2 E-Tier Witches deep inside the Cursed Marsh.' },
 };
 
-export function getTodayUTC(nowMs = Date.now()) {
-  return new Date(nowMs).toISOString().slice(0, 10);
-}
-
-export function getMsUntilNextUTCMidnight(nowMs = Date.now()) {
-  const dayMs = 24 * 60 * 60 * 1000;
-  const nextMidnightUtc = (Math.floor(nowMs / dayMs) + 1) * dayMs;
-  return Math.max(0, nextMidnightUtc - nowMs);
-}
-
+export function getTodayUTC(nowMs = Date.now()) { return new Date(nowMs).toISOString().slice(0, 10); }
+export function getMsUntilNextUTCMidnight(nowMs = Date.now()) { const dayMs = 24 * 60 * 60 * 1000; return Math.max(0, (Math.floor(nowMs / dayMs) + 1) * dayMs - nowMs); }
 export function formatCountdown(ms) {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+  return `${String(Math.floor(totalSec / 3600)).padStart(2, '0')}h ${String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0')}m ${String(totalSec % 60).padStart(2, '0')}s`;
 }
 
 export const TREES = [
-  { x: 2180, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2944, y: 1450, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2190, y: 1800, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2934, y: 1800, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1020, y: 740, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1620, y: 700, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2340, y: 660, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 2940, y: 690, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3740, y: 760, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 4240, y: 820, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1060, y: 1380, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1680, y: 1320, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3520, y: 1300, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 4140, y: 1560, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 980, y: 2080, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 1720, y: 2160, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 3480, y: 2180, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  { x: 4200, y: 2220, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2780, y: 1850, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3544, y: 1850, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2790, y: 2200, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3534, y: 2200, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1620, y: 1140, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2220, y: 1100, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2940, y: 1060, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 3540, y: 1090, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4340, y: 1160, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4840, y: 1220, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1660, y: 1780, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2280, y: 1720, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4120, y: 1700, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4740, y: 1960, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 1580, y: 2480, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 2320, y: 2560, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4080, y: 2580, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
+  { x: 4800, y: 2620, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
 ];
 
 export const RUIN_PILLARS = [
-  { x: 460, y: 520, w: 32, h: 24 },
-  { x: 920, y: 380, w: 32, h: 24 },
-  { x: 4280, y: 420, w: 32, h: 24 },
-  { x: 4680, y: 640, w: 32, h: 24 },
-  { x: 420, y: 2740, w: 32, h: 24 },
-  { x: 960, y: 2920, w: 32, h: 24 },
-  { x: 4260, y: 2880, w: 32, h: 24 },
-  { x: 4640, y: 2660, w: 32, h: 24 },
+  { x: 1060, y: 920, w: 32, h: 24 },
+  { x: 1520, y: 780, w: 32, h: 24 },
+  { x: 4880, y: 820, w: 32, h: 24 },
+  { x: 5280, y: 1040, w: 32, h: 24 },
+  { x: 1020, y: 3140, w: 32, h: 24 },
+  { x: 1560, y: 3320, w: 32, h: 24 },
+  { x: 4860, y: 3280, w: 32, h: 24 },
+  { x: 5240, y: 3060, w: 32, h: 24 },
 ];
 
 export const ROCKS = [
-  { x: 1860, y: 1530, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 3320, y: 1490, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
-  { x: 2680, y: 1090, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
-  { x: 2480, y: 2310, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
+  { x: 2460, y: 1930, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
+  { x: 3920, y: 1890, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
+  { x: 3280, y: 1490, w: 34, h: 24, hit: { ox: 5, oy: 9, w: 24, h: 12 } },
+  { x: 3080, y: 2710, w: 38, h: 26, hit: { ox: 6, oy: 10, w: 26, h: 12 } },
 ];
 
-export const DUMMY_INIT = {
-  x: 3140,
-  y: 1680,
-  w: 32,
-  h: 42,
-  hit: { ox: 8, oy: 24, w: 16, h: 16 },
-  hurt: { ox: 5, oy: 2, w: 22, h: 38 },
-  hurtTimer: 0,
-};
+export const DUMMY_INIT = { x: 3740, y: 2080, w: 32, h: 42, hit: { ox: 8, oy: 24, w: 16, h: 16 }, hurt: { ox: 5, oy: 2, w: 22, h: 38 }, hurtTimer: 0 };
 
-export const EYE_OPEN_SVG =
-  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">' +
-  '<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>' +
-  '<circle cx="12" cy="12" r="3"/>' +
-  '</svg>';
-
-export const EYE_OFF_SVG =
-  '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">' +
-  '<path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/>' +
-  '<path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.77 21.77 0 0 1-3.17 4.49"/>' +
-  '<line x1="1" y1="1" x2="23" y2="23"/>' +
-  '</svg>';
+export const EYE_OPEN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+export const EYE_OFF_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.77 21.77 0 0 1-3.17 4.49"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
 export const CLASSES = {
-  basic_swordsman: {
-    id: 'basic_swordsman',
-    name: 'Basic Swordsman',
-    shortName: 'Swordsman',
-    speed: 235,
-    starterWeapon: 'wooden_sword',
-    starterArmor: 'swordsman_leather',
-    blockColor: 'rgba(96, 165, 250, 0.92)',
-  },
-  archer: {
-    id: 'archer',
-    name: 'Archer',
-    shortName: 'Archer',
-    speed: 205,
-    starterWeapon: 'wooden_bow',
-    starterArmor: 'archer_leather',
-    blockColor: 'rgba(96, 165, 250, 0.92)',
-  },
-  wizard: {
-    id: 'wizard',
-    name: 'Wizard',
-    shortName: 'Wizard',
-    speed: 188,
-    starterWeapon: 'oak_staff',
-    starterArmor: 'apprentice_robe',
-    blockColor: 'rgba(192, 132, 252, 0.92)',
-  },
+  basic_swordsman: { id: 'basic_swordsman', name: 'Basic Swordsman', shortName: 'Swordsman', speed: 235, starterWeapon: 'wooden_sword', starterArmor: 'swordsman_leather', blockColor: 'rgba(96, 165, 250, 0.92)' },
+  archer: { id: 'archer', name: 'Archer', shortName: 'Archer', speed: 205, starterWeapon: 'wooden_bow', starterArmor: 'archer_leather', blockColor: 'rgba(96, 165, 250, 0.92)' },
+  wizard: { id: 'wizard', name: 'Wizard', shortName: 'Wizard', speed: 188, starterWeapon: 'oak_staff', starterArmor: 'apprentice_robe', blockColor: 'rgba(192, 132, 252, 0.92)' },
+  tamer: { id: 'tamer', name: 'Tamer', shortName: 'Tamer', speed: 198, starterWeapon: 'basic_tamer_staff', starterArmor: 'beast_hide', blockColor: 'rgba(52, 211, 153, 0.92)' },
 };
 
 export const ITEM_DEFS = {
-  wooden_sword: {
-    id: 'wooden_sword', name: 'Wooden Sword', shortName: 'W.Sword', type: 'weapon', classReq: 'basic_swordsman',
-    damage: 3, damageType: 'physical', cooldown: 1.0, range: 46, color: '#38bdf8', desc: 'Starter blade. 3 physical dmg · 1.0s CD.',
-  },
-  stone_sword: {
-    id: 'stone_sword', name: 'Stone Sword', shortName: 'S.Sword', type: 'weapon', classReq: 'basic_swordsman',
-    damage: 5, damageType: 'physical', cooldown: 0.95, range: 50, price: 20, shop: 'weapon_shop', color: '#93c5fd', desc: 'Upgraded stone blade. 5 physical dmg · 0.95s CD · wider slash.',
-  },
-  iron_sword: {
-    id: 'iron_sword', name: 'Iron Sword', shortName: 'I.Sword', type: 'weapon', classReq: 'basic_swordsman',
-    damage: 6.5, damageType: 'physical', cooldown: 0.9, range: 54, price: 35, shop: 'weapon_shop', color: '#e2e8f0', desc: 'Forged iron blade. 6.5 physical dmg · 0.9s CD · heavy reach.',
-  },
-  wooden_bow: {
-    id: 'wooden_bow', name: 'Wooden Bow', shortName: 'W.Bow', type: 'weapon', classReq: 'archer',
-    damage: 3.5, damageType: 'physical', cooldown: 2.2, maxChargeSec: 2.5, minRange: 130, maxRange: 305, color: '#4ade80', desc: 'Agile starter bow. 3.5 physical dmg (+20% max charge) · 2.2s CD.',
-  },
-  reinforced_bow: {
-    id: 'reinforced_bow', name: 'Reinforced Bow', shortName: 'R.Bow', type: 'weapon', classReq: 'archer',
-    damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, price: 20, shop: 'weapon_shop', color: '#86efac', desc: 'Upgraded iron-limb bow. 5.5 physical dmg (6.6 max charge) · 2.0s CD.',
-  },
-  shredder_bow: {
-    id: 'shredder_bow', name: 'Shredder Bow', shortName: 'ShredBow', type: 'weapon', classReq: 'archer',
-    damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, pierceCount: 1, price: 45, shop: 'weapon_shop', color: '#facc15', desc: 'Same stats as Reinforced Bow (5.5 dmg, 6.6 max charge, 2.0s CD) + pierces 1 mob.',
-  },
-  oak_staff: {
-    id: 'oak_staff', name: 'Oak Staff', shortName: 'Staff', type: 'weapon', classReq: 'wizard',
-    element: 'arcane', projectileKind: 'arcane_bolt', damage: 5.0, damageType: 'magical', cooldown: 1.55, range: 285, splashRadius: 48, color: '#c084fc', desc: 'Arcane element. 5.0 magic dmg · 1.55s CD · wide splash burst.',
-  },
-  ember_staff: {
-    id: 'ember_staff', name: 'Ember Staff', shortName: 'Ember', type: 'weapon', classReq: 'wizard',
-    element: 'fire', projectileKind: 'fire_bolt', damage: 6.5, damageType: 'magical', cooldown: 1.45, range: 300, splashRadius: 54, price: 25, shop: 'weapon_shop', color: '#fb923c', desc: 'Fire element. 6.5 magic dmg · 1.45s CD · fiery splash burst.',
-  },
-  tide_staff: {
-    id: 'tide_staff', name: 'Tide Staff', shortName: 'Tide', type: 'weapon', classReq: 'wizard',
-    element: 'water', projectileKind: 'water_bolt', damage: 8.0, damageType: 'magical', cooldown: 1.3, range: 325, splashRadius: 62, price: 45, shop: 'weapon_shop', color: '#38bdf8', desc: 'Water element. 8.0 magic dmg · 1.3s CD · huge tidal splash.',
-  },
-  swordsman_leather: {
-    id: 'swordsman_leather', name: 'Leather Armor', shortName: 'Leather', type: 'armor', classReq: 'basic_swordsman',
-    physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#38bdf8', desc: 'Swordsman armor. Reduces physical dmg by 2%.',
-  },
-  archer_leather: {
-    id: 'archer_leather', name: 'Ranger Leather', shortName: 'R.Leather', type: 'armor', classReq: 'archer',
-    physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#4ade80', desc: 'Archer armor. Reduces physical dmg by 2%.',
-  },
-  apprentice_robe: {
-    id: 'apprentice_robe', name: 'Apprentice Robe', shortName: 'Robe', type: 'armor', classReq: 'wizard',
-    physicalReduction: 0.0, magicalReduction: 0.05, bonusHp: 0, speedMult: 1, color: '#c084fc', desc: 'Wizard robe. Reduces magical dmg by 5%.',
-  },
-  chainmail_vest: {
-    id: 'chainmail_vest', name: 'Chainmail Vest', shortName: 'Chainmail', type: 'armor', classReq: 'basic_swordsman',
-    physicalReduction: 0.1, magicalReduction: 0.04, bonusHp: 0, speedMult: 1, price: 35, shop: 'armoury', color: '#94a3b8', desc: 'Swordsman Armoury. 10% Phys · 4% Magic reduction.',
-  },
-  knight_plate: {
-    id: 'knight_plate', name: 'Knight Plate', shortName: 'K.Plate', type: 'armor', classReq: 'basic_swordsman',
-    physicalReduction: 0.18, magicalReduction: 0.06, bonusHp: 20, speedMult: 1, price: 65, shop: 'armoury', color: '#e2e8f0', desc: 'Swordsman Armoury. 18% Phys · 6% Magic · +20 Max HP.',
-  },
-  scout_tunic: {
-    id: 'scout_tunic', name: 'Scout Tunic', shortName: 'S.Tunic', type: 'armor', classReq: 'archer',
-    physicalReduction: 0.08, magicalReduction: 0.04, bonusHp: 0, speedMult: 1.12, price: 35, shop: 'armoury', color: '#4ade80', desc: 'Archer Armoury. 8% Phys · 4% Magic · +12% Move Speed.',
-  },
-  windstrider_cloak: {
-    id: 'windstrider_cloak', name: 'Windstrider Cloak', shortName: 'W.Cloak', type: 'armor', classReq: 'archer',
-    physicalReduction: 0.14, magicalReduction: 0.08, bonusHp: 0, speedMult: 1.22, price: 65, shop: 'armoury', color: '#2dd4bf', desc: 'Archer Armoury. 14% Phys · 8% Magic · +22% Move Speed.',
-  },
-  scholar_mantle: {
-    id: 'scholar_mantle', name: 'Scholar Mantle', shortName: 'Mantle', type: 'armor', classReq: 'wizard',
-    physicalReduction: 0.06, magicalReduction: 0.14, bonusHp: 10, speedMult: 1, price: 35, shop: 'armoury', color: '#a855f7', desc: 'Wizard Armoury. 6% Phys · 14% Magic · +10 Max HP.',
-  },
-  archmage_vestment: {
-    id: 'archmage_vestment', name: 'Archmage Vestment', shortName: 'Archmage', type: 'armor', classReq: 'wizard',
-    physicalReduction: 0.1, magicalReduction: 0.24, bonusHp: 25, speedMult: 1, price: 65, shop: 'armoury', color: '#e879f9', desc: 'Wizard Armoury. 10% Phys · 24% Magic · +25 Max HP.',
-  },
-  health_potion: {
-    id: 'health_potion', name: 'Health Potion', shortName: 'Potion', type: 'consumable', effect: 'heal', classReq: null,
-    price: 30, shop: 'potion_shop', maxStack: POTION_MAX_STACK, healAmount: 25, color: '#fb7185', desc: 'Restores 25 HP instantly. Stacks up to 3. Usable via hotbar (1-5).',
-  },
-  speed_potion: {
-    id: 'speed_potion', name: 'Speed Potion', shortName: 'SpdPot', type: 'consumable', effect: 'speed', classReq: null,
-    price: 30, shop: 'potion_shop', maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationSec: SPEED_POTION_DURATION_SEC, color: '#38bdf8', desc: 'Grants +35% movement speed for 12s. Stacks up to 3. Usable via hotbar (1-5).',
-  },
+  wooden_sword: { id: 'wooden_sword', name: 'Wooden Sword', shortName: 'W.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 3, damageType: 'physical', cooldown: 1.0, range: 46, color: '#38bdf8', desc: 'Starter blade. 3 physical dmg · 1.0s CD.' },
+  stone_sword: { id: 'stone_sword', name: 'Stone Sword', shortName: 'S.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 5, damageType: 'physical', cooldown: 0.95, range: 50, price: 20, shop: 'weapon_shop', color: '#93c5fd', desc: 'Upgraded stone blade. 5 physical dmg · 0.95s CD.' },
+  iron_sword: { id: 'iron_sword', name: 'Iron Sword', shortName: 'I.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 6.5, damageType: 'physical', cooldown: 0.9, range: 54, price: 35, shop: 'weapon_shop', color: '#e2e8f0', desc: 'Forged iron blade. 6.5 physical dmg · 0.9s CD.' },
+  wooden_bow: { id: 'wooden_bow', name: 'Wooden Bow', shortName: 'W.Bow', type: 'weapon', classReq: 'archer', damage: 3.5, damageType: 'physical', cooldown: 2.2, maxChargeSec: 2.5, minRange: 130, maxRange: 305, color: '#4ade80', desc: 'Starter bow. 3.5 dmg (+20% max charge) · 2.2s CD.' },
+  reinforced_bow: { id: 'reinforced_bow', name: 'Reinforced Bow', shortName: 'R.Bow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, price: 20, shop: 'weapon_shop', color: '#86efac', desc: 'Upgraded bow. 5.5 dmg (6.6 max charge) · 2.0s CD.' },
+  shredder_bow: { id: 'shredder_bow', name: 'Shredder Bow', shortName: 'ShredBow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, pierceCount: 1, price: 45, shop: 'weapon_shop', color: '#facc15', desc: '5.5 dmg (6.6 max charge) + pierces 1 mob.' },
+  oak_staff: { id: 'oak_staff', name: 'Oak Staff', shortName: 'Staff', type: 'weapon', classReq: 'wizard', element: 'arcane', projectileKind: 'arcane_bolt', damage: 5.0, damageType: 'magical', cooldown: 1.55, range: 285, splashRadius: 48, color: '#c084fc', desc: 'Arcane element. 5.0 magic dmg · 1.55s CD · splash.' },
+  ember_staff: { id: 'ember_staff', name: 'Ember Staff', shortName: 'Ember', type: 'weapon', classReq: 'wizard', element: 'fire', projectileKind: 'fire_bolt', damage: 6.5, damageType: 'magical', cooldown: 1.45, range: 300, splashRadius: 54, price: 25, shop: 'weapon_shop', color: '#fb923c', desc: 'Fire element. 6.5 magic dmg · 1.45s CD · splash.' },
+  tide_staff: { id: 'tide_staff', name: 'Tide Staff', shortName: 'Tide', type: 'weapon', classReq: 'wizard', element: 'water', projectileKind: 'water_bolt', damage: 8.0, damageType: 'magical', cooldown: 1.3, range: 325, splashRadius: 62, price: 45, shop: 'weapon_shop', color: '#38bdf8', desc: 'Water element. 8.0 magic dmg · 1.3s CD · splash.' },
+
+  // Tamer Staffs (low direct dmg; taming focused)
+  basic_tamer_staff: { id: 'basic_tamer_staff', name: 'Basic Tamer Staff', shortName: 'T.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 2.0, damageType: 'magical', cooldown: 1.4, range: 270, splashRadius: 0, tameBonus: 0, color: '#34d399', desc: 'Starter Tamer staff. Low dmg (2.0) · 50% [E] Slime tame chance.' },
+  beastmaster_staff: { id: 'beastmaster_staff', name: 'Beastmaster Staff', shortName: 'B.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 3.0, damageType: 'magical', cooldown: 1.3, range: 290, splashRadius: 0, tameBonus: 0.18, price: 180, shop: 'weapon_shop', color: '#10b981', desc: 'Upgraded Tamer staff. 3.0 dmg · +18% tame bonus (scaled by tier).' },
+  mythic_tamer_staff: { id: 'mythic_tamer_staff', name: 'Mythic Tamer Staff', shortName: 'M.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 4.0, damageType: 'magical', cooldown: 1.2, range: 310, splashRadius: 0, tameBonus: 0.35, price: 400, shop: 'weapon_shop', color: '#facc15', desc: 'Mythic Tamer staff. 4.0 dmg · +35% tame bonus (scaled by tier).' },
+
+  swordsman_leather: { id: 'swordsman_leather', name: 'Leather Armor', shortName: 'Leather', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#38bdf8', desc: 'Swordsman armor. 2% Phys reduction.' },
+  archer_leather: { id: 'archer_leather', name: 'Ranger Leather', shortName: 'R.Leather', type: 'armor', classReq: 'archer', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#4ade80', desc: 'Archer armor. 2% Phys reduction.' },
+  apprentice_robe: { id: 'apprentice_robe', name: 'Apprentice Robe', shortName: 'Robe', type: 'armor', classReq: 'wizard', physicalReduction: 0.0, magicalReduction: 0.05, bonusHp: 0, speedMult: 1, color: '#c084fc', desc: 'Wizard robe. 5% Magic reduction.' },
+
+  chainmail_vest: { id: 'chainmail_vest', name: 'Chainmail Vest', shortName: 'Chainmail', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.1, magicalReduction: 0.04, bonusHp: 0, speedMult: 1, price: 35, shop: 'armoury', color: '#94a3b8', desc: 'Swordsman Armoury. 10% Phys · 4% Magic reduction.' },
+  knight_plate: { id: 'knight_plate', name: 'Knight Plate', shortName: 'K.Plate', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.18, magicalReduction: 0.06, bonusHp: 20, speedMult: 1, price: 65, shop: 'armoury', color: '#e2e8f0', desc: 'Swordsman Armoury. 18% Phys · 6% Magic · +20 Max HP.' },
+  scout_tunic: { id: 'scout_tunic', name: 'Scout Tunic', shortName: 'S.Tunic', type: 'armor', classReq: 'archer', physicalReduction: 0.08, magicalReduction: 0.04, bonusHp: 0, speedMult: 1.12, price: 35, shop: 'armoury', color: '#4ade80', desc: 'Archer Armoury. 8% Phys · 4% Magic · +12% Move Speed.' },
+  windstrider_cloak: { id: 'windstrider_cloak', name: 'Windstrider Cloak', shortName: 'W.Cloak', type: 'armor', classReq: 'archer', physicalReduction: 0.14, magicalReduction: 0.08, bonusHp: 0, speedMult: 1.22, price: 65, shop: 'armoury', color: '#2dd4bf', desc: 'Archer Armoury. 14% Phys · 8% Magic · +22% Move Speed.' },
+  scholar_mantle: { id: 'scholar_mantle', name: 'Scholar Mantle', shortName: 'Mantle', type: 'armor', classReq: 'wizard', physicalReduction: 0.06, magicalReduction: 0.14, bonusHp: 10, speedMult: 1, price: 35, shop: 'armoury', color: '#a855f7', desc: 'Wizard Armoury. 6% Phys · 14% Magic · +10 Max HP.' },
+  archmage_vestment: { id: 'archmage_vestment', name: 'Archmage Vestment', shortName: 'Archmage', type: 'armor', classReq: 'wizard', physicalReduction: 0.1, magicalReduction: 0.24, bonusHp: 25, speedMult: 1, price: 65, shop: 'armoury', color: '#e879f9', desc: 'Wizard Armoury. 10% Phys · 24% Magic · +25 Max HP.' },
+  beast_hide: { id: 'beast_hide', name: 'Beast Hide', shortName: 'B.Hide', type: 'armor', classReq: 'tamer', physicalReduction: 0.1, magicalReduction: 0.08, bonusHp: 15, speedMult: 1, price: 45, shop: 'armoury', color: '#34d399', desc: 'Tamer Armoury. 10% Phys · 8% Magic · +15 Max HP.' },
+  alpha_harness: { id: 'alpha_harness', name: 'Alpha Harness', shortName: 'Alpha', type: 'armor', classReq: 'tamer', physicalReduction: 0.18, magicalReduction: 0.14, bonusHp: 30, speedMult: 1.1, price: 90, shop: 'armoury', color: '#facc15', desc: 'Tamer Armoury. 18% Phys · 14% Magic · +30 Max HP · +10% Speed.' },
+
+  health_potion: { id: 'health_potion', name: 'Health Potion', shortName: 'Potion', type: 'consumable', effect: 'heal', classReq: null, price: 30, shop: 'potion_shop', maxStack: POTION_MAX_STACK, healAmount: 25, color: '#fb7185', desc: 'Restores 25 HP. Stacks up to 3 in inventory. Click to drink!' },
+  speed_potion: { id: 'speed_potion', name: 'Speed Potion', shortName: 'SpdPot', type: 'consumable', effect: 'speed', classReq: null, price: 30, shop: 'potion_shop', maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationSec: SPEED_POTION_DURATION_SEC, color: '#38bdf8', desc: 'Grants +35% speed for 12s. Stacks up to 3. Click to drink!' },
 };
 
 export const UNARMED_WEAPON = { id: 'unarmed', name: 'Fists', damage: 1, damageType: 'physical', cooldown: 1.0, range: 38, isUnarmed: true };
@@ -361,17 +209,21 @@ export const MOB_VISUALS = {
   slime_E: { kind: 'slime', tier: 'E', label: '[E] Slime', maxHp: 25, xpReward: 10, coinDrop: 1, radius: 13, minSafeZoneDist: 40, bodyColor: '#4ade80', rimColor: '#166534', glossColor: '#dcfce7', minimapColor: '#4ade80' },
   slime_D: { kind: 'slime', tier: 'D', label: '[D] Slime', maxHp: 55, xpReward: 26, coinDrop: 3, radius: 16, minSafeZoneDist: 180, bodyColor: '#38bdf8', rimColor: '#0369a1', glossColor: '#e0f2fe', minimapColor: '#38bdf8' },
   slime_C: { kind: 'slime', tier: 'C', label: '[C] Slime', maxHp: 95, xpReward: 65, coinDrop: 8, radius: 18, minSafeZoneDist: 720, bodyColor: '#a855f7', rimColor: '#4c1d95', glossColor: '#f3e8ff', minimapColor: '#c084fc' },
+  slime_B: { kind: 'slime', tier: 'B', label: '[B] Slime', maxHp: 175, xpReward: 160, coinDrop: 22, radius: 22, minSafeZoneDist: 1220, bodyColor: '#f59e0b', rimColor: '#78350f', glossColor: '#fef3c7', minimapColor: '#fbbf24' },
   spider_E: { kind: 'spider', tier: 'E', label: '[E] Spider', maxHp: 45, xpReward: 40, coinDrop: 6, radius: 15, minSafeZoneDist: 420, bodyColor: '#581c87', rimColor: '#090d16', accentColor: '#ef4444', minimapColor: '#f43f5e' },
   spider_D: { kind: 'spider', tier: 'D', label: '[D] Spider', maxHp: 85, xpReward: 80, coinDrop: 10, radius: 17, minSafeZoneDist: 740, bodyColor: '#9f1239', rimColor: '#0f172a', accentColor: '#facc15', minimapColor: '#fb7185' },
-  golem_E: { kind: 'golem', tier: 'E', label: '[E] Stone Golem', maxHp: 140, xpReward: 110, coinDrop: 14, radius: 21, minSafeZoneDist: 760, bodyColor: '#64748b', rimColor: '#1e293b', glossColor: '#cbd5e1', minimapColor: '#e2e8f0' },
+  spider_C: { kind: 'spider', tier: 'C', label: '[C] Spider', maxHp: 150, xpReward: 175, coinDrop: 24, radius: 19, minSafeZoneDist: 1260, bodyColor: '#1e293b', rimColor: '#020617', accentColor: '#22d3ee', minimapColor: '#22d3ee' },
+  golem_E: { kind: 'golem', tier: 'E', label: '[E] Stone Golem', maxHp: 140, xpReward: 110, coinDrop: 14, radius: 21, minSafeZoneDist: 720, bodyColor: '#64748b', rimColor: '#1e293b', glossColor: '#cbd5e1', minimapColor: '#e2e8f0' },
+  golem_D: { kind: 'golem', tier: 'D', label: '[D] Stone Golem', maxHp: 240, xpReward: 220, coinDrop: 30, radius: 25, minSafeZoneDist: 1280, bodyColor: '#475569', rimColor: '#0f172a', glossColor: '#94a3b8', minimapColor: '#cbd5e1' },
+  witch_E: { kind: 'witch', tier: 'E', label: '[E] Witch', maxHp: 130, xpReward: 185, coinDrop: 26, radius: 16, minSafeZoneDist: 1240, bodyColor: '#4c1d95', rimColor: '#1e1b4b', glossColor: '#a3e635', minimapColor: '#a3e635' },
 };
 
 export function isMeleeWeapon(w) { return Boolean(w.isUnarmed || w.id === 'wooden_sword' || w.id === 'stone_sword' || w.id === 'iron_sword'); }
 export function isBowWeapon(w) { return w.id === 'wooden_bow' || w.id === 'reinforced_bow' || w.id === 'shredder_bow'; }
-export function isStaffWeapon(w) { return w.id === 'oak_staff' || w.id === 'ember_staff' || w.id === 'tide_staff'; }
+export function isStaffWeapon(w) { return w.id === 'oak_staff' || w.id === 'ember_staff' || w.id === 'tide_staff' || w.id === 'basic_tamer_staff' || w.id === 'beastmaster_staff' || w.id === 'mythic_tamer_staff'; }
 export function ceilCoins(val) { const num = Number(val); return !Number.isFinite(num) || num <= 0 ? 0 : Math.ceil(num); }
 export function isPointInSafeZone(x, y, pad = 0) { return x >= SAFE_ZONE.x - pad && x <= SAFE_ZONE.x + SAFE_ZONE.w + pad && y >= SAFE_ZONE.y - pad && y <= SAFE_ZONE.y + SAFE_ZONE.h + pad; }
-export function distanceOutsideSafeZone(x, y) { const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w)); const dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h)); return Math.hypot(dx, dy); }
+export function distanceOutsideSafeZone(x, y) { const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w)), dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h)); return Math.hypot(dx, dy); }
 
 export function getZoneInfo(x, y) {
   if (isPointInSafeZone(x, y, 0)) return { label: 'SAFE TOWN', danger: false };
@@ -379,7 +231,8 @@ export function getZoneInfo(x, y) {
   if (dOut < 180) return { label: 'OUTSKIRTS (E)', danger: true };
   if (dOut < 420) return { label: 'MID WILDS (D)', danger: true };
   if (dOut < 720) return { label: 'DEEP WILDS (SPIDERS)', danger: true };
-  return { label: 'STONE RUINS (C/D/GOLEM)', danger: true };
+  if (dOut < 1220) return { label: 'STONE RUINS (C/D/GOLEM)', danger: true };
+  return { label: 'CURSED MARSH (B/C/WITCH)', danger: true };
 }
 
 export function getItemSvg(itemId, size = 28) {
@@ -395,6 +248,15 @@ export function getItemSvg(itemId, size = 28) {
   if (itemId === 'oak_staff') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="14.5" y="10" width="3.5" height="18" rx="1.5" fill="#713f12"/><circle cx="16.2" cy="8.5" r="5.5" fill="rgba(192,132,252,0.35)"/><circle cx="16.2" cy="8.5" r="3.6" fill="#c084fc"/><circle cx="15.2" cy="7.5" r="1.4" fill="#e0f2fe"/></svg>`;
   if (itemId === 'ember_staff') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="14.5" y="10" width="3.5" height="18" rx="1.5" fill="#7c2d12"/><circle cx="16.2" cy="8.5" r="5.8" fill="rgba(251,146,60,0.4)"/><circle cx="16.2" cy="8.5" r="3.8" fill="#f97316"/><circle cx="15.4" cy="7.6" r="1.6" fill="#fef08a"/></svg>`;
   if (itemId === 'tide_staff') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="14.5" y="10" width="3.5" height="18" rx="1.5" fill="#1e3a8a"/><circle cx="16.2" cy="8.5" r="6" fill="rgba(56,189,248,0.42)"/><circle cx="16.2" cy="8.5" r="3.8" fill="#0ea5e9"/><circle cx="15.4" cy="7.6" r="1.6" fill="#e0f2fe"/></svg>`;
+  if (itemId === 'basic_tamer_staff' || itemId === 'beastmaster_staff' || itemId === 'mythic_tamer_staff') {
+    const col = itemId === 'mythic_tamer_staff' ? '#facc15' : itemId === 'beastmaster_staff' ? '#10b981' : '#34d399';
+    return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="14.5" y="10" width="3.5" height="18" rx="1.5" fill="#78350f"/><circle cx="16.2" cy="8.5" r="5.8" fill="rgba(52,211,153,0.35)"/><circle cx="16.2" cy="8.5" r="3.8" fill="${col}"/><circle cx="15.4" cy="7.6" r="1.5" fill="#f0fdf4"/></svg>`;
+  }
+  if (itemId === 'beast_hide' || itemId === 'alpha_harness') {
+    const body = itemId === 'alpha_harness' ? '#b45309' : '#065f46';
+    const trim = itemId === 'alpha_harness' ? '#facc15' : '#34d399';
+    return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><path d="M9 7 L13 6 L16 9 L19 6 L23 7 L25 14 L21 15 L22 26 L10 26 L11 15 L7 14 Z" fill="${body}" stroke="${trim}" stroke-width="1.5"/><rect x="14.5" y="9" width="3" height="16" fill="${trim}"/></svg>`;
+  }
   if (itemId === 'chainmail_vest' || itemId === 'knight_plate') { const body = itemId === 'knight_plate' ? '#cbd5e1' : '#64748b'; const trim = itemId === 'knight_plate' ? '#facc15' : '#e2e8f0'; return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><path d="M8 7 L13 5 L16 8 L19 5 L24 7 L26 14 L22 16 L21 26 L11 26 L10 16 L6 14 Z" fill="${body}" stroke="${trim}" stroke-width="1.5"/><rect x="14.5" y="10" width="3" height="14" fill="${trim}"/></svg>`; }
   if (itemId === 'scout_tunic' || itemId === 'windstrider_cloak') { const body = itemId === 'windstrider_cloak' ? '#0f766e' : '#15803d'; const trim = itemId === 'windstrider_cloak' ? '#5eead4' : '#86efac'; return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><path d="M9 7 L13 6 L16 9 L19 6 L23 7 L25 14 L21 15 L23 26 L9 26 L11 15 L7 14 Z" fill="${body}" stroke="${trim}" stroke-width="1.5"/><rect x="11" y="19" width="10" height="3" fill="#422006"/></svg>`; }
   if (itemId === 'scholar_mantle' || itemId === 'archmage_vestment') { const body = itemId === 'archmage_vestment' ? '#6b21a8' : '#4c1d95'; const trim = itemId === 'archmage_vestment' ? '#f472b6' : '#c084fc'; return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><path d="M9 6 L16 8 L23 6 L26 14 L21 15 L23 27 L9 27 L11 15 L6 14 Z" fill="${body}" stroke="${trim}" stroke-width="1.5"/><rect x="14.5" y="8" width="3" height="19" fill="#facc15"/></svg>`; }

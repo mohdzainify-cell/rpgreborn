@@ -17,6 +17,7 @@ import {
   KILL_CREDIT_WINDOW_MS,
   MAX_BAG_ITEMS,
   MAX_LOGIN_ATTEMPTS,
+  MAX_PETS,
   MOB_VISUALS,
   NO_ARMOR,
   QUEST_DEFS,
@@ -30,6 +31,8 @@ import {
   SPAWN_PROTECTION_MS,
   SPEED_POTION_MULT,
   STALE_PLAYER_MS,
+  TAMER_UNLOCK_COINS,
+  TAMER_UNLOCK_LEVEL,
   TREES,
   UNARMED_WEAPON,
   WIZARD_UNLOCK_COINS,
@@ -84,7 +87,9 @@ let profile = loadAuthenticatedProfile();
 let pendingGoogleAccount = profile ? { ...profile } : null;
 let archerUnlocked = Boolean(profile?.archerUnlocked);
 let wizardUnlocked = Boolean(profile?.wizardUnlocked);
+let tamerUnlocked = Boolean(profile?.tamerUnlocked);
 let activeClass = CLASSES[profile?.classId] || CLASSES.basic_swordsman;
+if (activeClass.id === 'tamer' && !tamerUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'wizard' && !wizardUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'archer' && !archerUnlocked) activeClass = CLASSES.basic_swordsman;
 let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClass);
@@ -92,6 +97,7 @@ let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClas
 let completedDayUTC = profile?.completedDayUTC || getTodayUTC();
 let activeQuest = null;
 let completedQuests = [];
+let pets = Array.isArray(profile?.pets) ? profile.pets.slice(0, MAX_PETS) : [];
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
@@ -116,6 +122,14 @@ let wasSpawnProtected = false;
 let combatUntil = 0;
 let speedBoostUntil = 0;
 let lastSafeBlockWarnAt = 0;
+
+// Poison DoT state (from Witch)
+let poisonUntil = 0;
+let poisonDps = 0;
+let poisonTickAccum = 0;
+
+// Potion drinking animation state
+const drinkAnim = { timer: 0, kind: 'heal' };
 
 let lastAttackerId = '';
 let lastAttackerName = '';
@@ -236,6 +250,9 @@ const closeInvBtn = document.getElementById('close-inv-btn');
 const invBagCountEl = document.getElementById('inv-bag-count');
 const invEquippedWeaponEl = document.getElementById('inv-equipped-weapon');
 const invEquippedArmorEl = document.getElementById('inv-equipped-armor');
+const petPanelEl = document.getElementById('pet-panel');
+const petCountLabelEl = document.getElementById('pet-count-label');
+const petListEl = document.getElementById('pet-list');
 const invBagGridEl = document.getElementById('inv-bag-grid');
 const invDetailEmptyEl = document.getElementById('inv-detail-empty');
 const invDetailContentEl = document.getElementById('inv-detail-content');
@@ -267,6 +284,8 @@ const archerLockOverlayEl = document.getElementById('archer-lock-overlay');
 const archerReqTextEl = document.getElementById('archer-req-text');
 const wizardLockOverlayEl = document.getElementById('wizard-lock-overlay');
 const wizardReqTextEl = document.getElementById('wizard-req-text');
+const tamerLockOverlayEl = document.getElementById('tamer-lock-overlay');
+const tamerReqTextEl = document.getElementById('tamer-req-text');
 const classMsgEl = document.getElementById('class-msg');
 const closeMenuBtn = document.getElementById('close-menu-btn');
 const openClassBtn = document.getElementById('open-class-btn');
@@ -384,6 +403,10 @@ function isSpeedBoosted() {
   return Date.now() < speedBoostUntil;
 }
 
+function isPoisoned() {
+  return Date.now() < poisonUntil;
+}
+
 function isInCombat() {
   return isLoggedIn && !isDead && !isDying && Date.now() < combatUntil;
 }
@@ -436,11 +459,14 @@ function countAliveMobs() {
 function getSpellColor(kind) {
   if (kind === 'fire_bolt') return '#fb923c';
   if (kind === 'water_bolt') return '#38bdf8';
+  if (kind === 'tamer_bolt') return '#34d399';
+  if (kind === 'witch_bolt') return '#a3e635';
   return '#c084fc';
 }
 
 function triggerSpellSplash(proj, primaryMobId = '') {
-  const radius = proj.splashRadius || 48;
+  if (!proj.splashRadius) return;
+  const radius = proj.splashRadius;
   const splashDmg = Math.max(1, Math.round(proj.damage * 0.65 * 10) / 10);
   spawnBurst(proj.x, proj.y, radius, getSpellColor(proj.kind));
   for (const m of mobs.values()) {
@@ -493,6 +519,9 @@ function clearTransientCombatState() {
   lastAttackerName = '';
   lastAttackerAt = 0;
   speedBoostUntil = 0;
+  poisonUntil = 0;
+  poisonDps = 0;
+  drinkAnim.timer = 0;
   player.webHp = 0;
 }
 
@@ -556,11 +585,14 @@ function setPingDisplay(ms) {
 function ensureInventoryShape(acct) {
   const wizOk = Boolean(acct.wizardUnlocked);
   const archOk = Boolean(acct.archerUnlocked);
+  const tamOk = Boolean(acct.tamerUnlocked);
   let clsId = CLASSES[acct.classId] ? acct.classId : 'basic_swordsman';
+  if (clsId === 'tamer' && !tamOk) clsId = 'basic_swordsman';
   if (clsId === 'wizard' && !wizOk) clsId = 'basic_swordsman';
   if (clsId === 'archer' && !archOk) clsId = 'basic_swordsman';
 
   const qClean = sanitizeLocalQuests(acct.activeQuest, acct.completedQuests, acct.completedDayUTC);
+  const cleanPets = Array.isArray(acct.pets) ? acct.pets.slice(0, MAX_PETS) : [];
 
   if (!Array.isArray(acct.inventory)) {
     const starter = createStarterInventory(clsId);
@@ -569,6 +601,8 @@ function ensureInventoryShape(acct) {
       classId: clsId,
       archerUnlocked: archOk,
       wizardUnlocked: wizOk,
+      tamerUnlocked: tamOk,
+      pets: cleanPets,
       inventory: starter.inventory,
       equipped: starter.equipped,
       hotbar: Array(HOTBAR_SLOTS).fill(null),
@@ -612,6 +646,8 @@ function ensureInventoryShape(acct) {
     classId: clsId,
     archerUnlocked: archOk,
     wizardUnlocked: wizOk,
+    tamerUnlocked: tamOk,
+    pets: cleanPets,
     inventory: cleanInv,
     equipped: { weapon: validEq(rawEq.weapon, 'weapon'), armor: validEq(rawEq.armor, 'armor') },
     hotbar,
@@ -660,6 +696,8 @@ function saveProgressToProfile() {
     hasChosenClass,
     archerUnlocked,
     wizardUnlocked,
+    tamerUnlocked,
+    pets,
     level: player.level,
     xp: player.xp,
     xpToNext: player.xpToNext,
@@ -674,7 +712,7 @@ function saveProgressToProfile() {
   persistAccount(profile);
 }
 
-// --- HUD, Quest Tracker, Hotbar, Inventory, Store & Class UI ---
+// --- HUD, Quest Tracker, Hotbar, Inventory, Pet Panel, Store & Class UI ---
 function updateHpUI() {
   const displayHp = Number.isInteger(player.hp) ? player.hp : player.hp.toFixed(1);
   hpTextEl.textContent = `${displayHp} / ${player.maxHp}`;
@@ -823,6 +861,53 @@ function renderQuestUI() {
   }
 }
 
+function renderPetPanel() {
+  if (!petPanelEl || !petListEl || !petCountLabelEl) return;
+  const show = pets.length > 0 || activeClass.id === 'tamer';
+  petPanelEl.classList.toggle('hidden', !show);
+  if (!show) return;
+
+  petCountLabelEl.textContent = `${pets.length} / ${MAX_PETS}`;
+  petListEl.innerHTML = '';
+
+  if (pets.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'inv-detail-empty';
+    empty.style.margin = '0';
+    empty.textContent = 'No tamed pets yet. Defeat a mob with a Tamer Staff to tame it!';
+    petListEl.appendChild(empty);
+    return;
+  }
+
+  for (const pet of pets) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:6px;';
+    const pct = Math.max(0, Math.min(100, (pet.hp / Math.max(1, pet.maxHp)) * 100));
+
+    const info = document.createElement('div');
+    info.style.flex = '1';
+    info.innerHTML =
+      `<div style="display:flex; justify-content:space-between; font-size:11px; color:#6ee7b7; font-weight:700; margin-bottom:3px;">` +
+      `<span>${pet.label}</span>` +
+      `<span style="color:#e2e8f0;">${Math.round(pet.hp)} / ${pet.maxHp} HP</span>` +
+      `</div>` +
+      `<div style="width:100%; height:5px; background:#1e293b; border-radius:2px; overflow:hidden;">` +
+      `<div style="width:${pct}%; height:100%; background:#34d399;"></div>` +
+      `</div>`;
+
+    const untameBtn = document.createElement('button');
+    untameBtn.type = 'button';
+    untameBtn.className = 'inv-action-btn drop';
+    untameBtn.style.padding = '4px 8px';
+    untameBtn.textContent = 'Untame';
+    untameBtn.onclick = () => sendInventoryAction({ type: 'untame_pet', petId: pet.id });
+
+    row.appendChild(info);
+    row.appendChild(untameBtn);
+    petListEl.appendChild(row);
+  }
+}
+
 function activateHotbarSlot(slotIdx) {
   if (!isLoggedIn || isDead || isDying || authOpen || !hasChosenClass) return;
   const uid = player.hotbar?.[slotIdx];
@@ -858,7 +943,7 @@ function renderHotbarUI() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `hotbar-slot${isEq ? ' equipped' : ''}${potClass}`;
-    btn.title = def ? `${def.name} (Key ${i + 1})` : `Empty Slot ${i + 1}`;
+    btn.title = def ? `${def.name} (Click or press ${i + 1})` : `Empty Slot ${i + 1}`;
     btn.innerHTML = def
       ? `<span class="hotbar-key">${i + 1}</span>${getItemSvg(entry.itemId, 28)}${(entry.qty || 1) > 1 ? `<span class="hotbar-qty">x${entry.qty}</span>` : ''}`
       : `<span class="hotbar-key">${i + 1}</span><span class="hotbar-empty">-</span>`;
@@ -886,12 +971,11 @@ function syncClassModalUI() {
   closeMenuBtn.classList.toggle('hidden', isStarterPick);
   if (!isStarterPick) closeMenuBtn.textContent = classMenuFromLogin ? `Keep ${activeClass.name} (Play)` : 'Close';
   classModalDescEl.textContent = isStarterPick
-    ? 'Start as Basic Swordsman, or unlock Archer (LVL 2 · 25c) & Wizard (LVL 5 · 100c).'
-    : classMenuFromLogin
-      ? `Welcome back! Keep ${activeClass.name} to keep your level & gear, or switch below (resets level/XP).`
-      : 'Switching classes resets level, XP & starter gear. Archer: LVL 2 · 25c | Wizard: LVL 5 · 100c.';
+    ? 'Start as Basic Swordsman, or unlock Archer, Wizard & Tamer. Your level stays when switching!'
+    : 'Switching classes keeps your level & XP. Archer: LVL 2 · 25c | Wizard: LVL 5 · 100c | Tamer: LVL 10 · 1000c.';
   syncLockOverlay(archerLockOverlayEl, archerReqTextEl, archerUnlocked, ARCHER_UNLOCK_LEVEL, ARCHER_UNLOCK_COINS, 'Archer');
   syncLockOverlay(wizardLockOverlayEl, wizardReqTextEl, wizardUnlocked, WIZARD_UNLOCK_LEVEL, WIZARD_UNLOCK_COINS, 'Wizard');
+  syncLockOverlay(tamerLockOverlayEl, tamerReqTextEl, tamerUnlocked, TAMER_UNLOCK_LEVEL, TAMER_UNLOCK_COINS, 'Tamer');
   document.querySelectorAll('.class-card').forEach((card) => {
     card.classList.toggle('selected', hasChosenClass && card.dataset.class === activeClass.id);
   });
@@ -952,6 +1036,8 @@ function renderInventoryUI() {
     ? `<div class="slot-icon">${getItemSvg(eqA.itemId, 28)}</div><div class="slot-text"><span class="slot-kind">Armor</span><span class="slot-name">${eqA.def.name}</span></div>`
     : `<div class="slot-icon">${getItemSvg('', 24)}</div><div class="slot-text"><span class="slot-kind">Armor</span><span class="slot-name empty">None (0%)</span></div>`;
   invEquippedArmorEl.onclick = () => { selectedInvKey = eqA ? eqA.uid : null; renderInventoryUI(); };
+
+  renderPetPanel();
 
   invBagGridEl.innerHTML = '';
   const hasCoins = player.coins > 0;
@@ -1108,6 +1194,7 @@ function upsertRemotePlayer(id, rp) {
     dead: Boolean(rp.dead),
     webHp: Number(rp.webHp) || 0,
     speedBoosted: Boolean(rp.speedBoosted),
+    pets: Array.isArray(rp.pets) ? rp.pets : (prev?.pets || []),
     deathAnim: becameDead ? 0 : rp.dead ? (prev?.deathAnim ?? REMOTE_DEATH_ANIM_SEC) : 0,
     updatedAt: Date.now(),
   });
@@ -1222,8 +1309,8 @@ function connectArenaSocket() {
     if (ws !== socket) return;
     wsConnected = true; mpLastError = ''; lastPublishedSig = ''; syncLocalQuestDay();
     sendWs({
-      type: 'sync_profile', classId: activeClass.id, archerUnlocked, wizardUnlocked,
-      level: player.level, xp: player.xp, coins: ceilCoins(player.coins),
+      type: 'sync_profile', classId: activeClass.id, archerUnlocked, wizardUnlocked, tamerUnlocked,
+      pets, level: player.level, xp: player.xp, coins: ceilCoins(player.coins),
       inventory: player.inventory, equipped: player.equipped, hotbar: player.hotbar,
       activeQuest, completedQuests, completedDayUTC,
     });
@@ -1240,9 +1327,9 @@ function connectArenaSocket() {
     if (msg.type === 'snapshot') {
       remotePlayers.clear(); for (const rp of Array.isArray(msg.players) ? msg.players : []) upsertRemotePlayer(rp.id, rp);
       mobs.clear();
-      if (msg.serverVersion !== 'v8.2' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v9.1' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v8.2!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v9.1!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
@@ -1257,6 +1344,8 @@ function connectArenaSocket() {
       if (msg.classId && CLASSES[msg.classId]) activeClass = CLASSES[msg.classId];
       if (typeof msg.archerUnlocked === 'boolean') archerUnlocked = msg.archerUnlocked;
       if (typeof msg.wizardUnlocked === 'boolean') wizardUnlocked = msg.wizardUnlocked;
+      if (typeof msg.tamerUnlocked === 'boolean') tamerUnlocked = msg.tamerUnlocked;
+      if (Array.isArray(msg.pets)) pets = msg.pets.slice(0, MAX_PETS);
       if (Number.isFinite(Number(msg.level))) { player.level = Math.max(1, Math.floor(Number(msg.level))); player.xpToNext = getXpToNext(player.level); }
       if (Number.isFinite(Number(msg.xp))) player.xp = Math.max(0, Math.floor(Number(msg.xp)));
       if (Number.isFinite(Number(msg.coins))) player.coins = ceilCoins(msg.coins);
@@ -1267,6 +1356,34 @@ function connectArenaSocket() {
       if (Number.isFinite(Number(msg.hp))) player.hp = Math.min(player.maxHp, Number(msg.hp));
       saveProgressToProfile(); updateHpUI(); updateXpUI(); updateCoinsUI(); syncHudClassInfo(); renderHotbarUI();
       if (invMenuOpen) renderInventoryUI(); if (storeMenuOpen) renderStoreUI(); if (classMenuOpen) syncClassModalUI(); publishPlayerState(true); return;
+    }
+    if (msg.type === 'tame_success') {
+      spawnPopup(player.x + player.w / 2, player.y - 54, `TAMED ${msg.pet?.label || 'MOB'}! (${msg.chancePct}%)`, '#34d399');
+      return;
+    }
+    if (msg.type === 'tame_fail') {
+      spawnPopup(player.x + player.w / 2, player.y - 46, `Tame failed (${msg.chancePct}%)`, '#94a3b8');
+      return;
+    }
+    if (msg.type === 'tame_full') {
+      spawnPopup(player.x + player.w / 2, player.y - 46, `PARTY FULL (${msg.maxPets}/${msg.maxPets})`, '#fbbf24');
+      return;
+    }
+    if (msg.type === 'pet_died') {
+      spawnPopup(player.x + player.w / 2, player.y - 56, `PET LOST: ${msg.label || 'Pet'}`, '#f87171');
+      if (invMenuOpen) renderPetPanel();
+      return;
+    }
+    if (msg.type === 'pet_untamed') {
+      setInvMsg(`Released ${msg.label || 'pet'}.`);
+      return;
+    }
+    if (msg.type === 'poisoned') {
+      poisonDps = Number(msg.dps) || 3;
+      poisonUntil = Date.now() + (Number(msg.durationSec) || 5) * 1000;
+      poisonTickAccum = 0;
+      spawnPopup(player.x + player.w / 2, player.y - 52, `POISONED! (${poisonDps}/s)`, '#a3e635');
+      return;
     }
     if (msg.type === 'quest_sync') {
       const prevReady = isActiveQuestReady();
@@ -1288,8 +1405,25 @@ function connectArenaSocket() {
     if (msg.type === 'class_error') { setClassMsg(msg.message || 'Cannot switch class.', true); return; }
     if (msg.type === 'store_result') { setStoreMsg(msg.message || (msg.ok ? 'Purchased!' : 'Purchase failed.'), !msg.ok); if (msg.ok && storeMenuOpen) renderStoreUI(); return; }
     if (msg.type === 'safe_heal') { if (!isDead && !isDying) { player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp); updateHpUI(); spawnPopup(player.x + player.w / 2, player.y - 36, `+${msg.amount || 10} HP`, '#4ade80'); } return; }
-    if (msg.type === 'potion_used') { if (!isDead && !isDying) { player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp); updateHpUI(); spawnPopup(player.x + player.w / 2, player.y - 38, `POTION +${msg.amount || 25} HP`, '#fb7185'); } return; }
-    if (msg.type === 'speed_boost') { if (!isDead && !isDying) { speedBoostUntil = Number(msg.until) || Date.now() + 12000; spawnPopup(player.x + player.w / 2, player.y - 42, `SPEED +35% (${msg.durationSec || 12}s)`, '#38bdf8'); } return; }
+    if (msg.type === 'potion_used') {
+      if (!isDead && !isDying) {
+        player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp);
+        updateHpUI();
+        drinkAnim.timer = 0.8;
+        drinkAnim.kind = 'heal';
+        spawnPopup(player.x + player.w / 2, player.y - 38, `POTION +${msg.amount || 25} HP`, '#fb7185');
+      }
+      return;
+    }
+    if (msg.type === 'speed_boost') {
+      if (!isDead && !isDying) {
+        speedBoostUntil = Number(msg.until) || Date.now() + 12000;
+        drinkAnim.timer = 0.8;
+        drinkAnim.kind = 'speed';
+        spawnPopup(player.x + player.w / 2, player.y - 42, `SPEED +35% (${msg.durationSec || 12}s)`, '#38bdf8');
+      }
+      return;
+    }
     if (msg.type === 'webbed') { if (!isDead && !isDying) { player.webHp = Number(msg.webHp) || 10; tagCombat(); spawnPopup(player.x + player.w / 2, player.y - 46, `WEBBED! DEAL ${player.webHp} DMG`, '#fef08a'); } return; }
     if (msg.type === 'web_update') { player.webHp = Math.max(0, Number(msg.webHp) || 0); return; }
     if (msg.type === 'death_resolved') {
@@ -1335,7 +1469,7 @@ function connectArenaSocket() {
     if (msg.type === 'mob_regen') { const m = mobs.get(msg.mobId); if (m && m.alive) { m.hp = Number(msg.hp) || m.hp; spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 24, `+${msg.amount || 1}`, '#4ade80'); } return; }
     if (msg.type === 'mob_killed') { const m = mobs.get(msg.mobId); if (m) { m.alive = false; m.hp = 0; m.deathFade = 0.55; } updateLobbyStatus(); return; }
     if (msg.type === 'mob_kill_reward') { const xpGained = Math.max(0, Math.floor(Number(msg.xpGained) || 0)); if (xpGained > 0 && !isDead && !isDying) { gainXP(xpGained); spawnPopup(player.x + player.w / 2, player.y - 38, `+${xpGained} XP`, '#4ade80'); } return; }
-    if (msg.type === 'mob_hit') { if (!isDead && !isDying && !isSpawnProtected() && !isPlayerInSafeZone()) { tagCombat(); applyDamageToPlayer(Number(msg.amount) || 3, 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob')); publishPlayerState(true); } return; }
+    if (msg.type === 'mob_hit') { if (!isDead && !isDying && !isSpawnProtected() && !isPlayerInSafeZone()) { tagCombat(); applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob')); publishPlayerState(true); } return; }
     if (msg.type === 'coin_spawn') { upsertCoin(msg.coin); return; }
     if (msg.type === 'coin_remove') { droppedCoins.delete(msg.coinId); return; }
     if (msg.type === 'coin_picked') {
@@ -1352,15 +1486,6 @@ function connectArenaSocket() {
       const def = ITEM_DEFS[msg.itemId]; const label = def ? `+${def.shortName}` : '+Item';
       if (msg.pickerId === clientId) spawnPopup(player.x + player.w / 2, player.y - 54, def?.classReq && def.classReq !== activeClass.id ? `${label} (Locked)` : label, def?.classReq && def.classReq !== activeClass.id ? '#fca5a5' : '#38bdf8');
       else if (d) spawnPopup(d.x, d.y - 12, label, '#38bdf8');
-      return;
-    }
-    if (msg.type === 'kill_reward') {
-      if (isDead || isDying) return;
-      const xpGained = Math.max(0, Math.floor(Number(msg.xpGained) || 0));
-      const sharePct = Math.max(0, Math.min(100, Math.round(Number(msg.sharePct) || 100)));
-      const tag = msg.isAssist ? `ASSIST (${sharePct}%)` : sharePct < 100 ? `KILL (${sharePct}%)` : 'KILL!';
-      if (xpGained > 0) { gainXP(xpGained); spawnPopup(player.x + player.w / 2, player.y - 44, `${tag} +${xpGained} XP`, '#4ade80'); }
-      else spawnPopup(player.x + player.w / 2, player.y - 44, `KO ${String(msg.victimName || 'Opponent')}`, '#4ade80');
       return;
     }
     if (msg.type === 'kicked') { wsKicked = true; disconnectArenaSocket(); setAuthError(msg.reason || 'This account is active on another device.'); setAuthOpen(true); updateLobbyStatus(); }
@@ -1384,7 +1509,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// --- Auth & Modal Controllers (FIXED closeSubMenus order) ---
+// --- Auth & Modal Controllers ---
 function setAuthError(msg) { authStatusEl.textContent = msg; authStatusEl.classList.toggle('error', Boolean(msg)); }
 function shouldShowGoogleButton() { return !pendingGoogleAccount?.googleVerified || needGoogleReverifyForReset; }
 
@@ -1462,54 +1587,35 @@ function setAuthOpen(open) {
 
 function setInventoryOpen(open) {
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
-    closeSubMenus();
-    refreshCursorState();
-    return;
+    closeSubMenus(); refreshCursorState(); return;
   }
   const next = Boolean(open);
   closeSubMenus();
   invMenuOpen = next;
-  if (invMenuOpen) {
-    setInvMsg('');
-    renderInventoryUI();
-    invMenuEl.classList.remove('hidden');
-  }
+  if (invMenuOpen) { setInvMsg(''); renderInventoryUI(); invMenuEl.classList.remove('hidden'); }
   refreshCursorState();
 }
 
 function setStoreOpen(open, shopId = activeShopId) {
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
-    closeSubMenus();
-    refreshCursorState();
-    return;
+    closeSubMenus(); refreshCursorState(); return;
   }
   const next = Boolean(open);
   closeSubMenus();
   storeMenuOpen = next;
-  if (storeMenuOpen) {
-    activeShopId = shopId;
-    setStoreMsg('');
-    renderStoreUI();
-    storeMenuEl.classList.remove('hidden');
-  }
+  if (storeMenuOpen) { activeShopId = shopId; setStoreMsg(''); renderStoreUI(); storeMenuEl.classList.remove('hidden'); }
   refreshCursorState();
 }
 
 function setQuestOpen(open) {
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
-    closeSubMenus();
-    refreshCursorState();
-    return;
+    closeSubMenus(); refreshCursorState(); return;
   }
   syncLocalQuestDay();
   const next = Boolean(open);
   closeSubMenus();
   questMenuOpen = next;
-  if (questMenuOpen) {
-    setQuestMsg('');
-    renderQuestUI();
-    questMenuEl.classList.remove('hidden');
-  }
+  if (questMenuOpen) { setQuestMsg(''); renderQuestUI(); questMenuEl.classList.remove('hidden'); }
   refreshCursorState();
 }
 
@@ -1519,19 +1625,13 @@ function setClassMenuOpen(open, fromLogin = false) {
     return;
   }
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying) {
-    closeSubMenus();
-    refreshCursorState();
-    return;
+    closeSubMenus(); refreshCursorState(); return;
   }
   const next = Boolean(open);
   closeSubMenus();
   classMenuOpen = next;
   classMenuFromLogin = next && Boolean(fromLogin);
-  if (classMenuOpen) {
-    setClassMsg('');
-    syncClassModalUI();
-    classMenuEl.classList.remove('hidden');
-  }
+  if (classMenuOpen) { setClassMsg(''); syncClassModalUI(); classMenuEl.classList.remove('hidden'); }
   refreshCursorState();
 }
 
@@ -1560,7 +1660,8 @@ function decodeJwtPayload(token) {
 function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   clearTransientCombatState();
   const acct = ensureInventoryShape(rawAcct);
-  profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked);
+  profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked);
+  pets = Array.isArray(acct.pets) ? acct.pets.slice(0, MAX_PETS) : [];
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman; hasChosenClass = Boolean(acct.hasChosenClass);
   activeQuest = acct.activeQuest; completedQuests = acct.completedQuests; completedDayUTC = acct.completedDayUTC;
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y;
@@ -1591,7 +1692,8 @@ function handleGoogleCredentialResponse(response) {
       passwordHash: existing?.passwordHash || '', passwordSalt: existing?.passwordSalt || '',
       credentialsReady: Boolean(existing?.passwordHash && existing?.username),
       classId: existing?.classId || 'basic_swordsman', hasChosenClass: Boolean(existing?.hasChosenClass),
-      archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked),
+      archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked), tamerUnlocked: Boolean(existing?.tamerUnlocked),
+      pets: Array.isArray(existing?.pets) ? existing.pets.slice(0, MAX_PETS) : [],
       level: existing?.level || 1, xp: existing?.xp || 0, xpToNext: getXpToNext(existing?.level || 1), coins: ceilCoins(existing?.coins),
       inventory: Array.isArray(existing?.inventory) ? existing.inventory : starter.inventory,
       equipped: existing?.equipped || starter.equipped,
@@ -1660,8 +1762,8 @@ credentialsSubmitBtn.addEventListener('click', async () => {
   const starter = createStarterInventory('basic_swordsman');
   enterArenaAfterAuth({
     ...pendingGoogleAccount, username: cleanedName, passwordSalt: salt, passwordHash: await hashPassword(password, salt),
-    credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false,
-    level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
+    credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false,
+    pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
     hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getTodayUTC(),
   });
 });
@@ -1669,7 +1771,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
 switchAccountBtn.addEventListener('click', () => {
   disconnectArenaSocket(); window.google?.accounts?.id?.disableAutoSelect?.(); clearTransientCombatState();
   wsKicked = false; serverOutdated = false; isLoggedIn = false; isDying = false; isDead = false;
-  activeQuest = null; completedQuests = []; closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
+  activeQuest = null; completedQuests = []; pets = []; closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
   profile = null; pendingGoogleAccount = null; freshGoogleVerified = false; resetPasswordMode = false; needGoogleReverifyForReset = false;
   remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); localStorage.removeItem(ACTIVE_SESSION_KEY);
   updateCombatBadgeUI(); updateLobbyStatus(); renderHotbarUI(); renderQuestTrackerUI(); setAuthOpen(true); setAuthError('Signed out.');
@@ -1686,9 +1788,9 @@ document.querySelectorAll('.class-card').forEach((card) => {
     if (isSameReturningClass) { setClassMenuOpen(false); return; }
     if (id === 'archer' && !archerUnlocked) { if (player.level < ARCHER_UNLOCK_LEVEL || player.coins < ARCHER_UNLOCK_COINS) { setClassMsg(`Archer requires LVL ${ARCHER_UNLOCK_LEVEL} and ${ARCHER_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - ARCHER_UNLOCK_COINS); archerUnlocked = true; }
     if (id === 'wizard' && !wizardUnlocked) { if (player.level < WIZARD_UNLOCK_LEVEL || player.coins < WIZARD_UNLOCK_COINS) { setClassMsg(`Wizard requires LVL ${WIZARD_UNLOCK_LEVEL} and ${WIZARD_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - WIZARD_UNLOCK_COINS); wizardUnlocked = true; }
+    if (id === 'tamer' && !tamerUnlocked) { if (player.level < TAMER_UNLOCK_LEVEL || player.coins < TAMER_UNLOCK_COINS) { setClassMsg(`Tamer requires LVL ${TAMER_UNLOCK_LEVEL} and ${TAMER_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - TAMER_UNLOCK_COINS); tamerUnlocked = true; }
     const prevClassId = activeClass.id, isClassChange = id !== prevClassId;
     activeClass = CLASSES[id]; hasChosenClass = true; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0;
-    if (!isInitialPick && isClassChange) { player.level = 1; player.xp = 0; player.xpToNext = getXpToNext(1); player.blockTimer = 0; player.blockCooldownTimer = 0; input.block = false; input.attack = false; aimStickPulled = false; hasTouchAimed = false; selectedInvKey = null; }
     if (isClassChange || isInitialPick || player.inventory.length === 0) swapStarterGearLocally(prevClassId, id);
     syncMaxHpFromArmor(false); player.hp = player.maxHp;
     sendWs({ type: 'change_class', classId: id, initialPick: isInitialPick });
@@ -1707,7 +1809,7 @@ interactPromptEl.addEventListener('click', () => { if (isAnyMenuOpen()) return; 
 
 respawnBtn.addEventListener('click', () => {
   if (!isLoggedIn || !isDead) return;
-  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; player.webHp = 0; deathMenuEl.classList.add('hidden');
+  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; player.webHp = 0; deathMenuEl.classList.add('hidden');
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y; player.vx = 0; player.vy = 0; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; player.blockTimer = 0; player.blockCooldownTimer = 0;
   input.block = false; input.attack = false; aimStickPulled = false; lastAttackerId = ''; lastAttackerName = ''; lastAttackerAt = 0;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
@@ -1781,7 +1883,7 @@ function startPlayerDeath(killerId, killerName) {
   const displayKiller = killerName || lastAttackerName || 'Wilderness Hazard', wasWizard = activeClass.id === 'wizard';
   const keptInventory = []; for (const entry of player.inventory) { const def = ITEM_DEFS[entry.itemId]; if (!def || def.type === 'consumable' || (wasWizard && entry.starter && def.classReq === 'wizard')) continue; keptInventory.push(entry); }
   const keptIds = new Set(keptInventory.map((i) => i.uid));
-  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
+  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
   player.hp = 0; player.vx = 0; player.vy = 0; player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false; aimStickPulled = false;
   if (wasWizard) { needStarterPickOnRespawn = true; activeClass = CLASSES.basic_swordsman; }
   wizardUnlocked = false; player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
@@ -1844,7 +1946,7 @@ function castStaffSpell() {
   if (player.webHp > 0) { damageOwnWeb(w.damage); player.cooldownTimer = w.cooldown; return; }
   const shotAngle = getShotAngle();
   const kind = w.projectileKind || 'arcane_bolt';
-  const proj = { kind, x: player.x + player.w / 2 + Math.cos(shotAngle) * 14, y: player.y + 20 + Math.sin(shotAngle) * 14, vx: Math.cos(shotAngle) * 335, vy: Math.sin(shotAngle) * 335, angle: shotAngle, damage: w.damage, damageType: 'magical', radius: 7, splashRadius: w.splashRadius || 48, pierceLeft: 0, hitMobIds: [], traveled: 0, maxDist: w.range };
+  const proj = { kind, x: player.x + player.w / 2 + Math.cos(shotAngle) * 14, y: player.y + 20 + Math.sin(shotAngle) * 14, vx: Math.cos(shotAngle) * 335, vy: Math.sin(shotAngle) * 335, angle: shotAngle, damage: w.damage, damageType: 'magical', radius: 7, splashRadius: w.splashRadius || 0, pierceLeft: 0, hitMobIds: [], traveled: 0, maxDist: w.range };
   projectiles.push(proj); publishProjectile(proj); player.cooldownTimer = w.cooldown;
 }
 
@@ -1853,6 +1955,18 @@ function update(dt) {
   for (let i = spellBursts.length - 1; i >= 0; i -= 1) { spellBursts[i].life -= dt; if (spellBursts[i].life <= 0) spellBursts.splice(i, 1); }
   for (let i = damagePopups.length - 1; i >= 0; i -= 1) { damagePopups[i].y -= 30 * dt; damagePopups[i].life -= dt; if (damagePopups[i].life <= 0) damagePopups.splice(i, 1); }
   if (player.hurtFlashTimer > 0) player.hurtFlashTimer = Math.max(0, player.hurtFlashTimer - dt);
+  if (drinkAnim.timer > 0) drinkAnim.timer = Math.max(0, drinkAnim.timer - dt);
+
+  // Witch poison damage-over-time tick
+  if (isPoisoned() && !isDead && !isDying && !isPlayerInSafeZone()) {
+    poisonTickAccum += dt;
+    if (poisonTickAccum >= 1) {
+      poisonTickAccum -= 1;
+      applyDamageToPlayer(poisonDps, 'magical', 'mob:witch', '[E] Witch Poison');
+      publishPlayerState(true);
+    }
+  }
+
   updateCombatBadgeUI();
   questCountdownTimer += dt;
   if (questCountdownTimer >= 1) { questCountdownTimer = 0; syncLocalQuestDay(); if (questMenuOpen && !activeQuest) questStatusPillEl.textContent = `UTC Reset ${formatCountdown(getMsUntilNextUTCMidnight())}`; }
@@ -1863,6 +1977,17 @@ function update(dt) {
   const posA = Math.min(1, dt * 16), aimA = Math.min(1, dt * 20), mobA = Math.min(1, dt * 12);
   for (const rp of remotePlayers.values()) { if (rp.dead) { rp.deathAnim = Math.min(REMOTE_DEATH_ANIM_SEC, (rp.deathAnim || 0) + dt); continue; } const tx = (rp.x ?? 0) + (rp.vx || 0) * Math.min(dt, 0.05), ty = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05); rp.renderX = (rp.renderX ?? tx) + (tx - (rp.renderX ?? tx)) * posA; rp.renderY = (rp.renderY ?? ty) + (ty - (rp.renderY ?? ty)) * posA; rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA; rp.renderWalk = Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0; if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt); }
   for (const m of mobs.values()) { if (!m.alive) { m.deathFade = Math.max(0, (m.deathFade || 0) - dt); continue; } const tx = (m.x ?? 0) + (m.vx || 0) * Math.min(dt, 0.05), ty = (m.y ?? 0) + (m.vy || 0) * Math.min(dt, 0.05); m.renderX = (m.renderX ?? tx) + (tx - (m.renderX ?? tx)) * mobA; m.renderY = (m.renderY ?? ty) + (ty - (m.renderY ?? ty)) * mobA; m.hopPhase = (m.hopPhase || 0) + (Math.hypot(m.vx || 0, m.vy || 0) > 4 ? 7.5 : 3.2) * dt; if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt); }
+
+  // Smooth local pet follow visuals
+  for (let i = 0; i < pets.length; i += 1) {
+    const pet = pets[i];
+    const angle = (i / Math.max(1, pets.length)) * Math.PI * 2 + performance.now() * 0.0004;
+    const distOffset = 34 + (i % 2) * 14;
+    const tx = player.x + 16 + Math.cos(angle) * distOffset;
+    const ty = player.y + 20 + Math.sin(angle) * distOffset;
+    pet.renderX = (pet.renderX ?? pet.x ?? tx) + (tx - (pet.renderX ?? pet.x ?? tx)) * Math.min(1, dt * 8);
+    pet.renderY = (pet.renderY ?? pet.y ?? ty) + (ty - (pet.renderY ?? pet.y ?? ty)) * Math.min(1, dt * 8);
+  }
 
   nearShop = null; nearQuestMaster = false;
   if (isLoggedIn && !isDead && !isDying) {
@@ -1887,6 +2012,7 @@ function update(dt) {
 
   const w = getActiveWeapon();
   if (inSafeZone) { cdLabelEl.textContent = 'Safe Town (No PvP)'; cdLabelEl.style.color = '#4ade80'; }
+  else if (isPoisoned()) { cdLabelEl.textContent = `POISON: ${Math.ceil((poisonUntil - Date.now()) / 1000)}s`; cdLabelEl.style.color = '#a3e635'; }
   else if (player.webHp > 0) { cdLabelEl.textContent = `Webbed! (${player.webHp} dmg left)`; cdLabelEl.style.color = '#facc15'; }
   else if (shieldedNow) { cdLabelEl.textContent = `Spawn Shield: ${((spawnProtectedUntil - Date.now()) / 1000).toFixed(1)}s`; cdLabelEl.style.color = '#38bdf8'; }
   else if (isBlockingNow()) { cdLabelEl.textContent = 'Attack Locked (Shield)'; cdLabelEl.style.color = '#60a5fa'; }
@@ -1928,7 +2054,7 @@ function update(dt) {
     const own = !pr.ownerId || pr.ownerId === clientId;
     const isSpell = pr.kind !== 'arrow';
 
-    if (isPointInSafeZone(pr.x, pr.y, 0)) { if (isSpell) spawnBurst(pr.x, pr.y, pr.splashRadius * 0.6, getSpellColor(pr.kind)); projectiles.splice(i, 1); continue; }
+    if (isPointInSafeZone(pr.x, pr.y, 0)) { if (isSpell && pr.splashRadius) spawnBurst(pr.x, pr.y, pr.splashRadius * 0.6, getSpellColor(pr.kind)); projectiles.splice(i, 1); continue; }
     if (own && !shieldedNow && segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect(dummyHurt, pr.radius))) {
       dummy.hurtTimer = 0.14; spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${pr.damage}`, pr.damageType === 'magical' ? getSpellColor(pr.kind) : '#facc15');
       if (isSpell) triggerSpellSplash(pr, ''); projectiles.splice(i, 1); continue;
@@ -1987,10 +2113,11 @@ function update(dt) {
 function render(nowMs) {
   const eqW = getEquippedItem('weapon'), eqA = getEquippedItem('armor'), activeWeapon = getActiveWeapon();
   const renderState = {
-    isLoggedIn, player, dummy, mobs, remotePlayers, droppedCoins, droppedItems, projectiles, spellBursts, damagePopups,
+    isLoggedIn, player, dummy, mobs, pets, remotePlayers, droppedCoins, droppedItems, projectiles, spellBursts, damagePopups,
     nearShop, nearQuestMaster, hasActiveQuest: Boolean(activeQuest), questReady: isActiveQuestReady(),
     activeClass, activeWeapon, equippedWeaponId: eqW ? eqW.itemId : null, equippedArmorId: eqA ? eqA.itemId : null,
     isBlockingNow: isBlockingNow(), isSpawnProtected: isSpawnProtected(), speedBoosted: isSpeedBoosted(),
+    poisoned: isPoisoned(), drinkAnim,
     inSafeZone: isPlayerInSafeZone(), inCombat: isInCombat(), isDying, isDead, deathAnimElapsed,
     username: profile?.username || '', touchMode, hasTouchAimed, aimStickPulled, shotAngle: getShotAngle(),
     anyMenuOpen: isAnyMenuOpen(), mouseWorldX, mouseWorldY, showHitboxes, solids: getSolidBoxes(),
@@ -2002,13 +2129,24 @@ function render(nowMs) {
 
 // --- Startup Initialization ---
 if (profile) {
-  profile = ensureInventoryShape(profile); archerUnlocked = Boolean(profile.archerUnlocked); wizardUnlocked = Boolean(profile.wizardUnlocked);
+  profile = ensureInventoryShape(profile);
+  archerUnlocked = Boolean(profile.archerUnlocked);
+  wizardUnlocked = Boolean(profile.wizardUnlocked);
+  tamerUnlocked = Boolean(profile.tamerUnlocked);
+  pets = Array.isArray(profile.pets) ? profile.pets.slice(0, MAX_PETS) : [];
   activeClass = CLASSES[profile.classId] || CLASSES.basic_swordsman;
-  player.level = Math.max(1, Math.floor(Number(profile.level) || 1)); player.xp = Math.max(0, Math.floor(Number(profile.xp) || 0));
-  player.xpToNext = getXpToNext(player.level); player.coins = ceilCoins(profile.coins);
-  player.inventory = profile.inventory; player.equipped = profile.equipped; player.hotbar = profile.hotbar;
-  activeQuest = profile.activeQuest; completedQuests = profile.completedQuests; completedDayUTC = profile.completedDayUTC;
-  syncMaxHpFromArmor(false); player.hp = player.maxHp;
+  player.level = Math.max(1, Math.floor(Number(profile.level) || 1));
+  player.xp = Math.max(0, Math.floor(Number(profile.xp) || 0));
+  player.xpToNext = getXpToNext(player.level);
+  player.coins = ceilCoins(profile.coins);
+  player.inventory = profile.inventory;
+  player.equipped = profile.equipped;
+  player.hotbar = profile.hotbar;
+  activeQuest = profile.activeQuest;
+  completedQuests = profile.completedQuests;
+  completedDayUTC = profile.completedDayUTC;
+  syncMaxHpFromArmor(false);
+  player.hp = player.maxHp;
 }
 updateXpUI(); updateCoinsUI(); updateCombatBadgeUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
 if (isLoggedIn) { setAuthOpen(false); setClassMenuOpen(true, true); spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; connectArenaSocket(); }

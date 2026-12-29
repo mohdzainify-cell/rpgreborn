@@ -80,7 +80,7 @@
         <div class="inv-header">
           <div>
             <h2>Inventory</h2>
-            <p class="inv-subtitle">Click an item to equip, use, bind to hotbar (1-5), or drop. Press <strong>E</strong> to close.</p>
+            <p class="inv-subtitle">Click an item to equip, use, bind to hotbar (1-5), or drop. Potions stack up to 3. Press <strong>E</strong> to close.</p>
           </div>
           <span id="inv-bag-count" class="inv-count-pill">0 / 24</span>
         </div>
@@ -89,6 +89,12 @@
           <button type="button" id="inv-equipped-weapon" class="inv-equip-slot"></button>
           <button type="button" id="inv-equipped-armor" class="inv-equip-slot"></button>
         </div>
+
+        <div id="pet-panel" class="hidden" style="margin-top:8px;">
+          <div class="inv-section-label">Tamed Pets (<span id="pet-count-label">0 / 5</span>)</div>
+          <div id="pet-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:6px;"></div>
+        </div>
+
         <div class="inv-section-label">Bag</div>
         <div id="inv-bag-grid" class="inv-bag-grid"></div>
         <div id="inv-detail" class="inv-detail">
@@ -146,7 +152,7 @@
       <div class="modal-card class-modal">
         <div class="class-modal-header">
           <h2>Choose Your Class</h2>
-          <p id="class-modal-desc">Choose your starting class to enter the town.</p>
+          <p id="class-modal-desc">Choose your class — your level and XP are kept when switching!</p>
         </div>
 
         <div id="class-grid" class="class-grid">
@@ -248,6 +254,41 @@
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:74%;"></div></div></div>
               <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:94%;"></div></div></div>
               <div class="stat-row"><span>RNG</span><div class="stat-track"><div class="stat-fill" style="width:88%;"></div></div></div>
+            </div>
+          </button>
+
+          <button type="button" id="tamer-class-card" class="class-card" data-class="tamer">
+            <span class="selected-badge">SELECTED</span>
+            <div id="tamer-lock-overlay" class="wizard-lock-overlay hidden">
+              <span class="wizard-lock-title">LOCKED</span>
+              <span id="tamer-req-text" class="wizard-req-text">Requires LVL 10 &amp; 1000 Coins</span>
+            </div>
+            <div class="class-icon" style="background:rgba(16,185,129,0.16); border-color:rgba(52,211,153,0.45);">
+              <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+                <circle cx="30" cy="20" r="8.5" fill="#f1c27d" />
+                <path d="M21 19a9 9 0 0 1 18 0z" fill="#065f46" />
+                <rect x="19" y="29" width="22" height="22" rx="5" fill="#78350f" />
+                <rect x="28" y="29" width="4" height="22" fill="#34d399" />
+                <rect x="46" y="16" width="4" height="36" rx="2" fill="#78350f" />
+                <circle cx="48" cy="14" r="6.5" fill="rgba(52,211,153,0.35)" />
+                <circle cx="48" cy="14" r="4" fill="#10b981" />
+                <circle cx="47" cy="13" r="1.6" fill="#d1fae5" />
+              </svg>
+            </div>
+            <div class="class-card-top">
+              <h3>Tamer</h3>
+              <span class="role-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7;">SUMMON</span>
+            </div>
+            <p class="class-desc">Command up to 5 tamed mobs! Staff has low dmg; pets fight for you.</p>
+            <div class="class-specs">
+              <div><strong>Weapon:</strong> Basic Tamer Staff (2.0 dmg · 50% [E] Slime)</div>
+              <div><strong>Max Pets:</strong> 5 (Permadeath · Untame anytime)</div>
+              <div><strong>Unlock:</strong> LVL 10 &amp; 1000 Coins</div>
+            </div>
+            <div class="stat-bars">
+              <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:82%;"></div></div></div>
+              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:35%;"></div></div></div>
+              <div class="stat-row"><span>PET</span><div class="stat-track"><div class="stat-fill" style="width:100%; background:#34d399;"></div></div></div>
             </div>
           </button>
         </div>
