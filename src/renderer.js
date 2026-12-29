@@ -278,10 +278,10 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   }
 
   const isCompact = cssW < 780 || cssH < 520 || state.touchMode;
-  // Tighter zoom on mobile so the character & pixel art fill the phone screen nicely; crisp 16-bit scale on desktop
+  // Slightly zoomed-out comfortable mobile view; original 960x540 wide view on PC
   const screenScale = isCompact
-    ? Math.max(1.45, Math.min(2.6, Math.min(cssW / 320, cssH / 210)))
-    : Math.max(1.35, Math.min(2.4, Math.min(cssW / 660, cssH / 370)));
+    ? Math.max(1.15, Math.min(2.1, Math.min(cssW / 410, cssH / 260)))
+    : Math.max(0.6, Math.min(1.9, Math.min(cssW / 960, cssH / 540)));
 
   // Native 1:1 world-pixel buffer so zero fine pixel-art details get crushed
   const bufW = Math.max(160, Math.ceil(cssW / screenScale) + 2);
