@@ -11,6 +11,7 @@ export const BLOCK_DURATION_SEC = 0.75;
 export const BLOCK_COOLDOWN_SEC = 1.0;
 export const SHIELD_CAP_PCT = 35;
 export const COMBAT_TAG_MS = 15000;
+export const QUEST_REFRESH_MS = 15 * 60 * 1000;
 export const DEATH_ANIM_SEC = 0.85;
 export const REMOTE_DEATH_ANIM_SEC = 1.1;
 export const STALE_PLAYER_MS = 45000;
@@ -111,8 +112,15 @@ export const QUEST_DEFS = {
   marsh_witch_1: { id: 'marsh_witch_1', title: 'Witch Hunter', targetType: 'witch_E', targetLabel: '[E] Witches', targetCount: 2, coinReward: 110, xpReward: 420, desc: 'Eliminate 2 E-Tier Witches deep inside the Cursed Marsh.' },
 };
 
-export function getTodayUTC(nowMs = Date.now()) { return new Date(nowMs).toISOString().slice(0, 10); }
-export function getMsUntilNextUTCMidnight(nowMs = Date.now()) { const dayMs = 24 * 60 * 60 * 1000; return Math.max(0, (Math.floor(nowMs / dayMs) + 1) * dayMs - nowMs); }
+export function getQuestSlot(nowMs = Date.now()) {
+  return String(Math.floor(nowMs / QUEST_REFRESH_MS));
+}
+
+export function getMsUntilNextQuestRefresh(nowMs = Date.now()) {
+  const nextRefresh = (Math.floor(nowMs / QUEST_REFRESH_MS) + 1) * QUEST_REFRESH_MS;
+  return Math.max(0, nextRefresh - nowMs);
+}
+
 export function formatCountdown(ms) {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   return `${String(Math.floor(totalSec / 3600)).padStart(2, '0')}h ${String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0')}m ${String(totalSec % 60).padStart(2, '0')}s`;
@@ -170,36 +178,30 @@ export const CLASSES = {
 };
 
 export const ITEM_DEFS = {
-  // Swordsman weapons
   wooden_sword: { id: 'wooden_sword', name: 'Wooden Sword', shortName: 'W.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 3, damageType: 'physical', cooldown: 1.0, range: 46, color: '#38bdf8', desc: 'Starter blade. 3 physical dmg · 1.0s CD.' },
   stone_sword: { id: 'stone_sword', name: 'Stone Sword', shortName: 'S.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 5, damageType: 'physical', cooldown: 0.95, range: 50, price: 20, shop: 'weapon_shop', color: '#93c5fd', desc: 'Upgraded stone blade. 5 physical dmg · 0.95s CD.' },
   iron_sword: { id: 'iron_sword', name: 'Iron Sword', shortName: 'I.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 6.5, damageType: 'physical', cooldown: 0.9, range: 54, price: 35, shop: 'weapon_shop', color: '#e2e8f0', desc: 'Forged iron blade. 6.5 physical dmg · 0.9s CD.' },
   obsidian_blade: { id: 'obsidian_blade', name: 'Obsidian Blade', shortName: 'O.Blade', type: 'weapon', classReq: 'basic_swordsman', damage: 8.5, damageType: 'physical', cooldown: 0.85, range: 58, price: 75, shop: 'weapon_shop', color: '#c084fc', desc: 'Volcanic edge. 8.5 physical dmg · 0.85s CD · wide reach.' },
 
-  // Archer weapons
   wooden_bow: { id: 'wooden_bow', name: 'Wooden Bow', shortName: 'W.Bow', type: 'weapon', classReq: 'archer', damage: 3.5, damageType: 'physical', cooldown: 2.2, maxChargeSec: 2.5, minRange: 130, maxRange: 305, color: '#4ade80', desc: 'Starter bow. 3.5 dmg (+20% max charge) · 2.2s CD.' },
   reinforced_bow: { id: 'reinforced_bow', name: 'Reinforced Bow', shortName: 'R.Bow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, price: 20, shop: 'weapon_shop', color: '#86efac', desc: 'Upgraded bow. 5.5 dmg (6.6 max charge) · 2.0s CD.' },
   shredder_bow: { id: 'shredder_bow', name: 'Shredder Bow', shortName: 'ShredBow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, pierceCount: 1, price: 45, shop: 'weapon_shop', color: '#facc15', desc: '5.5 dmg (6.6 max charge) + pierces 1 mob.' },
   viper_longbow: { id: 'viper_longbow', name: 'Viper Longbow', shortName: 'V.Bow', type: 'weapon', classReq: 'archer', damage: 7.5, damageType: 'physical', cooldown: 1.85, maxChargeSec: 2.5, minRange: 165, maxRange: 370, pierceCount: 2, price: 75, shop: 'weapon_shop', color: '#22d3ee', desc: '7.5 dmg (9.0 max charge) · pierces 2 mobs · 370px range.' },
 
-  // Wizard weapons
   oak_staff: { id: 'oak_staff', name: 'Oak Staff', shortName: 'Staff', type: 'weapon', classReq: 'wizard', element: 'arcane', projectileKind: 'arcane_bolt', damage: 5.0, damageType: 'magical', cooldown: 1.55, range: 285, splashRadius: 48, color: '#c084fc', desc: 'Arcane element. 5.0 magic dmg · 1.55s CD · splash.' },
   ember_staff: { id: 'ember_staff', name: 'Ember Staff', shortName: 'Ember', type: 'weapon', classReq: 'wizard', element: 'fire', projectileKind: 'fire_bolt', damage: 6.5, damageType: 'magical', cooldown: 1.45, range: 300, splashRadius: 54, price: 25, shop: 'weapon_shop', color: '#fb923c', desc: 'Fire element. 6.5 magic dmg · 1.45s CD · splash.' },
   tide_staff: { id: 'tide_staff', name: 'Tide Staff', shortName: 'Tide', type: 'weapon', classReq: 'wizard', element: 'water', projectileKind: 'water_bolt', damage: 8.0, damageType: 'magical', cooldown: 1.3, range: 325, splashRadius: 62, price: 45, shop: 'weapon_shop', color: '#38bdf8', desc: 'Water element. 8.0 magic dmg · 1.3s CD · splash.' },
   storm_staff: { id: 'storm_staff', name: 'Storm Staff', shortName: 'Storm', type: 'weapon', classReq: 'wizard', element: 'lightning', projectileKind: 'storm_bolt', damage: 10.0, damageType: 'magical', cooldown: 1.2, range: 345, splashRadius: 70, price: 75, shop: 'weapon_shop', color: '#fef08a', desc: 'Lightning element. 10.0 magic dmg · 1.2s CD · huge shock splash.' },
 
-  // Tamer weapons
   basic_tamer_staff: { id: 'basic_tamer_staff', name: 'Basic Tamer Staff', shortName: 'T.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 2.0, damageType: 'magical', cooldown: 1.4, range: 270, splashRadius: 0, tameBonus: 0, color: '#34d399', desc: 'Starter Tamer staff. Low dmg (2.0) · 50% [E] Slime tame chance.' },
   beastmaster_staff: { id: 'beastmaster_staff', name: 'Beastmaster Staff', shortName: 'B.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 3.0, damageType: 'magical', cooldown: 1.3, range: 290, splashRadius: 0, tameBonus: 0.18, price: 180, shop: 'weapon_shop', color: '#10b981', desc: 'Upgraded Tamer staff. 3.0 dmg · +18% tame bonus (scaled by tier).' },
   mythic_tamer_staff: { id: 'mythic_tamer_staff', name: 'Mythic Tamer Staff', shortName: 'M.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 4.0, damageType: 'magical', cooldown: 1.2, range: 310, splashRadius: 0, tameBonus: 0.35, price: 400, shop: 'weapon_shop', color: '#facc15', desc: 'Mythic Tamer staff. 4.0 dmg · +35% tame bonus (scaled by tier).' },
   sovereign_staff: { id: 'sovereign_staff', name: 'Sovereign Staff', shortName: 'S.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 5.5, damageType: 'magical', cooldown: 1.15, range: 330, splashRadius: 0, tameBonus: 0.50, price: 650, shop: 'weapon_shop', color: '#fb7185', desc: 'Apex Tamer staff. 5.5 dmg · +50% tame bonus (scaled by tier).' },
 
-  // Starter Armors
   swordsman_leather: { id: 'swordsman_leather', name: 'Leather Armor', shortName: 'Leather', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#38bdf8', desc: 'Swordsman armor. 2% Phys reduction.' },
   archer_leather: { id: 'archer_leather', name: 'Ranger Leather', shortName: 'R.Leather', type: 'armor', classReq: 'archer', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#4ade80', desc: 'Archer armor. 2% Phys reduction.' },
   apprentice_robe: { id: 'apprentice_robe', name: 'Apprentice Robe', shortName: 'Robe', type: 'armor', classReq: 'wizard', physicalReduction: 0.0, magicalReduction: 0.05, bonusHp: 0, speedMult: 1, color: '#c084fc', desc: 'Wizard robe. 5% Magic reduction.' },
 
-  // Armoury Armors
   chainmail_vest: { id: 'chainmail_vest', name: 'Chainmail Vest', shortName: 'Chainmail', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.1, magicalReduction: 0.04, bonusHp: 0, speedMult: 1, price: 35, shop: 'armoury', color: '#94a3b8', desc: 'Swordsman Armoury. 10% Phys · 4% Magic reduction.' },
   knight_plate: { id: 'knight_plate', name: 'Knight Plate', shortName: 'K.Plate', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.18, magicalReduction: 0.06, bonusHp: 20, speedMult: 1, price: 65, shop: 'armoury', color: '#e2e8f0', desc: 'Swordsman Armoury. 18% Phys · 6% Magic · +20 Max HP.' },
   dragonscale_plate: { id: 'dragonscale_plate', name: 'Dragonscale Plate', shortName: 'D.Plate', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.25, magicalReduction: 0.12, bonusHp: 40, speedMult: 1, price: 120, shop: 'armoury', color: '#ef4444', desc: 'Swordsman Armoury. 25% Phys · 12% Magic · +40 Max HP.' },
@@ -227,13 +229,13 @@ export const MOB_VISUALS = {
   slime_E: { kind: 'slime', tier: 'E', label: '[E] Slime', maxHp: 25, xpReward: 10, coinDrop: 1, radius: 13, minSafeZoneDist: 40, bodyColor: '#4ade80', rimColor: '#166534', glossColor: '#dcfce7', minimapColor: '#4ade80' },
   slime_D: { kind: 'slime', tier: 'D', label: '[D] Slime', maxHp: 55, xpReward: 26, coinDrop: 3, radius: 16, minSafeZoneDist: 180, bodyColor: '#38bdf8', rimColor: '#0369a1', glossColor: '#e0f2fe', minimapColor: '#38bdf8' },
   slime_C: { kind: 'slime', tier: 'C', label: '[C] Slime', maxHp: 95, xpReward: 65, coinDrop: 8, radius: 18, minSafeZoneDist: 720, bodyColor: '#a855f7', rimColor: '#4c1d95', glossColor: '#f3e8ff', minimapColor: '#c084fc' },
-  slime_B: { kind: 'slime', tier: 'B', label: '[B] Slime', maxHp: 175, xpReward: 160, coinDrop: 22, radius: 22, minSafeZoneDist: 1220, bodyColor: '#f59e0b', rimColor: '#78350f', glossColor: '#fef3c7', minimapColor: '#fbbf24' },
+  slime_B: { kind: 'slime', tier: 'B', label: '[B] Slime', maxHp: 175, xpReward: 160, coinDrop: 22, radius: 22, minSafeZoneDist: 1150, bodyColor: '#f59e0b', rimColor: '#78350f', glossColor: '#fef3c7', minimapColor: '#fbbf24' },
   spider_E: { kind: 'spider', tier: 'E', label: '[E] Spider', maxHp: 45, xpReward: 40, coinDrop: 6, radius: 15, minSafeZoneDist: 420, bodyColor: '#581c87', rimColor: '#090d16', accentColor: '#ef4444', minimapColor: '#f43f5e' },
   spider_D: { kind: 'spider', tier: 'D', label: '[D] Spider', maxHp: 85, xpReward: 80, coinDrop: 10, radius: 17, minSafeZoneDist: 740, bodyColor: '#9f1239', rimColor: '#0f172a', accentColor: '#facc15', minimapColor: '#fb7185' },
-  spider_C: { kind: 'spider', tier: 'C', label: '[C] Spider', maxHp: 150, xpReward: 175, coinDrop: 24, radius: 19, minSafeZoneDist: 1260, bodyColor: '#1e293b', rimColor: '#020617', accentColor: '#22d3ee', minimapColor: '#22d3ee' },
+  spider_C: { kind: 'spider', tier: 'C', label: '[C] Spider', maxHp: 150, xpReward: 175, coinDrop: 24, radius: 19, minSafeZoneDist: 1180, bodyColor: '#1e293b', rimColor: '#020617', accentColor: '#22d3ee', minimapColor: '#22d3ee' },
   golem_E: { kind: 'golem', tier: 'E', label: '[E] Stone Golem', maxHp: 140, xpReward: 110, coinDrop: 14, radius: 21, minSafeZoneDist: 720, bodyColor: '#64748b', rimColor: '#1e293b', glossColor: '#cbd5e1', minimapColor: '#e2e8f0' },
-  golem_D: { kind: 'golem', tier: 'D', label: '[D] Stone Golem', maxHp: 240, xpReward: 220, coinDrop: 30, radius: 25, minSafeZoneDist: 1280, bodyColor: '#475569', rimColor: '#0f172a', glossColor: '#94a3b8', minimapColor: '#cbd5e1' },
-  witch_E: { kind: 'witch', tier: 'E', label: '[E] Witch', maxHp: 130, xpReward: 185, coinDrop: 26, radius: 16, minSafeZoneDist: 1240, bodyColor: '#4c1d95', rimColor: '#1e1b4b', glossColor: '#a3e635', minimapColor: '#a3e635' },
+  golem_D: { kind: 'golem', tier: 'D', label: '[D] Stone Golem', maxHp: 240, xpReward: 220, coinDrop: 30, radius: 25, minSafeZoneDist: 1150, bodyColor: '#475569', rimColor: '#0f172a', glossColor: '#94a3b8', minimapColor: '#cbd5e1' },
+  witch_E: { kind: 'witch', tier: 'E', label: '[E] Witch', maxHp: 130, xpReward: 185, coinDrop: 26, radius: 16, minSafeZoneDist: 1180, bodyColor: '#4c1d95', rimColor: '#1e1b4b', glossColor: '#a3e635', minimapColor: '#a3e635' },
 };
 
 export function isMeleeWeapon(w) { return Boolean(w.isUnarmed || w.id === 'wooden_sword' || w.id === 'stone_sword' || w.id === 'iron_sword' || w.id === 'obsidian_blade'); }
@@ -249,8 +251,8 @@ export function getZoneInfo(x, y) {
   if (dOut < 180) return { label: 'OUTSKIRTS (E)', danger: true };
   if (dOut < 420) return { label: 'MID WILDS (D)', danger: true };
   if (dOut < 720) return { label: 'DEEP WILDS (SPIDERS)', danger: true };
-  if (dOut < 1220) return { label: 'STONE RUINS (C/D/GOLEM)', danger: true };
-  return { label: 'CURSED MARSH (B/C/WITCH)', danger: true };
+  if (dOut < 1150) return { label: 'STONE RUINS (C/D/GOLEM)', danger: true };
+  return { label: 'CURSED MARSH (B/C/D/WITCH)', danger: true };
 }
 
 export function getItemSvg(itemId, size = 28) {

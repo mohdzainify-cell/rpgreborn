@@ -49,11 +49,11 @@ import {
   getHurtbox,
   getItemSvg,
   getLockoutState,
-  getMsUntilNextUTCMidnight,
+  getMsUntilNextQuestRefresh,
   getOrCreateTabId,
+  getQuestSlot,
   getShieldReductionPct,
   getSwordsmanAngle,
-  getTodayUTC,
   getTotalXp,
   getXpToNext,
   getZoneInfo,
@@ -94,7 +94,7 @@ if (activeClass.id === 'wizard' && !wizardUnlocked) activeClass = CLASSES.basic_
 if (activeClass.id === 'archer' && !archerUnlocked) activeClass = CLASSES.basic_swordsman;
 let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClass);
 
-let completedDayUTC = profile?.completedDayUTC || getTodayUTC();
+let completedDayUTC = profile?.completedDayUTC || getQuestSlot();
 let activeQuest = null;
 let completedQuests = [];
 let pets = Array.isArray(profile?.pets) ? profile.pets.slice(0, MAX_PETS) : [];
@@ -480,10 +480,10 @@ function triggerSpellSplash(proj, primaryMobId = '') {
   }
 }
 
-function sanitizeLocalQuests(rawQuest, rawCompleted, rawDay) {
-  const today = getTodayUTC();
+function sanitizeLocalQuests(rawQuest, rawCompleted, rawSlot) {
+  const slot = getQuestSlot();
   const completed = [];
-  if (rawDay === today && Array.isArray(rawCompleted)) {
+  if (rawSlot === slot && Array.isArray(rawCompleted)) {
     for (const qId of rawCompleted) {
       if (QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
     }
@@ -494,13 +494,13 @@ function sanitizeLocalQuests(rawQuest, rawCompleted, rawDay) {
     const progress = Math.max(0, Math.min(def.targetCount, Math.floor(Number(rawQuest.progress) || 0)));
     if (!completed.includes(def.id)) active = { id: def.id, progress };
   }
-  return { activeQuest: active, completedQuests: completed, completedDayUTC: today };
+  return { activeQuest: active, completedQuests: completed, completedDayUTC: slot };
 }
 
-function syncLocalQuestDay() {
-  const today = getTodayUTC();
-  if (completedDayUTC !== today) {
-    completedDayUTC = today;
+function syncLocalQuestSlot() {
+  const slot = getQuestSlot();
+  if (completedDayUTC !== slot) {
+    completedDayUTC = slot;
     completedQuests = [];
     saveProgressToProfile();
     renderQuestTrackerUI();
@@ -780,7 +780,7 @@ function renderQuestTrackerUI() {
 }
 
 function renderQuestUI() {
-  const resetInStr = formatCountdown(getMsUntilNextUTCMidnight());
+  const resetInStr = formatCountdown(getMsUntilNextQuestRefresh());
   const ready = isActiveQuestReady();
   questStatusPillEl.classList.toggle('ready', ready);
 
@@ -825,7 +825,7 @@ function renderQuestUI() {
     topRow.appendChild(actions);
     questActiveBoxEl.appendChild(topRow);
   } else {
-    questStatusPillEl.textContent = `UTC Reset ${resetInStr}`;
+    questStatusPillEl.textContent = `Refresh ${resetInStr}`;
     questActiveBoxEl.classList.add('hidden');
     questActiveBoxEl.innerHTML = '';
   }
@@ -833,12 +833,12 @@ function renderQuestUI() {
   questListEl.innerHTML = '';
   for (const def of Object.values(QUEST_DEFS)) {
     const isCurrent = activeQuest?.id === def.id;
-    const isDoneToday = completedQuests.includes(def.id);
+    const isDone = completedQuests.includes(def.id);
     const card = document.createElement('div');
-    card.className = `quest-card${isCurrent ? ' active' : ''}${isDoneToday ? ' completed' : ''}`;
+    card.className = `quest-card${isCurrent ? ' active' : ''}${isDone ? ' completed' : ''}`;
     card.innerHTML =
       `<div class="quest-card-info">` +
-      `<div class="quest-card-header"><span class="quest-card-title">${def.title}</span>${isDoneToday ? '<span class="quest-done-tag">DONE TODAY</span>' : ''}</div>` +
+      `<div class="quest-card-header"><span class="quest-card-title">${def.title}</span>${isDone ? '<span class="quest-done-tag">DONE</span>' : ''}</div>` +
       `<p class="quest-card-desc">${def.desc}</p>` +
       `<span class="quest-card-reward">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span>` +
       `</div>`;
@@ -849,7 +849,7 @@ function renderQuestUI() {
     btn.type = 'button';
     btn.className = 'quest-btn';
     if (isCurrent) { btn.disabled = true; btn.textContent = 'Active'; }
-    else if (isDoneToday) { btn.disabled = true; btn.textContent = 'UTC Reset'; }
+    else if (isDone) { btn.disabled = true; btn.textContent = '15m CD'; }
     else if (activeQuest) { btn.disabled = true; btn.textContent = 'Busy'; }
     else {
       btn.className = 'quest-btn accept';
@@ -972,8 +972,8 @@ function syncClassModalUI() {
   closeMenuBtn.classList.toggle('hidden', isStarterPick);
   if (!isStarterPick) closeMenuBtn.textContent = classMenuFromLogin ? `Keep ${activeClass.name} (Play)` : 'Close';
   classModalDescEl.textContent = isStarterPick
-    ? 'Start as Basic Swordsman, or unlock Archer, Wizard & Tamer. Your level stays when switching!'
-    : 'Switching classes keeps your level & XP. Archer: LVL 2 · 25c | Wizard: LVL 5 · 100c | Tamer: LVL 10 · 1000c.';
+    ? 'Start as Basic Swordsman, or unlock Archer, Wizard & Tamer forever!'
+    : 'Unlocked classes stay forever and keep your level & XP. Archer: LVL 2 · 25c | Wizard: LVL 5 · 100c | Tamer: LVL 10 · 1000c.';
   syncLockOverlay(archerLockOverlayEl, archerReqTextEl, archerUnlocked, ARCHER_UNLOCK_LEVEL, ARCHER_UNLOCK_COINS, 'Archer');
   syncLockOverlay(wizardLockOverlayEl, wizardReqTextEl, wizardUnlocked, WIZARD_UNLOCK_LEVEL, WIZARD_UNLOCK_COINS, 'Wizard');
   syncLockOverlay(tamerLockOverlayEl, tamerReqTextEl, tamerUnlocked, TAMER_UNLOCK_LEVEL, TAMER_UNLOCK_COINS, 'Tamer');
@@ -1308,7 +1308,7 @@ function connectArenaSocket() {
 
   socket.onopen = () => {
     if (ws !== socket) return;
-    wsConnected = true; mpLastError = ''; lastPublishedSig = ''; syncLocalQuestDay();
+    wsConnected = true; mpLastError = ''; lastPublishedSig = ''; syncLocalQuestSlot();
     sendWs({
       type: 'sync_profile', classId: activeClass.id, archerUnlocked, wizardUnlocked, tamerUnlocked,
       pets, level: player.level, xp: player.xp, coins: ceilCoins(player.coins),
@@ -1328,9 +1328,9 @@ function connectArenaSocket() {
     if (msg.type === 'snapshot') {
       remotePlayers.clear(); for (const rp of Array.isArray(msg.players) ? msg.players : []) upsertRemotePlayer(rp.id, rp);
       mobs.clear();
-      if (msg.serverVersion !== 'v9.1' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v9.5' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v9.1!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v9.5!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
@@ -1432,8 +1432,7 @@ function connectArenaSocket() {
       const keptXp = Math.max(0, Math.floor(Number(msg.keptXp) || 0));
       const keptCoins = ceilCoins(msg.keptCoins);
       const droppedCoinsCount = ceilCoins(msg.droppedCoins);
-      player.level = keptLvl; player.xp = keptXp; player.xpToNext = getXpToNext(keptLvl); player.coins = keptCoins; wizardUnlocked = false;
-      if (msg.resetToStarterPick) { needStarterPickOnRespawn = true; activeClass = CLASSES.basic_swordsman; }
+      player.level = keptLvl; player.xp = keptXp; player.xpToNext = getXpToNext(keptLvl); player.coins = keptCoins;
       saveProgressToProfile(); updateXpUI(); updateCoinsUI(); syncHudClassInfo();
       const lossLine = `Kept 25% XP (LVL ${keptLvl}), ${keptCoins} coins & gear · Dropped ${droppedCoinsCount} coins & potions`;
       if (pendingDeathSummary) pendingDeathSummary.lossText = lossLine;
@@ -1505,7 +1504,7 @@ function connectArenaSocket() {
 window.addEventListener('pagehide', disconnectArenaSocket);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
-    projectiles.length = 0; lastTime = performance.now(); syncLocalQuestDay();
+    projectiles.length = 0; lastTime = performance.now(); syncLocalQuestSlot();
     if (isLoggedIn && profile?.username) { if (!wsConnected) connectArenaSocket(); else publishPlayerState(true); }
   }
 });
@@ -1612,7 +1611,7 @@ function setQuestOpen(open) {
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) {
     closeSubMenus(); refreshCursorState(); return;
   }
-  syncLocalQuestDay();
+  syncLocalQuestSlot();
   const next = Boolean(open);
   closeSubMenus();
   questMenuOpen = next;
@@ -1765,7 +1764,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
     ...pendingGoogleAccount, username: cleanedName, passwordSalt: salt, passwordHash: await hashPassword(password, salt),
     credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false,
     pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
-    hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getTodayUTC(),
+    hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(),
   });
 });
 
@@ -1881,13 +1880,17 @@ function startPlayerDeath(killerId, killerName) {
   const keptProg = xpToLevelProgress(Math.floor(getTotalXp(player.level, player.xp) * 0.25));
   const prevCoins = ceilCoins(player.coins), keptCoins = ceilCoins(prevCoins * 0.75), droppedCoinsCount = Math.max(0, prevCoins - keptCoins);
   const isPlayerKill = Boolean(killerId && !killerId.startsWith('mob:') && killerId !== clientId && Date.now() - lastAttackerAt < KILL_CREDIT_WINDOW_MS);
-  const displayKiller = killerName || lastAttackerName || 'Wilderness Hazard', wasWizard = activeClass.id === 'wizard';
-  const keptInventory = []; for (const entry of player.inventory) { const def = ITEM_DEFS[entry.itemId]; if (!def || def.type === 'consumable' || (wasWizard && entry.starter && def.classReq === 'wizard')) continue; keptInventory.push(entry); }
+  const displayKiller = killerName || lastAttackerName || 'Wilderness Hazard';
+  const keptInventory = [];
+  for (const entry of player.inventory) {
+    const def = ITEM_DEFS[entry.itemId];
+    if (!def || def.type === 'consumable') continue;
+    keptInventory.push(entry);
+  }
   const keptIds = new Set(keptInventory.map((i) => i.uid));
   isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; poisonUntil = 0; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
   player.hp = 0; player.vx = 0; player.vy = 0; player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false; aimStickPulled = false;
-  if (wasWizard) { needStarterPickOnRespawn = true; activeClass = CLASSES.basic_swordsman; }
-  wizardUnlocked = false; player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
+  player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
   player.inventory = keptInventory; player.equipped = { weapon: keptIds.has(player.equipped.weapon) ? player.equipped.weapon : null, armor: keptIds.has(player.equipped.armor) ? player.equipped.armor : null }; player.hotbar = player.hotbar.map((uid) => (uid && keptIds.has(uid) ? uid : null));
   saveProgressToProfile(); updateHpUI(); updateXpUI(); updateCoinsUI(); updateCombatBadgeUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
   pendingDeathSummary = { killerText: isPlayerKill ? `Slain by ${displayKiller}` : `Defeated by ${displayKiller}`, lossText: `Kept 25% XP (LVL ${keptProg.level}), ${keptCoins} coins & gear · Dropped ${droppedCoinsCount} coins & potions` };
@@ -1958,7 +1961,6 @@ function update(dt) {
   if (player.hurtFlashTimer > 0) player.hurtFlashTimer = Math.max(0, player.hurtFlashTimer - dt);
   if (drinkAnim.timer > 0) drinkAnim.timer = Math.max(0, drinkAnim.timer - dt);
 
-  // Witch poison damage-over-time tick
   if (isPoisoned() && !isDead && !isDying && !isPlayerInSafeZone()) {
     poisonTickAccum += dt;
     if (poisonTickAccum >= 1) {
@@ -1970,7 +1972,13 @@ function update(dt) {
 
   updateCombatBadgeUI();
   questCountdownTimer += dt;
-  if (questCountdownTimer >= 1) { questCountdownTimer = 0; syncLocalQuestDay(); if (questMenuOpen && !activeQuest) questStatusPillEl.textContent = `UTC Reset ${formatCountdown(getMsUntilNextUTCMidnight())}`; }
+  if (questCountdownTimer >= 1) {
+    questCountdownTimer = 0;
+    syncLocalQuestSlot();
+    if (questMenuOpen && !activeQuest) {
+      questStatusPillEl.textContent = `Refresh ${formatCountdown(getMsUntilNextQuestRefresh())}`;
+    }
+  }
   const zInfo = getZoneInfo(player.x + player.w / 2, player.y + player.h / 2); zoneLabelEl.textContent = zInfo.label; zoneLabelEl.classList.toggle('danger', zInfo.danger);
 
   if (isDying) { deathAnimElapsed += dt; if (deathAnimElapsed >= DEATH_ANIM_SEC) { isDying = false; isDead = true; deathKillerEl.textContent = pendingDeathSummary?.killerText || 'Defeated.'; deathLossEl.textContent = pendingDeathSummary?.lossText || 'Kept 25% XP, 75% coins & gear · Dropped potions'; deathMenuEl.classList.remove('hidden'); refreshCursorState(); updateLobbyStatus(); } }
@@ -1979,7 +1987,6 @@ function update(dt) {
   for (const rp of remotePlayers.values()) { if (rp.dead) { rp.deathAnim = Math.min(REMOTE_DEATH_ANIM_SEC, (rp.deathAnim || 0) + dt); continue; } const tx = (rp.x ?? 0) + (rp.vx || 0) * Math.min(dt, 0.05), ty = (rp.y ?? 0) + (rp.vy || 0) * Math.min(dt, 0.05); rp.renderX = (rp.renderX ?? tx) + (tx - (rp.renderX ?? tx)) * posA; rp.renderY = (rp.renderY ?? ty) + (ty - (rp.renderY ?? ty)) * posA; rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA; rp.renderWalk = Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0; if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt); }
   for (const m of mobs.values()) { if (!m.alive) { m.deathFade = Math.max(0, (m.deathFade || 0) - dt); continue; } const tx = (m.x ?? 0) + (m.vx || 0) * Math.min(dt, 0.05), ty = (m.y ?? 0) + (m.vy || 0) * Math.min(dt, 0.05); m.renderX = (m.renderX ?? tx) + (tx - (m.renderX ?? tx)) * mobA; m.renderY = (m.renderY ?? ty) + (ty - (m.renderY ?? ty)) * mobA; m.hopPhase = (m.hopPhase || 0) + (Math.hypot(m.vx || 0, m.vy || 0) > 4 ? 7.5 : 3.2) * dt; if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt); }
 
-  // Smooth local pet follow visuals
   for (let i = 0; i < pets.length; i += 1) {
     const pet = pets[i];
     const angle = (i / Math.max(1, pets.length)) * Math.PI * 2 + performance.now() * 0.0004;
