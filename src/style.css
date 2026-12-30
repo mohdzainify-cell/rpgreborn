@@ -112,6 +112,52 @@ body.playing-ranged #game-canvas {
   background: #dc2626;
 }
 
+/* --- Bottom-to-Top Cooldown Fill Button System (Gray base -> Original Color fills up) --- */
+.cd-fill-btn {
+  position: relative;
+  overflow: hidden;
+  background: rgba(51, 65, 85, 0.9) !important;
+  color: #f8fafc;
+}
+
+.cd-fill-btn::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--cd-fill, 100%);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.cd-btn-label {
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+}
+
+.hud-paladin-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1.5px solid #facc15;
+  font-size: 11px;
+}
+
+.hud-paladin-btn::before {
+  background: linear-gradient(180deg, #eab308, #b45309);
+}
+
+.hud-paladin-btn[data-state='active'] {
+  border-color: #fef9c3;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+}
+
+.hud-paladin-btn[data-state='cooldown'] {
+  border-color: #64748b;
+}
+
 /* --- Top-Left Minimap, Server Button & Status Badges --- */
 .top-left-hud {
   position: fixed;
@@ -260,6 +306,30 @@ body.playing-ranged #game-canvas {
   animation: poisonPulse 0.9s infinite alternate;
 }
 
+.invis-badge {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: rgba(76, 29, 149, 0.92);
+  border: 1px solid #c4b5fd;
+  color: #ede9fe;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.45);
+}
+
+.divine-badge {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: rgba(146, 64, 14, 0.94);
+  border: 1px solid #fde047;
+  color: #fef9c3;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+}
+
 @keyframes poisonPulse {
   from {
     opacity: 0.82;
@@ -269,7 +339,7 @@ body.playing-ranged #game-canvas {
   }
 }
 
-/* --- Live Duel Banner (Top Center during active fight) --- */
+/* --- Live Duel Banner --- */
 .duel-live-banner {
   position: fixed;
   top: 10px;
@@ -304,6 +374,43 @@ body.playing-ranged #game-canvas {
 
 .duel-forfeit-btn:hover {
   background: #b91c1c;
+}
+
+/* --- Arena Spectator Mode Banner --- */
+.spectator-banner {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 2px solid #38bdf8;
+  color: #e0f2fe;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+}
+
+.leave-spectator-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  border: 1px solid #f87171;
+  background: #b91c1c;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.leave-spectator-btn:hover {
+  background: #dc2626;
 }
 
 /* --- Interact Prompt & Bottom Hotbar --- */
@@ -375,6 +482,10 @@ body.playing-ranged #game-canvas {
 
 .hotbar-slot.speed-potion {
   border-color: #38bdf8;
+}
+
+.hotbar-slot.invis-potion {
+  border-color: #c4b5fd;
 }
 
 .hotbar-key {
@@ -1213,7 +1324,7 @@ body.playing-ranged #game-canvas {
 
 /* --- Class Selection Modal --- */
 .class-modal {
-  max-width: 860px;
+  max-width: 980px;
 }
 
 .class-modal-header {
@@ -1228,7 +1339,7 @@ body.playing-ranged #game-canvas {
 
 .class-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   gap: 10px;
 }
 
@@ -1337,6 +1448,11 @@ body.playing-ranged #game-canvas {
   border-color: rgba(192, 132, 252, 0.45);
 }
 
+.paladin-icon {
+  background: rgba(250, 204, 21, 0.16);
+  border-color: rgba(250, 204, 21, 0.55);
+}
+
 .class-card-top {
   display: flex;
   align-items: center;
@@ -1371,6 +1487,11 @@ body.playing-ranged #game-canvas {
   color: #e9d5ff;
 }
 
+.role-pill.holy {
+  background: rgba(250, 204, 21, 0.22);
+  color: #fef08a;
+}
+
 .class-desc {
   margin: 0;
   font-size: 11px;
@@ -1402,7 +1523,7 @@ body.playing-ranged #game-canvas {
 }
 
 .stat-row span {
-  width: 26px;
+  width: 28px;
 }
 
 .stat-track {
@@ -1478,7 +1599,7 @@ body.playing-ranged #game-canvas {
   color: #fecaca;
 }
 
-/* --- 1st-Person Interactive Shop Scene Modal (Zero Overlap) --- */
+/* --- 1st-Person Interactive Shop Scene Modal --- */
 .shop-scene-modal {
   width: min(720px, 95vw);
   max-height: 94dvh;
@@ -1701,7 +1822,7 @@ body.playing-ranged #game-canvas {
   cursor: not-allowed;
 }
 
-/* --- Mobile / Tablet Dual-Stick Touch Controls --- */
+/* --- Mobile / Tablet Dual-Stick Touch Controls & Side-by-Side Cooldown Buttons --- */
 .tablet-controls {
   position: fixed;
   left: 0;
@@ -1743,26 +1864,66 @@ body.playing-ranged #game-canvas {
   border-color: #fee2e2;
 }
 
-.touch-block-btn {
+.touch-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 68px;
+  pointer-events: none;
+}
+
+.touch-block-btn,
+.touch-skill-btn {
   flex: 0 0 auto;
   pointer-events: auto;
   width: 76px;
   height: 40px;
-  margin-bottom: 68px;
   border-radius: 999px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+/* Block button: gray base, original blue fills from bottom to top */
+.touch-block-btn {
   border: 2px solid #60a5fa;
-  background: rgba(30, 58, 138, 0.85);
+}
+
+.touch-block-btn::before {
+  background: linear-gradient(180deg, #2563eb, #1e3a8a);
 }
 
 .touch-block-btn[data-state='active'] {
-  background: #0284c7;
   border-color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.65);
+}
+
+.touch-block-btn[data-state='active']::before {
+  background: #0284c7;
 }
 
 .touch-block-btn[data-state='cooldown'] {
-  background: rgba(30, 41, 59, 0.75);
   border-color: #64748b;
-  color: #94a3b8;
+  color: #e2e8f0;
+}
+
+/* Paladin Divine Aegis button (right side of Block): gray base, original gold fills from bottom to top */
+.touch-skill-btn {
+  border: 2px solid #facc15;
+}
+
+.touch-skill-btn::before {
+  background: linear-gradient(180deg, #eab308, #b45309);
+}
+
+.touch-skill-btn[data-state='active'] {
+  border-color: #fef9c3;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.7);
+}
+
+.touch-skill-btn[data-state='cooldown'] {
+  border-color: #64748b;
+  color: #e2e8f0;
 }
 
 /* --- Touch Devices: Prevent Hotbar / Joystick / Prompt Overlap --- */
@@ -1815,10 +1976,15 @@ body.playing-ranged #game-canvas {
     height: 40px;
   }
 
-  .touch-block-btn {
-    width: 72px;
+  .touch-action-row {
+    margin-bottom: 58px;
+    gap: 6px;
+  }
+
+  .touch-block-btn,
+  .touch-skill-btn {
+    width: 70px;
     height: 36px;
-    margin-bottom: 60px;
     font-size: 10.5px;
   }
 
@@ -1844,11 +2010,16 @@ body.playing-ranged #game-canvas {
     height: 38px;
   }
 
-  .touch-block-btn {
-    width: 68px;
-    height: 38px;
+  .touch-action-row {
     margin-bottom: 24px;
-    font-size: 10.5px;
+    gap: 6px;
+  }
+
+  .touch-block-btn,
+  .touch-skill-btn {
+    width: 64px;
+    height: 38px;
+    font-size: 10px;
   }
 
   .hotbar {
@@ -1958,6 +2129,18 @@ body.playing-ranged #game-canvas {
     top: auto;
     bottom: 214px;
   }
+  .spectator-banner {
+    top: auto;
+    bottom: 20px;
+    gap: 8px;
+    padding: 7px 11px;
+    font-size: 11px;
+    max-width: 94vw;
+  }
+  .leave-spectator-btn {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
   .shop-scene-modal {
     width: 96vw;
     padding: 8px;
@@ -1995,71 +2178,4 @@ body.playing-ranged #game-canvas {
     transform: scale(0.74);
     margin-bottom: -24px;
   }
-  /* --- Arena Spectator Mode Banner --- */
-.spectator-banner {
-  position: fixed;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 28;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 14px;
-  border-radius: 9px;
-  background: rgba(15, 23, 42, 0.94);
-  border: 2px solid #38bdf8;
-  color: #e0f2fe;
-  font-size: 12.5px;
-  font-weight: 800;
-  white-space: nowrap;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
-}
-
-.leave-spectator-btn {
-  padding: 5px 11px;
-  border-radius: 6px;
-  border: 1px solid #f87171;
-  background: #b91c1c;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.leave-spectator-btn:hover {
-  background: #dc2626;
-}
-
-@media (max-width: 640px) {
-  .spectator-banner {
-    top: auto;
-    bottom: 20px;
-    gap: 8px;
-    padding: 7px 11px;
-    font-size: 11px;
-    max-width: 94vw;
-  }
-
-  .leave-spectator-btn {
-    padding: 5px 9px;
-    font-size: 11px;
-  }
-}
-.invis-badge {
-  padding: 4px 8px;
-  border-radius: 5px;
-  background: rgba(76, 29, 149, 0.92);
-  border: 1px solid #c4b5fd;
-  color: #ede9fe;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
-  box-shadow: 0 0 10px rgba(167, 139, 250, 0.45);
-}
-
-.hotbar-slot.invis-potion {
-  border-color: #c4b5fd;
-}
 }

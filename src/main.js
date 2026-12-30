@@ -26,6 +26,12 @@ import {
   MAX_PETS,
   MOB_VISUALS,
   NO_ARMOR,
+  PALADIN_BUFF_DURATION_SEC,
+  PALADIN_BUFF_REDUCTION,
+  PALADIN_SHIELD_CAP_PCT,
+  PALADIN_SKILL_COOLDOWN_SEC,
+  PALADIN_UNLOCK_COINS,
+  PALADIN_UNLOCK_LEVEL,
   QUEST_DEFS,
   QUEST_MASTER,
   REMOTE_DEATH_ANIM_SEC,
@@ -69,6 +75,7 @@ import {
   isBowWeapon,
   isGearUnlocked,
   isMeleeWeapon,
+  isPaladinWeapon,
   isPointInAfkZone,
   isPointInDuelBox,
   isPointInSafeZone,
@@ -104,8 +111,10 @@ let pendingGoogleAccount = profile ? { ...profile } : null;
 let archerUnlocked = Boolean(profile?.archerUnlocked);
 let wizardUnlocked = Boolean(profile?.wizardUnlocked);
 let tamerUnlocked = Boolean(profile?.tamerUnlocked);
+let paladinUnlocked = Boolean(profile?.paladinUnlocked);
 let unlockedWeapons = Array.isArray(profile?.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
 let activeClass = CLASSES[profile?.classId] || CLASSES.basic_swordsman;
+if (activeClass.id === 'paladin' && !paladinUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'tamer' && !tamerUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'wizard' && !wizardUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'archer' && !archerUnlocked) activeClass = CLASSES.basic_swordsman;
@@ -163,6 +172,8 @@ let wasSpawnProtected = false;
 let combatUntil = 0;
 let speedBoostUntil = 0;
 let invisibleUntil = 0;
+let divineBuffUntil = 0;
+let paladinSkillReadyAt = 0;
 let lastSafeBlockWarnAt = 0;
 
 // Poison DoT state (from Witch's poison flask)
@@ -229,6 +240,9 @@ app.innerHTML = `
         <span id="cd-label" style="color:#4ade80;">Ready</span>
         <span id="shield-label" style="color:#60a5fa; white-space:nowrap;">Shield: 10%</span>
       </div>
+      <button type="button" id="hud-paladin-skill-btn" class="hud-btn hud-paladin-btn cd-fill-btn hidden" data-state="ready" style="--cd-fill:100%;">
+        <span class="cd-btn-label">Divine Aegis (R)</span>
+      </button>
       <div class="hud-row">
         <button type="button" id="open-class-btn" class="hud-btn">Class (C)</button>
         <button type="button" id="open-auth-btn" class="hud-btn">Account</button>
@@ -249,6 +263,7 @@ const questTrackerEl = document.getElementById('quest-tracker');
 const combatBadgeEl = document.getElementById('combat-badge');
 const poisonBadgeEl = document.getElementById('poison-badge');
 const invisBadgeEl = document.getElementById('invis-badge');
+const divineBadgeEl = document.getElementById('divine-badge');
 const duelLiveBannerEl = document.getElementById('duel-live-banner');
 const duelLiveTextEl = document.getElementById('duel-live-text');
 const duelForfeitBtn = document.getElementById('duel-forfeit-btn');
@@ -269,6 +284,7 @@ const hpFillEl = document.getElementById('hp-fill');
 const levelTextEl = document.getElementById('level-text');
 const xpTextEl = document.getElementById('xp-text');
 const xpFillEl = document.getElementById('xp-fill');
+const hudPaladinSkillBtn = document.getElementById('hud-paladin-skill-btn');
 
 const authMenuEl = document.getElementById('auth-menu');
 const authTitleEl = document.getElementById('auth-title');
@@ -335,6 +351,8 @@ const wizardLockOverlayEl = document.getElementById('wizard-lock-overlay');
 const wizardReqTextEl = document.getElementById('wizard-req-text');
 const tamerLockOverlayEl = document.getElementById('tamer-lock-overlay');
 const tamerReqTextEl = document.getElementById('tamer-req-text');
+const paladinLockOverlayEl = document.getElementById('paladin-lock-overlay');
+const paladinReqTextEl = document.getElementById('paladin-req-text');
 const classMsgEl = document.getElementById('class-msg');
 const closeMenuBtn = document.getElementById('close-menu-btn');
 const openClassBtn = document.getElementById('open-class-btn');
@@ -342,6 +360,7 @@ const openAuthBtn = document.getElementById('open-auth-btn');
 
 const tabletControls = document.getElementById('tablet-controls');
 const btnBlock = document.getElementById('btn-block');
+const btnPaladinSkill = document.getElementById('btn-paladin-skill');
 
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
@@ -543,23 +562,18 @@ function exitSpectatorMode(stepOut = true, popupText = '') {
   if (popupText) spawnPopup(player.x + player.w / 2, player.y - 42, popupText, '#38bdf8');
 }
 
-// --- Permanent Gear (Weapon & Armor) Level Unlock Helper ---
+// --- Permanent Gear & Potion Level Unlock Helper ---
 function syncLocalUnlockedGear() {
-  const set = new Set(
-    unlockedWeapons.filter((id) => {
-      const def = ITEM_DEFS[id];
-      return def && (def.type === 'weapon' || def.type === 'armor');
-    })
-  );
+  const set = new Set(unlockedWeapons.filter((id) => Boolean(ITEM_DEFS[id])));
   for (const [id, def] of Object.entries(ITEM_DEFS)) {
-    if ((def.type === 'weapon' || def.type === 'armor') && def.unlockLevel && player.level >= def.unlockLevel) {
+    if (def.unlockLevel && player.level >= def.unlockLevel) {
       set.add(id);
     }
   }
   unlockedWeapons = [...set];
 }
 
-// --- Pet List Merge Helper (preserves smooth render interpolation & flash timers) ---
+// --- Pet List Merge Helper ---
 function mergePetsList(prevList, nextRawList) {
   const prevMap = new Map();
   for (const p of Array.isArray(prevList) ? prevList : []) {
@@ -639,6 +653,14 @@ function isInvisible() {
 
 function getInvisRemainingSec() {
   return Math.max(0, Math.ceil((invisibleUntil - Date.now()) / 1000));
+}
+
+function isDivineBuffed() {
+  return isLoggedIn && !isDead && !isDying && activeClass.id === 'paladin' && Date.now() < divineBuffUntil;
+}
+
+function getDivineRemainingSec() {
+  return Math.max(0, Math.ceil((divineBuffUntil - Date.now()) / 1000));
 }
 
 function isPoisoned() {
@@ -729,6 +751,7 @@ function countAliveMobs() {
 }
 
 function getSpellColor(kind) {
+  if (kind === 'holy_wave') return '#facc15';
   if (kind === 'fire_bolt') return '#fb923c';
   if (kind === 'water_bolt') return '#38bdf8';
   if (kind === 'storm_bolt') return '#facc15';
@@ -817,6 +840,8 @@ function clearTransientCombatState() {
   lastAttackerAt = 0;
   speedBoostUntil = 0;
   invisibleUntil = 0;
+  divineBuffUntil = 0;
+  paladinSkillReadyAt = 0;
   poisonUntil = 0;
   poisonDps = 0;
   afkElapsedSec = 0;
@@ -883,10 +908,12 @@ function setPingDisplay(ms) {
 }
 
 function ensureInventoryShape(acct) {
+  const palOk = Boolean(acct.paladinUnlocked);
+  const tamOk = Boolean(acct.tamerUnlocked);
   const wizOk = Boolean(acct.wizardUnlocked);
   const archOk = Boolean(acct.archerUnlocked);
-  const tamOk = Boolean(acct.tamerUnlocked);
   let clsId = CLASSES[acct.classId] ? acct.classId : 'basic_swordsman';
+  if (clsId === 'paladin' && !palOk) clsId = 'basic_swordsman';
   if (clsId === 'tamer' && !tamOk) clsId = 'basic_swordsman';
   if (clsId === 'wizard' && !wizOk) clsId = 'basic_swordsman';
   if (clsId === 'archer' && !archOk) clsId = 'basic_swordsman';
@@ -896,15 +923,10 @@ function ensureInventoryShape(acct) {
   const lvl = Math.max(1, Math.floor(Number(acct.level) || 1));
 
   const unlockSet = new Set(
-    (Array.isArray(acct.unlockedWeapons) ? acct.unlockedWeapons : []).filter((id) => {
-      const def = ITEM_DEFS[id];
-      return def && (def.type === 'weapon' || def.type === 'armor');
-    })
+    (Array.isArray(acct.unlockedWeapons) ? acct.unlockedWeapons : []).filter((id) => Boolean(ITEM_DEFS[id]))
   );
   for (const [id, def] of Object.entries(ITEM_DEFS)) {
-    if ((def.type === 'weapon' || def.type === 'armor') && def.unlockLevel && lvl >= def.unlockLevel) {
-      unlockSet.add(id);
-    }
+    if (def.unlockLevel && lvl >= def.unlockLevel) unlockSet.add(id);
   }
 
   if (!Array.isArray(acct.inventory)) {
@@ -915,6 +937,7 @@ function ensureInventoryShape(acct) {
       archerUnlocked: archOk,
       wizardUnlocked: wizOk,
       tamerUnlocked: tamOk,
+      paladinUnlocked: palOk,
       unlockedWeapons: [...unlockSet],
       pets: cleanPets,
       inventory: starter.inventory,
@@ -961,6 +984,7 @@ function ensureInventoryShape(acct) {
     archerUnlocked: archOk,
     wizardUnlocked: wizOk,
     tamerUnlocked: tamOk,
+    paladinUnlocked: palOk,
     unlockedWeapons: [...unlockSet],
     pets: cleanPets,
     inventory: cleanInv,
@@ -1017,6 +1041,7 @@ function saveProgressToProfile() {
     archerUnlocked,
     wizardUnlocked,
     tamerUnlocked,
+    paladinUnlocked,
     unlockedWeapons,
     pets: pets.map((p) => ({
       id: p.id,
@@ -1047,7 +1072,9 @@ function updateHpUI() {
   hpFillEl.style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
   hpFillEl.style.background = isPoisoned()
     ? 'linear-gradient(90deg,#65a30d,#bef264)'
-    : 'linear-gradient(90deg,#16a34a,#4ade80)';
+    : isDivineBuffed()
+      ? 'linear-gradient(90deg,#ca8a04,#fef08a)'
+      : 'linear-gradient(90deg,#16a34a,#4ade80)';
 }
 
 function updateXpUI() {
@@ -1088,26 +1115,71 @@ function updateStatusBadgesUI() {
     invisBadgeEl?.classList.add('hidden');
   }
 
+  const dRem = getDivineRemainingSec();
+  if (dRem > 0 && isLoggedIn && !isDead && !isDying && activeClass.id === 'paladin') {
+    divineBadgeEl?.classList.remove('hidden');
+    if (divineBadgeEl) divineBadgeEl.textContent = `AEGIS +25% DEF: ${dRem}s`;
+  } else {
+    divineBadgeEl?.classList.add('hidden');
+  }
+
   updateServerButtonUI();
   updateDuelBannerUI();
   updateSpectatorUI();
 }
 
+function setCdButtonState(btnEl, state, fillPct, labelText) {
+  if (!btnEl) return;
+  btnEl.dataset.state = state;
+  btnEl.style.setProperty('--cd-fill', `${Math.max(0, Math.min(100, fillPct)).toFixed(1)}%`);
+  const span = btnEl.querySelector('.cd-btn-label');
+  if (span) span.textContent = labelText;
+  else btnEl.textContent = labelText;
+}
+
+// Block button: gray base on cooldown, original blue fills from bottom to top
 function syncBlockButtonUI() {
-  const pct = getShieldReductionPct(player.level);
-  const capTag = pct >= SHIELD_CAP_PCT ? ' MAX' : '';
+  const pct = getShieldReductionPct(player.level, activeClass.id);
+  const cap = activeClass.id === 'paladin' ? PALADIN_SHIELD_CAP_PCT : SHIELD_CAP_PCT;
+  const capTag = pct >= cap ? ' MAX' : '';
   if (player.blockTimer > 0) {
     shieldLabelEl.textContent = `Shield ON (${pct}%): ${player.blockTimer.toFixed(1)}s`;
     shieldLabelEl.style.color = '#38bdf8';
-    if (btnBlock) { btnBlock.dataset.state = 'active'; btnBlock.textContent = `SHD ${player.blockTimer.toFixed(1)}s`; }
+    setCdButtonState(btnBlock, 'active', 100, `SHD ${player.blockTimer.toFixed(1)}s`);
   } else if (player.blockCooldownTimer > 0) {
+    const fillPct = (1 - player.blockCooldownTimer / BLOCK_COOLDOWN_SEC) * 100;
     shieldLabelEl.textContent = `Shield CD: ${player.blockCooldownTimer.toFixed(1)}s`;
     shieldLabelEl.style.color = '#94a3b8';
-    if (btnBlock) { btnBlock.dataset.state = 'cooldown'; btnBlock.textContent = `CD ${player.blockCooldownTimer.toFixed(1)}s`; }
+    setCdButtonState(btnBlock, 'cooldown', fillPct, `CD ${player.blockCooldownTimer.toFixed(1)}s`);
   } else {
     shieldLabelEl.textContent = `Shield: ${pct}%${capTag}`;
-    shieldLabelEl.style.color = '#60a5fa';
-    if (btnBlock) { btnBlock.dataset.state = 'ready'; btnBlock.textContent = 'BLOCK'; }
+    shieldLabelEl.style.color = activeClass.id === 'paladin' ? '#facc15' : '#60a5fa';
+    setCdButtonState(btnBlock, 'ready', 100, 'BLOCK');
+  }
+}
+
+// Paladin Divine Aegis button (right beside Block on mobile, and in HUD on PC): fills bottom-to-top over 30s CD
+function syncPaladinSkillUI() {
+  const isPal = activeClass.id === 'paladin';
+  const showMobile = isPal && touchMode && !isAnyMenuOpen() && !isSpectating;
+  btnPaladinSkill?.classList.toggle('hidden', !showMobile);
+  hudPaladinSkillBtn?.classList.toggle('hidden', !isPal || touchMode);
+  if (!isPal) return;
+
+  const now = Date.now();
+  const buffRem = Math.max(0, (divineBuffUntil - now) / 1000);
+  const cdRem = Math.max(0, (paladinSkillReadyAt - now) / 1000);
+
+  if (buffRem > 0) {
+    setCdButtonState(btnPaladinSkill, 'active', 100, `AEG ${Math.ceil(buffRem)}s`);
+    setCdButtonState(hudPaladinSkillBtn, 'active', 100, `Aegis Active (${Math.ceil(buffRem)}s)`);
+  } else if (cdRem > 0) {
+    const fillPct = (1 - cdRem / PALADIN_SKILL_COOLDOWN_SEC) * 100;
+    setCdButtonState(btnPaladinSkill, 'cooldown', fillPct, `CD ${Math.ceil(cdRem)}s`);
+    setCdButtonState(hudPaladinSkillBtn, 'cooldown', fillPct, `Divine Aegis (${Math.ceil(cdRem)}s)`);
+  } else {
+    setCdButtonState(btnPaladinSkill, 'ready', 100, 'AEGIS');
+    setCdButtonState(hudPaladinSkillBtn, 'ready', 100, 'Divine Aegis (R)');
   }
 }
 
@@ -1353,11 +1425,12 @@ function syncClassModalUI() {
   closeMenuBtn.classList.toggle('hidden', isStarterPick);
   if (!isStarterPick) closeMenuBtn.textContent = classMenuFromLogin ? `Keep ${activeClass.name} (Play)` : 'Close';
   classModalDescEl.textContent = isStarterPick
-    ? 'Start as Basic Swordsman, or unlock Archer, Wizard & Tamer forever!'
-    : 'Unlocked classes stay forever and keep your level & XP. Tamer pets are safely stored when using other classes.';
+    ? 'Start as Basic Swordsman, or unlock Archer, Wizard, Tamer & Paladin forever!'
+    : 'Unlocked classes stay forever and keep your level & XP. Archer (LVL 2) · Wizard (LVL 5) · Tamer (LVL 10) · Paladin (LVL 15).';
   syncLockOverlay(archerLockOverlayEl, archerReqTextEl, archerUnlocked, ARCHER_UNLOCK_LEVEL, ARCHER_UNLOCK_COINS, 'Archer');
   syncLockOverlay(wizardLockOverlayEl, wizardReqTextEl, wizardUnlocked, WIZARD_UNLOCK_LEVEL, WIZARD_UNLOCK_COINS, 'Wizard');
   syncLockOverlay(tamerLockOverlayEl, tamerReqTextEl, tamerUnlocked, TAMER_UNLOCK_LEVEL, TAMER_UNLOCK_COINS, 'Tamer');
+  syncLockOverlay(paladinLockOverlayEl, paladinReqTextEl, paladinUnlocked, PALADIN_UNLOCK_LEVEL, PALADIN_UNLOCK_COINS, 'Paladin');
   document.querySelectorAll('.class-card').forEach((card) => {
     card.classList.toggle('selected', hasChosenClass && card.dataset.class === activeClass.id);
   });
@@ -1689,6 +1762,7 @@ function upsertRemotePlayer(id, rp) {
     webHp: Number(rp.webHp) || 0,
     speedBoosted: Boolean(rp.speedBoosted),
     invisible: Boolean(rp.invisible),
+    divineBuffed: Boolean(rp.divineBuffed),
     poisoned: Boolean(rp.poisoned),
     pets: nextClassId === 'tamer' && Array.isArray(rp.pets)
       ? mergePetsList(prev?.pets, rp.pets)
@@ -1772,7 +1846,8 @@ function publishHitToPlayer(rpId, rp, rawAmount, damageType, hitKind = 'projecti
   const hitId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
   const targetArmorDef = rp?.armorId && ITEM_DEFS[rp.armorId]?.classReq === rp.classId ? ITEM_DEFS[rp.armorId] : NO_ARMOR;
   let estDmg = rawAmount * (1 - (damageType === 'magical' ? targetArmorDef.magicalReduction || 0 : targetArmorDef.physicalReduction || 0));
-  const estBlockedPct = rp?.block ? getShieldReductionPct(rp.level || 1) : 0;
+  if (rp?.divineBuffed) estDmg *= 1 - PALADIN_BUFF_REDUCTION;
+  const estBlockedPct = rp?.block ? getShieldReductionPct(rp.level || 1, rp.classId || '') : 0;
   if (estBlockedPct > 0) estDmg *= 1 - estBlockedPct / 100;
   spawnHitPopups((rp?.renderX ?? rp?.x ?? player.x) + player.w / 2, (rp?.renderY ?? rp?.y ?? player.y) - 8, Math.max(0, Math.round(estDmg * 10) / 10), estBlockedPct, damageType, hitId);
   sendWs({ type: 'hit', hitId, targetId: rpId, amount: rawAmount, damageType, hitKind });
@@ -1848,6 +1923,7 @@ function connectArenaSocket() {
       archerUnlocked,
       wizardUnlocked,
       tamerUnlocked,
+      paladinUnlocked,
       unlockedWeapons,
       pets,
       level: player.level,
@@ -1881,9 +1957,9 @@ function connectArenaSocket() {
         availableQuests = msg.availableQuests;
       }
       mobs.clear();
-      if (msg.serverVersion !== 'v11.1' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v11.2' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v11.1!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v11.2!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
@@ -1939,6 +2015,7 @@ function connectArenaSocket() {
       wasSpawnProtected = false;
       updateHpUI();
       updateStatusBadgesUI();
+      syncPaladinSkillUI();
       refreshCursorState();
       publishPlayerState(true);
       spawnPopup(player.x + player.w / 2, player.y - 46, duelBetAmount > 0 ? `FIGHT! (${duelBetAmount * 2}c POT)` : 'DUEL START! FIGHT!', '#facc15');
@@ -1964,6 +2041,7 @@ function connectArenaSocket() {
       combatUntil = 0;
       updateHpUI();
       updateStatusBadgesUI();
+      syncPaladinSkillUI();
       refreshCursorState();
       publishPlayerState(true);
       const bet = Math.max(0, Math.floor(Number(msg.betAmount) || 0));
@@ -1980,6 +2058,26 @@ function connectArenaSocket() {
           player.y - 48,
           bet > 0 ? `DEFEATED (-${bet}c · Kept all gear & XP)` : `DEFEATED by ${msg.winnerName || 'Opponent'} (Kept all gear)`,
           '#fca5a5'
+        );
+      }
+      return;
+    }
+    if (msg.type === 'paladin_skill_used') {
+      if (!isDead && !isDying) {
+        player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp);
+        divineBuffUntil = Number(msg.buffUntil) || Date.now() + PALADIN_BUFF_DURATION_SEC * 1000;
+        paladinSkillReadyAt = Number(msg.cooldownUntil) || Date.now() + PALADIN_SKILL_COOLDOWN_SEC * 1000;
+        poisonUntil = 0;
+        updateHpUI();
+        updateStatusBadgesUI();
+        syncPaladinSkillUI();
+        spawnBurst(player.x + player.w / 2, player.y + 20, 48, '#fde047');
+        const healAmt = Number(msg.healAmount) || 0;
+        spawnPopup(
+          player.x + player.w / 2,
+          player.y - 48,
+          healAmt > 0 ? `DIVINE AEGIS! +${healAmt} HP · +25% DEF` : 'DIVINE AEGIS! +25% DEF',
+          '#fef08a'
         );
       }
       return;
@@ -2001,12 +2099,10 @@ function connectArenaSocket() {
       if (typeof msg.archerUnlocked === 'boolean') archerUnlocked = msg.archerUnlocked;
       if (typeof msg.wizardUnlocked === 'boolean') wizardUnlocked = msg.wizardUnlocked;
       if (typeof msg.tamerUnlocked === 'boolean') tamerUnlocked = msg.tamerUnlocked;
+      if (typeof msg.paladinUnlocked === 'boolean') paladinUnlocked = msg.paladinUnlocked;
       if (Array.isArray(msg.unlockedWeapons)) {
         const merged = new Set([...unlockedWeapons, ...msg.unlockedWeapons]);
-        unlockedWeapons = [...merged].filter((id) => {
-          const d = ITEM_DEFS[id];
-          return d && (d.type === 'weapon' || d.type === 'armor');
-        });
+        unlockedWeapons = [...merged].filter((id) => Boolean(ITEM_DEFS[id]));
       }
       if (Array.isArray(msg.pets)) pets = mergePetsList(pets, msg.pets);
       if (Number.isFinite(Number(msg.level))) {
@@ -2278,8 +2374,13 @@ function syncAuthStageUI() {
 function syncHudClassInfo() {
   const w = getActiveWeapon();
   classLabelEl.textContent = activeClass.name;
-  weaponLabelEl.textContent = w.isUnarmed ? 'Fists (1 dmg · Equip a weapon!)' : `${w.name} (${w.damage} ${w.damageType === 'magical' ? 'magic' : 'dmg'} · ${w.cooldown}s CD)`;
-  syncClassModalUI(); syncBlockButtonUI(); refreshCursorState();
+  classLabelEl.style.color = activeClass.id === 'paladin' ? '#fde047' : '#38bdf8';
+  weaponLabelEl.textContent = w.isUnarmed
+    ? 'Fists (1 dmg · Equip a weapon!)'
+    : isPaladinWeapon(w)
+      ? `${w.name} (${w.damage}+${w.holyWaveDamage} holy · ${w.cooldown}s CD)`
+      : `${w.name} (${w.damage} ${w.damageType === 'magical' ? 'magic' : 'dmg'} · ${w.cooldown}s CD)`;
+  syncClassModalUI(); syncBlockButtonUI(); syncPaladinSkillUI(); refreshCursorState();
 }
 
 function refreshCursorState() {
@@ -2287,6 +2388,7 @@ function refreshCursorState() {
   const lockedUI = isAnyMenuOpen() || isSpectating;
   document.body.classList.toggle('playing-ranged', !lockedUI && !touchMode && !isMeleeWeapon(w));
   tabletControls.classList.toggle('hidden', !touchMode || lockedUI);
+  syncPaladinSkillUI();
   renderHotbarUI(); renderQuestTrackerUI();
   if (lockedUI) {
     input.up = false; input.down = false; input.left = false; input.right = false; input.attack = false;
@@ -2406,7 +2508,7 @@ function decodeJwtPayload(token) {
 function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   clearTransientCombatState();
   const acct = ensureInventoryShape(rawAcct);
-  profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked);
+  profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked); paladinUnlocked = Boolean(acct.paladinUnlocked);
   unlockedWeapons = Array.isArray(acct.unlockedWeapons) ? [...acct.unlockedWeapons] : [];
   pets = mergePetsList([], acct.pets);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman; hasChosenClass = Boolean(acct.hasChosenClass);
@@ -2441,7 +2543,7 @@ function handleGoogleCredentialResponse(response) {
       passwordHash: existing?.passwordHash || '', passwordSalt: existing?.passwordSalt || '',
       credentialsReady: Boolean(existing?.passwordHash && existing?.username),
       classId: existing?.classId || 'basic_swordsman', hasChosenClass: Boolean(existing?.hasChosenClass),
-      archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked), tamerUnlocked: Boolean(existing?.tamerUnlocked),
+      archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked), tamerUnlocked: Boolean(existing?.tamerUnlocked), paladinUnlocked: Boolean(existing?.paladinUnlocked),
       unlockedWeapons: Array.isArray(existing?.unlockedWeapons) ? existing.unlockedWeapons : [],
       pets: Array.isArray(existing?.pets) ? existing.pets.slice(0, MAX_PETS) : [],
       level: existing?.level || 1, xp: existing?.xp || 0, xpToNext: getXpToNext(existing?.level || 1), coins: ceilCoins(existing?.coins),
@@ -2512,7 +2614,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
   const starter = createStarterInventory('basic_swordsman');
   enterArenaAfterAuth({
     ...pendingGoogleAccount, username: cleanedName, passwordSalt: salt, passwordHash: await hashPassword(password, salt),
-    credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false,
+    credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, paladinUnlocked: false,
     unlockedWeapons: [], pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
     hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(),
   });
@@ -2539,8 +2641,10 @@ document.querySelectorAll('.class-card').forEach((card) => {
     if (id === 'archer' && !archerUnlocked) { if (player.level < ARCHER_UNLOCK_LEVEL || player.coins < ARCHER_UNLOCK_COINS) { setClassMsg(`Archer requires LVL ${ARCHER_UNLOCK_LEVEL} and ${ARCHER_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - ARCHER_UNLOCK_COINS); archerUnlocked = true; }
     if (id === 'wizard' && !wizardUnlocked) { if (player.level < WIZARD_UNLOCK_LEVEL || player.coins < WIZARD_UNLOCK_COINS) { setClassMsg(`Wizard requires LVL ${WIZARD_UNLOCK_LEVEL} and ${WIZARD_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - WIZARD_UNLOCK_COINS); wizardUnlocked = true; }
     if (id === 'tamer' && !tamerUnlocked) { if (player.level < TAMER_UNLOCK_LEVEL || player.coins < TAMER_UNLOCK_COINS) { setClassMsg(`Tamer requires LVL ${TAMER_UNLOCK_LEVEL} and ${TAMER_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - TAMER_UNLOCK_COINS); tamerUnlocked = true; }
+    if (id === 'paladin' && !paladinUnlocked) { if (player.level < PALADIN_UNLOCK_LEVEL || player.coins < PALADIN_UNLOCK_COINS) { setClassMsg(`Paladin requires LVL ${PALADIN_UNLOCK_LEVEL} and ${PALADIN_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - PALADIN_UNLOCK_COINS); paladinUnlocked = true; }
     const prevClassId = activeClass.id, isClassChange = id !== prevClassId;
     activeClass = CLASSES[id]; hasChosenClass = true; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0;
+    if (prevClassId === 'paladin' && id !== 'paladin') divineBuffUntil = 0;
     if (isClassChange || isInitialPick || player.inventory.length === 0) swapStarterGearLocally(prevClassId, id);
     syncMaxHpFromArmor(false); player.hp = player.maxHp;
     sendWs({ type: 'change_class', classId: id, initialPick: isInitialPick });
@@ -2567,7 +2671,7 @@ interactPromptEl.addEventListener('click', () => { if (isAnyMenuOpen() || inActi
 
 respawnBtn.addEventListener('click', () => {
   if (!isLoggedIn || !isDead) return;
-  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; deathMenuEl.classList.add('hidden');
+  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; paladinSkillReadyAt = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; deathMenuEl.classList.add('hidden');
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y; player.vx = 0; player.vy = 0; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; player.blockTimer = 0; player.blockCooldownTimer = 0;
   input.block = false; input.attack = false; aimStickPulled = false; lastAttackerId = ''; lastAttackerName = ''; lastAttackerAt = 0;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
@@ -2580,7 +2684,28 @@ respawnBtn.addEventListener('click', () => {
   spawnPopup(player.x + player.w / 2, player.y - 38, 'RESPAWNED IN TOWN', '#38bdf8');
 });
 
-function triggerBlock() { if (isAnyMenuOpen() || isSpectating || wsKicked || isDead || isDying || player.blockTimer > 0 || player.blockCooldownTimer > 0) return; player.blockTimer = BLOCK_DURATION_SEC; input.block = true; input.attack = false; player.chargeSec = 0; aimStickPulled = false; syncBlockButtonUI(); publishPlayerState(true); }
+function triggerBlock() {
+  if (isAnyMenuOpen() || isSpectating || wsKicked || isDead || isDying || player.blockTimer > 0 || player.blockCooldownTimer > 0) return;
+  player.blockTimer = BLOCK_DURATION_SEC;
+  input.block = true;
+  input.attack = false;
+  player.chargeSec = 0;
+  aimStickPulled = false;
+  syncBlockButtonUI();
+  publishPlayerState(true);
+}
+
+function triggerPaladinSkill() {
+  if (isAnyMenuOpen() || isSpectating || wsKicked || isDead || isDying || activeClass.id !== 'paladin') return;
+  if (Date.now() < paladinSkillReadyAt) {
+    const rem = Math.max(1, Math.ceil((paladinSkillReadyAt - Date.now()) / 1000));
+    spawnPopup(player.x + player.w / 2, player.y - 40, `AEGIS CD: ${rem}s`, '#94a3b8');
+    return;
+  }
+  sendWs({ type: 'paladin_skill' });
+}
+
+hudPaladinSkillBtn?.addEventListener('click', triggerPaladinSkill);
 
 // --- Dual-Stick Touch Controls ---
 function setupTouchJoystick(el, knobEl, onMove, onEnd) {
@@ -2614,6 +2739,7 @@ setupTouchJoystick(document.getElementById('aim-joystick'), document.getElementB
   aimStickPulled = false; touchAimActive = false; input.attack = false; player.chargeSec = 0; player.wasAttackHeld = false;
 });
 if (btnBlock) { btnBlock.addEventListener('touchstart', (e) => { e.preventDefault(); triggerBlock(); }, { passive: false }); btnBlock.addEventListener('mousedown', (e) => { e.preventDefault(); triggerBlock(); }); }
+if (btnPaladinSkill) { btnPaladinSkill.addEventListener('touchstart', (e) => { e.preventDefault(); triggerPaladinSkill(); }, { passive: false }); btnPaladinSkill.addEventListener('mousedown', (e) => { e.preventDefault(); triggerPaladinSkill(); }); }
 
 // --- Popups & Damage ---
 function spawnPopup(x, y, text, color, id = '') {
@@ -2642,7 +2768,7 @@ function startPlayerDeath(killerId, killerName) {
     keptInventory.push(entry);
   }
   const keptIds = new Set(keptInventory.map((i) => i.uid));
-  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
+  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
   player.hp = 0; player.vx = 0; player.vy = 0; player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false; aimStickPulled = false;
   player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
   player.inventory = keptInventory; player.equipped = { weapon: keptIds.has(player.equipped.weapon) ? player.equipped.weapon : null, armor: keptIds.has(player.equipped.armor) ? player.equipped.armor : null }; player.hotbar = player.hotbar.map((uid) => (uid && keptIds.has(uid) ? uid : null));
@@ -2655,9 +2781,14 @@ function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = ''
   if (isDead || isDying || isSpectating) return { finalDamage: 0, blockedPct: 0, died: false };
   if (!inActiveDuel && isPlayerInSafeZone()) return { finalDamage: 0, blockedPct: 0, died: false };
   if (!inActiveDuel && isSpawnProtected()) { spawnPopup(player.x + player.w / 2, player.y - 34, 'SHIELDED', '#38bdf8'); return { finalDamage: 0, blockedPct: 0, died: false }; }
-  const armor = getActiveArmor(); let finalDamage = rawAmount * (1 - (damageType === 'magical' ? armor.magicalReduction || 0 : armor.physicalReduction || 0)); let blockedPct = 0;
-  if (isBlockingNow()) { blockedPct = getShieldReductionPct(player.level); finalDamage *= 1 - blockedPct / 100; }
-  finalDamage = Math.max(0, Math.round(finalDamage * 10) / 10); player.hp = Math.max(0, Math.round((player.hp - finalDamage) * 10) / 10); player.hurtFlashTimer = 0.16;
+  const armor = getActiveArmor();
+  let finalDamage = rawAmount * (1 - (damageType === 'magical' ? armor.magicalReduction || 0 : armor.physicalReduction || 0));
+  if (isDivineBuffed()) finalDamage *= 1 - PALADIN_BUFF_REDUCTION;
+  let blockedPct = 0;
+  if (isBlockingNow()) { blockedPct = getShieldReductionPct(player.level, activeClass.id); finalDamage *= 1 - blockedPct / 100; }
+  finalDamage = Math.max(0, Math.round(finalDamage * 10) / 10);
+  player.hp = Math.max(0, Math.round((player.hp - finalDamage) * 10) / 10);
+  player.hurtFlashTimer = 0.16;
   if (attackerId) { lastAttackerId = attackerId; lastAttackerName = attackerName || 'Opponent'; lastAttackerAt = Date.now(); }
   updateHpUI(); spawnHitPopups(player.x + player.w / 2, player.y - 36, finalDamage, blockedPct, damageType);
   if (player.hp <= 0) {
@@ -2702,6 +2833,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { setClassMenuOpen(!classMenuOpen, false); return; }
   if (!authOpen && !classMenuOpen && !storeMenuOpen && !questMenuOpen && !serverMenuOpen && !duelModal.isOpen() && isLoggedIn && !isDead && !isDying && hasChosenClass && /^Digit[1-5]$/.test(e.code)) { activateHotbarSlot(Number(e.code.slice(5)) - 1); return; }
   if (isAnyMenuOpen()) return;
+  if (e.code === 'KeyR' && activeClass.id === 'paladin') { triggerPaladinSkill(); return; }
   if (keyMap[e.code]) input[keyMap[e.code]] = true;
   if (e.code === 'Space') { e.preventDefault(); input.attack = true; }
   if (e.code === 'KeyH') showHitboxes = !showHitboxes;
@@ -2740,6 +2872,32 @@ function getObstacleBoxes() {
 function getSolidBoxes() { return [...getObstacleBoxes(), getHitbox(dummy)]; }
 function getAttackBox() { const cx = player.x + player.w / 2, cy = player.y + player.h / 2, r = getActiveWeapon().range, angle = getSwordsmanAngle({ facing: player.facing, aimAngle: player.aimAngle, useAimAngle: touchMode && hasTouchAimed }); return { x: cx + Math.cos(angle) * (r * 0.52) - 24, y: cy + Math.sin(angle) * (r * 0.52) - 24, w: 48, h: 48 }; }
 function getShotAngle() { return touchMode && hasTouchAimed ? touchAimAngle : player.aimAngle; }
+
+function fireHolyWave(w) {
+  if (!isPaladinWeapon(w) || isDead || isDying || isBlockingNow() || isSpectating) return;
+  if (!inActiveDuel && (isSpawnProtected() || isPlayerInSafeZone())) return;
+  const ang = getSwordsmanAngle({ facing: player.facing, aimAngle: player.aimAngle, useAimAngle: touchMode && hasTouchAimed });
+  const proj = {
+    kind: 'holy_wave',
+    inDuel: inActiveDuel,
+    x: player.x + player.w / 2 + Math.cos(ang) * 18,
+    y: player.y + 20 + Math.sin(ang) * 18,
+    vx: Math.cos(ang) * 345,
+    vy: Math.sin(ang) * 345,
+    angle: ang,
+    damage: w.holyWaveDamage || 3.5,
+    damageType: 'magical',
+    radius: 11,
+    splashRadius: 0,
+    pierceLeft: 2,
+    hitMobIds: [],
+    hitPetIds: [],
+    traveled: 0,
+    maxDist: w.holyWaveRange || 180,
+  };
+  projectiles.push(proj);
+  publishProjectile(proj);
+}
 
 function fireArrow(chargeSec) {
   const w = getActiveWeapon(); if (!isBowWeapon(w) || isDead || isDying || isBlockingNow() || isSpectating || (!inActiveDuel && (isSpawnProtected() || isPlayerInSafeZone()))) return;
@@ -2823,7 +2981,7 @@ function updateProjectiles(dt, shieldedNow) {
             const r = (MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E).radius;
             if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (rpet.renderX ?? rpet.x) - r, y: (rpet.renderY ?? rpet.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
               publishPetHit(rpId, rpet, pr.damage, pr.damageType, 'projectile');
-              if (isSpell) { triggerSpellSplash(pr, '', '', rpet.id); removeProj = true; break; }
+              if (isSpell && pr.splashRadius) { triggerSpellSplash(pr, '', '', rpet.id); removeProj = true; break; }
               if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitPetIds) pr.hitPetIds = []; pr.hitPetIds.push(rpet.id); spawnPopup(rpet.renderX ?? rpet.x, (rpet.renderY ?? rpet.y) - 38, 'PIERCE!', '#facc15'); }
               else { removeProj = true; break; }
             }
@@ -2839,8 +2997,8 @@ function updateProjectiles(dt, shieldedNow) {
           const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius;
           if (segmentIntersectsRect(prevX, prevY, pr.x, pr.y, expandRect({ x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 }, pr.radius))) {
             publishMobHit(m, pr.damage, pr.damageType, 'projectile');
-            if (isSpell) { triggerSpellSplash(pr, m.id, '', ''); removeProj = true; break; }
-            if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitMobIds) pr.hitMobIds = []; pr.hitMobIds.push(m.id); spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 38, 'PIERCE!', '#facc15'); }
+            if (isSpell && pr.splashRadius) { triggerSpellSplash(pr, m.id, '', ''); removeProj = true; break; }
+            if ((pr.pierceLeft || 0) > 0) { pr.pierceLeft -= 1; if (!pr.hitMobIds) pr.hitMobIds = []; pr.hitMobIds.push(m.id); spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 38, pr.kind === 'holy_wave' ? 'HOLY!' : 'PIERCE!', '#facc15'); }
             else { removeProj = true; break; }
           }
         }
@@ -2897,6 +3055,10 @@ function update(dt) {
     invisibleUntil = 0;
     spawnPopup(player.x + player.w / 2, player.y - 44, 'INVISIBILITY ENDED', '#cbd5e1');
   }
+  if (divineBuffUntil > 0 && Date.now() >= divineBuffUntil) {
+    divineBuffUntil = 0;
+    updateHpUI();
+  }
 
   if (
     arenaBusy &&
@@ -2914,6 +3076,7 @@ function update(dt) {
   }
 
   updateStatusBadgesUI();
+  syncPaladinSkillUI();
   questCountdownTimer += dt;
   if (questCountdownTimer >= 1) {
     questCountdownTimer = 0;
@@ -2990,6 +3153,7 @@ function update(dt) {
   else if (isBlockingNow()) { cdLabelEl.textContent = 'Attack Locked (Shield)'; cdLabelEl.style.color = '#60a5fa'; }
   else if (player.cooldownTimer > 0) { cdLabelEl.textContent = `Cooldown: ${player.cooldownTimer.toFixed(1)}s`; cdLabelEl.style.color = '#fb7185'; }
   else if (isBowWeapon(w) && player.chargeSec > 0) { const maxC = w.maxChargeSec || 2.5; cdLabelEl.textContent = player.chargeSec >= maxC ? 'MAX CHARGE (+20%)' : `Charging: ${player.chargeSec.toFixed(1)}s (+${Math.round(player.chargeSec * 8)}%)`; cdLabelEl.style.color = player.chargeSec >= maxC ? '#f87171' : player.chargeSec / maxC >= 0.42 ? '#facc15' : '#4ade80'; }
+  else if (isDivineBuffed()) { cdLabelEl.textContent = `AEGIS +25% DEF: ${getDivineRemainingSec()}s`; cdLabelEl.style.color = '#fef08a'; }
   else if (isInvisible()) { cdLabelEl.textContent = `INVISIBLE: ${getInvisRemainingSec()}s`; cdLabelEl.style.color = '#c4b5fd'; }
   else if (isSpeedBoosted()) { cdLabelEl.textContent = `SPEED +35%: ${Math.ceil((speedBoostUntil - Date.now()) / 1000)}s`; cdLabelEl.style.color = '#38bdf8'; }
   else { cdLabelEl.textContent = inActiveDuel ? 'DUEL READY' : 'Ready'; cdLabelEl.style.color = inActiveDuel ? '#fde047' : '#4ade80'; }
@@ -2997,7 +3161,13 @@ function update(dt) {
   const canAttack = (inActiveDuel || (!inSafeZone && !shieldedNow)) && !isBlockingNow() && !isDead && !isDying;
   if (canAttack) {
     if (isMeleeWeapon(w)) {
-      if (input.attack && player.swingTimer <= 0 && player.cooldownTimer <= 0) { player.swingTimer = 0.2; player.cooldownTimer = w.cooldown; player.hitAppliedThisSwing = false; publishPlayerState(true); }
+      if (input.attack && player.swingTimer <= 0 && player.cooldownTimer <= 0) {
+        player.swingTimer = 0.2;
+        player.cooldownTimer = w.cooldown;
+        player.hitAppliedThisSwing = false;
+        if (isPaladinWeapon(w) && player.webHp <= 0) fireHolyWave(w);
+        publishPlayerState(true);
+      }
       if (player.swingTimer > 0) {
         if (!player.hitAppliedThisSwing) {
           if (player.webHp > 0) { damageOwnWeb(w.damage); player.hitAppliedThisSwing = true; }
@@ -3073,7 +3243,7 @@ function render(nowMs, dt) {
     nearShop, nearQuestMaster, hasActiveQuest: Boolean(activeQuest), questReady: isActiveQuestReady(),
     activeClass, activeWeapon, equippedWeaponId: eqW ? eqW.itemId : null, equippedArmorId: eqA ? eqA.itemId : null,
     isBlockingNow: isBlockingNow(), isSpawnProtected: isSpawnProtected(), speedBoosted: isSpeedBoosted(),
-    invisible: isInvisible(), poisoned: isPoisoned(), drinkAnim,
+    invisible: isInvisible(), divineBuffed: isDivineBuffed(), poisoned: isPoisoned(), drinkAnim,
     inSafeZone: isPlayerInSafeZone(), inAfkZone: inAfk,
     afkProgress: Math.min(1, afkElapsedSec / AFK_COIN_INTERVAL_SEC),
     afkRemainingSec: Math.max(0, AFK_COIN_INTERVAL_SEC - afkElapsedSec),
@@ -3103,6 +3273,7 @@ if (profile) {
   archerUnlocked = Boolean(profile.archerUnlocked);
   wizardUnlocked = Boolean(profile.wizardUnlocked);
   tamerUnlocked = Boolean(profile.tamerUnlocked);
+  paladinUnlocked = Boolean(profile.paladinUnlocked);
   unlockedWeapons = Array.isArray(profile.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
   pets = mergePetsList([], profile.pets);
   activeClass = CLASSES[profile.classId] || CLASSES.basic_swordsman;

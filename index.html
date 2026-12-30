@@ -28,6 +28,7 @@
       <div id="combat-badge" class="combat-badge hidden">Combat: 15s</div>
       <div id="poison-badge" class="poison-badge hidden">POISONED: 6s</div>
       <div id="invis-badge" class="invis-badge hidden">INVISIBLE: 30s</div>
+      <div id="divine-badge" class="divine-badge hidden">AEGIS +25% DEF: 6s</div>
     </div>
 
     <!-- Live Duel Top-Center Banner -->
@@ -421,16 +422,51 @@
               <h3>Tamer</h3>
               <span class="role-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7;">SUMMON</span>
             </div>
-            <p class="class-desc">Command up to 5 tamed mobs! Staff has low dmg; pets fight for you.</p>
+            <p class="class-desc">Command up to 5 tamed mobs! Higher mobs tameable (&lt;50%).</p>
             <div class="class-specs">
-              <div><strong>Weapon:</strong> Basic Tamer Staff (2.0 dmg · 50% [E] Slime)</div>
-              <div><strong>Max Pets:</strong> 5 (Permadeath · Untame anytime)</div>
+              <div><strong>Weapon:</strong> Basic Tamer Staff (50% [E] Slime · 12-34% higher)</div>
+              <div><strong>Max Pets:</strong> 5 (Stored safely when off-class)</div>
               <div><strong>Unlock:</strong> LVL 10 &amp; 1000 Coins (Forever)</div>
             </div>
             <div class="stat-bars">
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:82%;"></div></div></div>
               <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:35%;"></div></div></div>
               <div class="stat-row"><span>PET</span><div class="stat-track"><div class="stat-fill" style="width:100%; background:#34d399;"></div></div></div>
+            </div>
+          </button>
+
+          <button type="button" id="paladin-class-card" class="class-card" data-class="paladin">
+            <span class="selected-badge">SELECTED</span>
+            <div id="paladin-lock-overlay" class="wizard-lock-overlay hidden">
+              <span class="wizard-lock-title">LOCKED</span>
+              <span id="paladin-req-text" class="wizard-req-text">Requires LVL 15 &amp; 1500 Coins</span>
+            </div>
+            <div class="class-icon paladin-icon">
+              <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+                <rect x="21" y="10" width="20" height="17" rx="6" fill="#cbd5e1" stroke="#facc15" stroke-width="2" />
+                <rect x="24" y="17" width="14" height="4" fill="#1e293b" />
+                <rect x="29" y="6" width="4" height="7" fill="#facc15" />
+                <rect x="18" y="28" width="26" height="24" rx="5" fill="#e2e8f0" stroke="#ca8a04" stroke-width="2" />
+                <rect x="29" y="31" width="4" height="18" fill="#facc15" />
+                <rect x="23" y="36" width="16" height="4" fill="#facc15" />
+                <rect x="47" y="14" width="4" height="34" rx="1" fill="#78350f" />
+                <circle cx="49" cy="14" r="6" fill="#facc15" stroke="#fef9c3" stroke-width="2" />
+              </svg>
+            </div>
+            <div class="class-card-top">
+              <h3>Paladin</h3>
+              <span class="role-pill holy">HOLY</span>
+            </div>
+            <p class="class-desc">Holy melee + piercing light waves, healing &amp; defensive aura.</p>
+            <div class="class-specs">
+              <div><strong>Combat:</strong> Melee + Holy Wave · 40% max shield</div>
+              <div><strong>Skill (R):</strong> Divine Aegis (Heal 30% + 25% DEF · 30s CD)</div>
+              <div><strong>Unlock:</strong> LVL 15 &amp; 1500 Coins (Forever)</div>
+            </div>
+            <div class="stat-bars">
+              <div class="stat-row"><span>DEF</span><div class="stat-track"><div class="stat-fill" style="width:100%; background:#facc15;"></div></div></div>
+              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:94%; background:#fde047;"></div></div></div>
+              <div class="stat-row"><span>HEAL</span><div class="stat-track"><div class="stat-fill" style="width:90%; background:#4ade80;"></div></div></div>
             </div>
           </button>
         </div>
@@ -444,7 +480,14 @@
       <div id="move-joystick" class="joystick move-joystick">
         <div id="move-joystick-knob" class="joystick-knob"></div>
       </div>
-      <button type="button" id="btn-block" class="hud-btn touch-block-btn" data-state="ready">BLOCK</button>
+      <div class="touch-action-row">
+        <button type="button" id="btn-block" class="hud-btn touch-block-btn cd-fill-btn" data-state="ready" style="--cd-fill:100%;">
+          <span class="cd-btn-label">BLOCK</span>
+        </button>
+        <button type="button" id="btn-paladin-skill" class="hud-btn touch-skill-btn cd-fill-btn hidden" data-state="ready" style="--cd-fill:100%;">
+          <span class="cd-btn-label">AEGIS</span>
+        </button>
+      </div>
       <div id="aim-joystick" class="joystick aim-joystick">
         <div id="aim-joystick-knob" class="joystick-knob"></div>
       </div>

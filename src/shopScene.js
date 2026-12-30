@@ -1,7 +1,6 @@
 import { ITEM_DEFS, MAX_BAG_ITEMS, getShopStockSorted, isGearUnlocked } from './gameData.js';
 import { px } from './renderWorldObjects.js';
 
-// Virtual low-res 1st-person pixel-art canvas (scales crisply at 16:9 on both PC & mobile)
 const SCENE_W = 320;
 const SCENE_H = 180;
 const SHELF_Y = 86;
@@ -13,7 +12,6 @@ offCanvas.height = SCENE_H;
 const octx = offCanvas.getContext('2d');
 octx.imageSmoothingEnabled = false;
 
-// --- High-detail 1st-person Shopkeeper Portraits behind the wooden counter ---
 function drawFirstPersonKeeper(c, cx, cy, kind, timeSec, talking) {
   const bob = Math.round(Math.sin(timeSec * 2.8) * 1.4);
   const blink = Math.sin(timeSec * 0.9 + 0.4) > 0.96;
@@ -118,7 +116,6 @@ function drawPixelPadlock(c, cx, cy) {
   px(c, cx - 1, cy + 3, 2, 3, '#0f172a');
 }
 
-// --- High-detail pixel-art item renderer with 3D turntable spin ---
 function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked, isOwned, timeSec) {
   const def = ITEM_DEFS[itemId];
   if (!def) return;
@@ -161,7 +158,6 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
     const isSpd = itemId === 'speed_potion';
     const isInv = itemId === 'invisibility_potion';
     if (isInv) {
-      // Shimmering semi-translucent stealth flask
       const pulse = 0.65 + Math.sin(timeSec * 5) * 0.2;
       c.globalAlpha = (isLocked ? 0.42 : 1) * pulse;
       px(c, -10 + edgeShift, -4, 20, 20, '#1e1b4b');
@@ -190,6 +186,36 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
         px(c, 0, 5, 3, 5, '#fef08a');
       }
     }
+  } else if (itemId === 'radiant_hammer' || itemId === 'initiate_mace') {
+    const isHammer = itemId === 'radiant_hammer';
+    px(c, -3 + edgeShift, -10, 6, 30, '#0f172a');
+    px(c, -2, -8, 4, 26, '#78350f');
+    px(c, -1, -8, 2, 26, '#b45309');
+    if (isHammer) {
+      px(c, -14 + edgeShift, -24, 28, 14, '#0f172a');
+      px(c, -13, -23, 26, 12, '#d97706');
+      px(c, -11, -21, 22, 8, '#facc15');
+      px(c, -4, -22, 8, 10, '#fef9c3');
+    } else {
+      px(c, -9 + edgeShift, -24, 18, 16, '#0f172a');
+      px(c, -8, -23, 16, 14, '#ca8a04');
+      px(c, -6, -21, 12, 10, '#fde047');
+      px(c, -3, -19, 6, 6, '#ffffff');
+    }
+    px(c, -4, 16, 8, 4, '#facc15');
+  } else if (itemId === 'consecrated_blade' || itemId === 'seraphim_greatsword') {
+    const isSeraph = itemId === 'seraphim_greatsword';
+    const wBlade = isSeraph ? 10 : 8;
+    px(c, -wBlade / 2 + edgeShift, -26, wBlade, 31, '#0f172a');
+    px(c, -2, -28, 4, 4, '#ffffff');
+    px(c, -wBlade / 2 + 1, -24, wBlade - 2, 27, '#eab308');
+    px(c, -wBlade / 2 + 2, -24, wBlade - 4, 26, '#fef08a');
+    px(c, -1, -23, 2, 24, '#ffffff');
+    px(c, isSeraph ? -14 : -11, 2, isSeraph ? 28 : 22, 6, '#0f172a');
+    px(c, isSeraph ? -13 : -10, 3, isSeraph ? 26 : 20, 4, '#facc15');
+    px(c, -2, 3, 4, 4, '#38bdf8');
+    px(c, -3, 8, 6, 9, '#f8fafc');
+    px(c, -4, 16, 8, 4, '#facc15');
   } else if (itemId.includes('sword') || itemId === 'obsidian_blade') {
     const isObs = itemId === 'obsidian_blade';
     const isIron = itemId === 'iron_sword';
@@ -257,16 +283,19 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
   } else {
     const trim = def.color || '#e2e8f0';
     const bodyCol =
-      itemId === 'dragonscale_plate' ? '#991b1b'
-        : itemId === 'shadowleaf_mantle' ? '#065f46'
-          : itemId === 'celestial_robe' ? '#0369a1'
-            : itemId === 'overlord_regalia' ? '#881337'
-              : itemId === 'knight_plate' ? '#94a3b8'
-                : itemId === 'archmage_vestment' ? '#6b21a8'
-                  : itemId === 'alpha_harness' ? '#b45309'
-                    : itemId === 'stalker_hide' ? '#064e3b'
-                      : itemId === 'windstrider_cloak' ? '#0f766e'
-                        : '#334155';
+      itemId === 'seraph_plate' ? '#e2e8f0'
+        : itemId === 'crusader_aegis' ? '#cbd5e1'
+          : itemId === 'templar_cuirass' ? '#94a3b8'
+            : itemId === 'dragonscale_plate' ? '#991b1b'
+              : itemId === 'shadowleaf_mantle' ? '#065f46'
+                : itemId === 'celestial_robe' ? '#0369a1'
+                  : itemId === 'overlord_regalia' ? '#881337'
+                    : itemId === 'knight_plate' ? '#94a3b8'
+                      : itemId === 'archmage_vestment' ? '#6b21a8'
+                        : itemId === 'alpha_harness' ? '#b45309'
+                          : itemId === 'stalker_hide' ? '#064e3b'
+                            : itemId === 'windstrider_cloak' ? '#0f766e'
+                              : '#334155';
 
     px(c, -15 + edgeShift, -16, 30, 32, '#0f172a');
     px(c, -18, -16, 9, 10, '#0f172a');
@@ -440,7 +469,6 @@ export function createShopSceneController(opts) {
 
   function isItemLocked(def) {
     if (!def || !def.unlockLevel) return false;
-    if (def.type !== 'weapon' && def.type !== 'armor') return false;
     return !isGearUnlocked(def.id, getPlayerLevel(), getUnlocks());
   }
 
