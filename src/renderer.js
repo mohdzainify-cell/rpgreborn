@@ -55,6 +55,50 @@ const pixelCanvas = document.createElement('canvas');
 const pctx = pixelCanvas.getContext('2d');
 pctx.imageSmoothingEnabled = false;
 
+// Shrinking transparent red Arena storm border (visible to both fighters and spectators)
+function drawArenaRedBorder(c, arena, border, timeSec) {
+  if (!border || !border.active || !(border.stage > 0) || !border.safeRect) return;
+
+  const ix = arena.x + 18;
+  const iy = arena.y + 18;
+  const iw = arena.w - 36;
+  const ih = arena.h - 36;
+  const ir = ix + iw;
+  const ib = iy + ih;
+
+  const sr = border.safeRect;
+  const sMinX = Math.max(ix, Math.min(ir, sr.minX));
+  const sMaxX = Math.max(sMinX, Math.min(ir, sr.maxX));
+  const sMinY = Math.max(iy, Math.min(ib, sr.minY));
+  const sMaxY = Math.max(sMinY, Math.min(ib, sr.maxY));
+
+  const pulse = 0.34 + Math.sin(timeSec * 5.2) * 0.06;
+  const fillCol = `rgba(220, 38, 38, ${pulse.toFixed(3)})`;
+
+  // Top red danger strip
+  if (sMinY > iy) px(c, ix, iy, iw, sMinY - iy, fillCol);
+  // Bottom red danger strip
+  if (ib > sMaxY) px(c, ix, sMaxY, iw, ib - sMaxY, fillCol);
+  // Left middle red strip
+  if (sMinX > ix && sMaxY > sMinY) px(c, ix, sMinY, sMinX - ix, sMaxY - sMinY, fillCol);
+  // Right middle red strip
+  if (ir > sMaxX && sMaxY > sMinY) px(c, sMaxX, sMinY, ir - sMaxX, sMaxY - sMinY, fillCol);
+
+  // Glowing inner safe boundary outline
+  if (sMaxX > sMinX && sMaxY > sMinY) {
+    const sw = sMaxX - sMinX;
+    const sh = sMaxY - sMinY;
+    c.save();
+    c.strokeStyle = 'rgba(239, 68, 68, 0.95)';
+    c.lineWidth = 3;
+    c.strokeRect(Math.round(sMinX), Math.round(sMinY), Math.round(sw), Math.round(sh));
+    c.strokeStyle = 'rgba(254, 202, 202, 0.85)';
+    c.lineWidth = 1;
+    c.strokeRect(Math.round(sMinX) + 1, Math.round(sMinY) + 1, Math.round(sw) - 2, Math.round(sh) - 2);
+    c.restore();
+  }
+}
+
 // Golden holy aura drawn around Paladins while Divine Aegis (+25% defense) is active
 function drawDivineAura(c, cx, cy, timeSec) {
   const pulseR = 20 + Math.sin(timeSec * 7) * 2.2;
@@ -439,6 +483,7 @@ function drawFloatingSign(ctx, sx, sy, text, borderCol, textCol, minW = 100) {
 
 export function renderWorld(ctx, canvas, state, nowMs) {
   const timeSec = nowMs / 1000;
+  const wallNow = Date.now();
   const localPetsActive = state.activeClass?.id === 'tamer';
 
   const cssW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
@@ -682,6 +727,11 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       pctx.lineWidth = 3;
       pctx.strokeRect(Math.round(b.x - r), Math.round(b.y - r), r * 2, r * 2);
     }
+
+    // Draw shrinking red transparent Arena border over the fight so fighters & spectators see it clearly
+    if (state.arenaBusy && state.arenaBorder) {
+      drawArenaRedBorder(pctx, ARENA_ZONE, state.arenaBorder, timeSec);
+    }
   }
 
   pctx.restore();
@@ -691,7 +741,29 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   ctx.fillRect(0, 0, cssW, cssH);
   ctx.drawImage(pixelCanvas, 0, 0, bufW, bufH, 0, 0, bufW * screenScale, bufH * screenScale);
 
-  if (state.isLoggedIn && state.poisoned && !state.isDead && !state.isDying) {
+  // Screen-edge warning vignettes (Arena Red Border Burn > Poison > Divine Aegis > Invisibility)
+  const inRedStorm = Boolean(
+    state.isLoggedIn &&
+      state.inActiveDuel &&
+      !state.isDead &&
+      !state.isDying &&
+      state.arenaBorder?.active &&
+      state.arenaBorder.stage > 0 &&
+      state.arenaBorder.safeRect &&
+      (state.player.x + 16 < state.arenaBorder.safeRect.minX ||
+        state.player.x + 16 > state.arenaBorder.safeRect.maxX ||
+        state.player.y + 20 < state.arenaBorder.safeRect.minY ||
+        state.player.y + 20 > state.arenaBorder.safeRect.maxY)
+  );
+
+  if (inRedStorm) {
+    const pulse = 0.28 + Math.sin(timeSec * 8) * 0.08;
+    const grad = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.25, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.7);
+    grad.addColorStop(0, 'rgba(220, 38, 38, 0)');
+    grad.addColorStop(1, `rgba(220, 38, 38, ${pulse.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, cssW, cssH);
+  } else if (state.isLoggedIn && state.poisoned && !state.isDead && !state.isDying) {
     const pulse = 0.22 + Math.sin(timeSec * 6) * 0.08;
     const grad = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.28, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.7);
     grad.addColorStop(0, 'rgba(132, 204, 22, 0)');
@@ -736,20 +808,30 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
     const arX = toScreenX(ARENA_ZONE.x + ARENA_ZONE.w / 2);
     const arY = toScreenY(ARENA_ZONE.y - 10);
-    if (arX >= -140 && arX <= cssW + 140 && arY >= -40 && arY <= cssH + 40) {
-      const arenaText = isSpectating
-        ? 'TOP VIEW · SPECTATING'
-        : state.arenaBusy
-          ? 'DUEL ARENA · LIVE FIGHT'
-          : 'DUEL ARENA · KEEP GEAR';
+    if (arX >= -160 && arX <= cssW + 160 && arY >= -40 && arY <= cssH + 40) {
+      const b = state.arenaBorder;
+      const shrinkSec = b?.active && b.nextShrinkAt ? Math.max(0, Math.ceil((b.nextShrinkAt - wallNow) / 1000)) : 0;
+      let arenaText = 'DUEL ARENA · KEEP GEAR';
+      if (state.arenaBusy && b?.active) {
+        const prefix = isSpectating ? 'SPECTATING · ' : '';
+        arenaText =
+          b.stage > 0
+            ? `${prefix}RED BORDER LVL ${b.stage} (${b.dps}/s) · SHRINK ${shrinkSec}s`
+            : `${prefix}LIVE FIGHT · BORDER IN ${shrinkSec}s`;
+      } else if (isSpectating) {
+        arenaText = 'TOP VIEW · SPECTATING';
+      } else if (state.arenaBusy) {
+        arenaText = 'DUEL ARENA · LIVE FIGHT';
+      }
+      const isStorm = Boolean(state.arenaBusy && b?.stage > 0);
       drawFloatingSign(
         ctx,
         arX,
         arY,
         arenaText,
-        isSpectating ? '#38bdf8' : state.arenaBusy ? '#f87171' : '#facc15',
-        isSpectating ? '#bae6fd' : state.arenaBusy ? '#fecaca' : '#fde047',
-        160
+        isStorm ? '#ef4444' : isSpectating ? '#38bdf8' : state.arenaBusy ? '#f87171' : '#facc15',
+        isStorm ? '#fecaca' : isSpectating ? '#bae6fd' : state.arenaBusy ? '#fecaca' : '#fde047',
+        175
       );
     }
 
@@ -922,7 +1004,12 @@ export function renderMinimap(mctx, mCanvas, state) {
   mctx.fillStyle = 'rgba(74, 222, 128, 0.26)';
   mctx.fillRect(Math.round(SAFE_ZONE.x * sx), Math.round(SAFE_ZONE.y * sy), Math.round(SAFE_ZONE.w * sx), Math.round(SAFE_ZONE.h * sy));
 
-  mctx.fillStyle = state.arenaBusy ? 'rgba(239, 68, 68, 0.72)' : 'rgba(217, 119, 6, 0.62)';
+  mctx.fillStyle =
+    state.arenaBusy && state.arenaBorder?.stage > 0
+      ? 'rgba(220, 38, 38, 0.9)'
+      : state.arenaBusy
+        ? 'rgba(239, 68, 68, 0.72)'
+        : 'rgba(217, 119, 6, 0.62)';
   mctx.fillRect(
     Math.round(ARENA_ZONE.x * sx),
     Math.round(ARENA_ZONE.y * sy),
