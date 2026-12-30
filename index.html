@@ -11,19 +11,27 @@
     <div id="app"></div>
 
     <div class="top-left-hud">
-      <div class="minimap-frame">
-        <canvas id="minimap-canvas" width="144" height="94"></canvas>
+      <div id="minimap-frame" class="minimap-frame clickable" title="Click or press M for Fullscreen World Map">
+        <canvas id="minimap-canvas" width="156" height="104"></canvas>
         <span id="zone-label" class="zone-label">SAFE TOWN</span>
+        <span class="map-expand-hint">MAP (M)</span>
       </div>
       <div id="mp-status" class="mp-status"></div>
       <div class="top-left-btn-row">
         <button type="button" id="open-inv-btn" class="hud-btn top-inv-btn">
-          Inventory <span class="key-hint">(E)</span>
+          Bag <span class="key-hint">(E)</span>
+        </button>
+        <button type="button" id="open-social-btn" class="hud-btn top-inv-btn">
+          Social <span class="key-hint">(O)</span>
+        </button>
+        <button type="button" id="open-market-btn" class="hud-btn top-inv-btn">
+          Market <span class="key-hint">(B)</span>
         </button>
         <button type="button" id="open-server-btn" class="hud-btn top-inv-btn server-btn">
           Server 1
         </button>
       </div>
+      <div id="biome-tracker" class="biome-tracker hidden"></div>
       <div id="quest-tracker" class="quest-tracker hidden"></div>
       <div id="combat-badge" class="combat-badge hidden">Combat: 15s</div>
       <div id="poison-badge" class="poison-badge hidden">POISONED: 6s</div>
@@ -32,13 +40,11 @@
       <div id="shadow-badge" class="shadow-badge hidden">SHADOW STEP: 5s</div>
     </div>
 
-    <!-- Live Duel Top-Center Banner -->
     <div id="duel-live-banner" class="duel-live-banner hidden">
       <span id="duel-live-text">DUEL LIVE</span>
       <button type="button" id="duel-forfeit-btn" class="duel-forfeit-btn">Forfeit</button>
     </div>
 
-    <!-- Arena Spectator Mode Banner & Leave Button -->
     <div id="spectator-banner" class="spectator-banner hidden">
       <span id="spectator-text">SPECTATING ARENA MATCH</span>
       <button type="button" id="leave-spectator-btn" class="leave-spectator-btn">Leave Spectator</button>
@@ -100,16 +106,13 @@
     <div id="duel-menu" class="modal-backdrop hidden">
       <div class="modal-card duel-modal">
         <div id="duel-banner" class="duel-banner">DUEL CHALLENGE</div>
-
         <div class="duel-fighters-row">
           <div id="duel-p1-card" class="duel-fighter-card">
             <div class="duel-card-top">
               <span id="duel-p1-name" class="duel-fighter-name">Player 1</span>
               <span id="duel-p1-tag" class="duel-role-tag me">YOU</span>
             </div>
-            <div class="duel-preview-wrap">
-              <canvas id="duel-p1-canvas" width="128" height="128"></canvas>
-            </div>
+            <div class="duel-preview-wrap"><canvas id="duel-p1-canvas" width="128" height="128"></canvas></div>
             <div id="duel-p1-meta" class="duel-fighter-meta">Swordsman · LVL 1 · 100 HP</div>
             <div id="duel-p1-gear" class="duel-fighter-gear">Wooden Sword | Leather</div>
             <div class="duel-card-foot">
@@ -117,17 +120,13 @@
               <span id="duel-p1-status" class="duel-ready-pill">NOT READY</span>
             </div>
           </div>
-
           <div class="duel-vs-badge">VS</div>
-
           <div id="duel-p2-card" class="duel-fighter-card">
             <div class="duel-card-top">
               <span id="duel-p2-name" class="duel-fighter-name">Player 2</span>
               <span id="duel-p2-tag" class="duel-role-tag opp">OPPONENT</span>
             </div>
-            <div class="duel-preview-wrap">
-              <canvas id="duel-p2-canvas" width="128" height="128"></canvas>
-            </div>
+            <div class="duel-preview-wrap"><canvas id="duel-p2-canvas" width="128" height="128"></canvas></div>
             <div id="duel-p2-meta" class="duel-fighter-meta">Swordsman · LVL 1 · 100 HP</div>
             <div id="duel-p2-gear" class="duel-fighter-gear">Wooden Sword | Leather</div>
             <div class="duel-card-foot">
@@ -136,12 +135,8 @@
             </div>
           </div>
         </div>
-
         <div class="duel-bet-section">
-          <button type="button" id="duel-bet-toggle" class="duel-bet-toggle-btn">
-            Betting Mode: OFF (Click to Bet)
-          </button>
-
+          <button type="button" id="duel-bet-toggle" class="duel-bet-toggle-btn">Betting Mode: OFF (Click to Bet)</button>
           <div id="duel-bet-controls" class="duel-bet-controls hidden">
             <div class="duel-bet-input-row">
               <label for="duel-bet-input">Wager (Coins each):</label>
@@ -150,14 +145,9 @@
             </div>
             <div id="duel-bet-presets" class="duel-bet-presets"></div>
           </div>
-
-          <p id="duel-bet-summary" class="duel-bet-summary">
-            Friendly Duel (0 Coins) · Winner gets glory, loser keeps all items &amp; XP!
-          </p>
+          <p id="duel-bet-summary" class="duel-bet-summary">Friendly Duel (0 Coins) · Winner gets glory, loser keeps all items &amp; XP!</p>
         </div>
-
         <p id="duel-msg" class="inv-msg" style="text-align:center; margin:6px 0;"></p>
-
         <div class="hud-row">
           <button type="button" id="duel-ready-btn" class="hud-btn primary">Ready to Fight</button>
           <button type="button" id="duel-leave-btn" class="hud-btn">Leave / Cancel</button>
@@ -171,9 +161,9 @@
         <div class="inv-header">
           <div>
             <h2>Inventory</h2>
-            <p class="inv-subtitle">Click an item to equip, use, bind to hotbar (1-5), or drop. Potions stack up to 3. Press <strong>E</strong> to close.</p>
+            <p class="inv-subtitle">Click an item to equip, use, bind to hotbar (1-5), or drop. Traded gear works immediately for the matching class! Press <strong>E</strong> to close.</p>
           </div>
-          <span id="inv-bag-count" class="inv-count-pill">0 / 24</span>
+          <span id="inv-bag-count" class="inv-count-pill">0 / 32</span>
         </div>
         <div class="inv-section-label">Equipped Gear</div>
         <div class="inv-equipped-row">
@@ -217,18 +207,15 @@
             <button type="button" id="shop-close-x" class="hud-btn shop-x-btn" aria-label="Close Shop">✕</button>
           </div>
         </div>
-
         <div class="shop-scene-body">
           <div class="shop-stage">
             <canvas id="shop-scene-canvas" width="640" height="360"></canvas>
-
             <div id="shop-browse-panel" class="shop-browse-overlay hidden">
               <button type="button" id="shop-prev-btn" class="shop-arrow-btn left" aria-label="Previous Item">&#9664;</button>
               <button type="button" id="shop-next-btn" class="shop-arrow-btn right" aria-label="Next Item">&#9654;</button>
               <span id="shop-item-counter" class="shop-counter-pill">1 / 3</span>
             </div>
           </div>
-
           <div class="shop-info-pane">
             <div id="shop-greeting-panel" class="shop-greeting-box">
               <div id="shop-keeper-name" class="shop-keeper-tag">Garrick the Forgemaster</div>
@@ -238,7 +225,6 @@
                 <button type="button" id="shop-no-btn" class="hud-btn">No thanks</button>
               </div>
             </div>
-
             <div id="shop-item-card" class="shop-item-card hidden">
               <div class="shop-item-card-head">
                 <span id="shop-item-name" class="shop-item-title">Stone Sword</span>
@@ -252,7 +238,6 @@
             </div>
           </div>
         </div>
-
         <p id="shop-scene-msg" class="inv-msg" style="margin:6px 0 0;"></p>
       </div>
     </div>
@@ -275,7 +260,7 @@
       </div>
     </div>
 
-    <!-- Server Selector Modal (Servers 1-5 + Dynamic Temp Servers 6-10) -->
+    <!-- Server Selector Modal -->
     <div id="server-menu" class="modal-backdrop inv-backdrop hidden">
       <div class="modal-card server-modal">
         <div class="inv-header">
@@ -298,7 +283,6 @@
           <h2>Choose Your Class</h2>
           <p id="class-modal-desc">Choose your class — unlocked classes stay forever and keep your level &amp; XP!</p>
         </div>
-
         <div id="class-grid" class="class-grid">
           <button type="button" class="class-card" data-class="basic_swordsman">
             <span class="selected-badge">SELECTED</span>
@@ -312,10 +296,7 @@
                 <rect x="38" y="29" width="14" height="4" rx="1" fill="#4a2e14" transform="rotate(28 45 31)" />
               </svg>
             </div>
-            <div class="class-card-top">
-              <h3>Basic Swordsman</h3>
-              <span class="role-pill melee">MELEE</span>
-            </div>
+            <div class="class-card-top"><h3>Basic Swordsman</h3><span class="role-pill melee">MELEE</span></div>
             <p class="class-desc">Fast close-range fighter with quick sword swings.</p>
             <div class="class-specs">
               <div><strong>Weapon:</strong> Wooden Sword (3 dmg · 1s CD)</div>
@@ -340,17 +321,12 @@
                 <circle cx="30" cy="19" r="9" fill="#f1c27d" />
                 <path d="M21 18a9 9 0 0 1 18 0z" fill="#166534" />
                 <rect x="19" y="29" width="22" height="20" rx="5" fill="#8b5a2b" />
-                <rect x="20" y="42" width="20" height="4" fill="#5c3a1a" />
                 <path d="M44 12 C56 20, 56 42, 44 50" fill="none" stroke="#92400e" stroke-width="4" stroke-linecap="round" />
                 <line x1="44" y1="13" x2="44" y2="49" stroke="#e2e8f0" stroke-width="1.5" />
                 <line x1="34" y1="31" x2="54" y2="31" stroke="#b8844c" stroke-width="2.5" />
-                <polygon points="56,31 50,27 50,35" fill="#e2e8f0" />
               </svg>
             </div>
-            <div class="class-card-top">
-              <h3>Archer</h3>
-              <span class="role-pill ranged">RANGED</span>
-            </div>
+            <div class="class-card-top"><h3>Archer</h3><span class="role-pill ranged">RANGED</span></div>
             <p class="class-desc">Agile sharpshooter. Charge bow for longer range &amp; bonus damage.</p>
             <div class="class-specs">
               <div><strong>Weapon:</strong> Wooden Bow (3.5 dmg · 2.2s CD)</div>
@@ -375,19 +351,12 @@
                 <circle cx="30" cy="24" r="8.5" fill="#f1c27d" />
                 <ellipse cx="30" cy="18" rx="14" ry="4" fill="#3b0764" />
                 <polygon points="20,18 30,3 40,18" fill="#3b0764" />
-                <rect x="22" y="15" width="16" height="3" fill="#facc15" />
                 <rect x="19" y="32" width="22" height="22" rx="5" fill="#4c1d95" />
-                <rect x="28" y="33" width="4" height="20" fill="#facc15" />
                 <rect x="46" y="18" width="4" height="34" rx="2" fill="#713f12" />
-                <circle cx="48" cy="15" r="7" fill="rgba(192,132,252,0.35)" />
-                <circle cx="48" cy="15" r="4.5" fill="#c084fc" />
-                <circle cx="48" cy="15" r="2" fill="#e0f2fe" />
+                <circle cx="48" cy="15" r="5" fill="#c084fc" />
               </svg>
             </div>
-            <div class="class-card-top">
-              <h3>Wizard</h3>
-              <span class="role-pill magic">MAGIC</span>
-            </div>
+            <div class="class-card-top"><h3>Wizard</h3><span class="role-pill magic">MAGIC</span></div>
             <p class="class-desc">Arcane bolts with splash bursts. Unlocked forever once purchased.</p>
             <div class="class-specs">
               <div><strong>Weapon:</strong> Oak Staff (5.0 magic · 1.55s CD)</div>
@@ -412,26 +381,20 @@
                 <circle cx="30" cy="20" r="8.5" fill="#f1c27d" />
                 <path d="M21 19a9 9 0 0 1 18 0z" fill="#065f46" />
                 <rect x="19" y="29" width="22" height="22" rx="5" fill="#78350f" />
-                <rect x="28" y="29" width="4" height="22" fill="#34d399" />
                 <rect x="46" y="16" width="4" height="36" rx="2" fill="#78350f" />
-                <circle cx="48" cy="14" r="6.5" fill="rgba(52,211,153,0.35)" />
-                <circle cx="48" cy="14" r="4" fill="#10b981" />
-                <circle cx="47" cy="13" r="1.6" fill="#d1fae5" />
+                <circle cx="48" cy="14" r="5" fill="#10b981" />
               </svg>
             </div>
-            <div class="class-card-top">
-              <h3>Tamer</h3>
-              <span class="role-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7;">SUMMON</span>
-            </div>
-            <p class="class-desc">Command up to 5 tamed mobs! Higher mobs tameable (&lt;50%).</p>
+            <div class="class-card-top"><h3>Tamer</h3><span class="role-pill" style="background:rgba(16,185,129,0.2); color:#6ee7b7;">SUMMON</span></div>
+            <p class="class-desc">Command up to 5 tamed mobs with full mob abilities + Summon/Call Back!</p>
             <div class="class-specs">
-              <div><strong>Weapon:</strong> Basic Tamer Staff (50% [E] Slime · 12-34% higher)</div>
-              <div><strong>Max Pets:</strong> 5 (Stored safely when off-class)</div>
+              <div><strong>Weapon:</strong> Basic Tamer Staff · Uses pet abilities!</div>
+              <div><strong>Max Pets:</strong> 5 (Summon or Call Back individually)</div>
               <div><strong>Unlock:</strong> LVL 10 &amp; 1000 Coins (Forever)</div>
             </div>
             <div class="stat-bars">
               <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:82%;"></div></div></div>
-              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:35%;"></div></div></div>
+              <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:45%;"></div></div></div>
               <div class="stat-row"><span>PET</span><div class="stat-track"><div class="stat-fill" style="width:100%; background:#34d399;"></div></div></div>
             </div>
           </button>
@@ -445,8 +408,6 @@
             <div class="class-icon paladin-icon">
               <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
                 <rect x="21" y="10" width="20" height="17" rx="6" fill="#cbd5e1" stroke="#facc15" stroke-width="2" />
-                <rect x="24" y="17" width="14" height="4" fill="#1e293b" />
-                <rect x="29" y="6" width="4" height="7" fill="#facc15" />
                 <rect x="18" y="28" width="26" height="24" rx="5" fill="#e2e8f0" stroke="#ca8a04" stroke-width="2" />
                 <rect x="29" y="31" width="4" height="18" fill="#facc15" />
                 <rect x="23" y="36" width="16" height="4" fill="#facc15" />
@@ -454,10 +415,7 @@
                 <circle cx="49" cy="14" r="6" fill="#facc15" stroke="#fef9c3" stroke-width="2" />
               </svg>
             </div>
-            <div class="class-card-top">
-              <h3>Paladin</h3>
-              <span class="role-pill holy">HOLY</span>
-            </div>
+            <div class="class-card-top"><h3>Paladin</h3><span class="role-pill holy">HOLY</span></div>
             <p class="class-desc">Holy melee + piercing light waves, healing &amp; defensive aura.</p>
             <div class="class-specs">
               <div><strong>Combat:</strong> Melee + Holy Wave · 40% max shield</div>
@@ -480,19 +438,14 @@
             <div class="class-icon assassin-icon">
               <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
                 <path d="M18 22 C18 9, 46 9, 46 22 L44 30 L20 30 Z" fill="#18181b" stroke="#f43f5e" stroke-width="2" />
-                <rect x="23" y="18" width="18" height="7" rx="2" fill="#0f172a" />
                 <rect x="26" y="20" width="4" height="3" fill="#f43f5e" />
                 <rect x="34" y="20" width="4" height="3" fill="#f43f5e" />
                 <rect x="19" y="30" width="26" height="22" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1.5" />
-                <path d="M24 31 L40 50 M40 31 L24 50" stroke="#f43f5e" stroke-width="2.5" />
-                <polygon points="10,20 15,28 13,44 9,44 8,28" fill="#e11d48" stroke="#fecdd3" stroke-width="1" transform="rotate(-18 11 32)" />
-                <polygon points="54,20 56,28 55,44 51,44 49,28" fill="#e11d48" stroke="#fecdd3" stroke-width="1" transform="rotate(18 53 32)" />
+                <polygon points="10,20 15,28 13,44 9,44 8,28" fill="#e11d48" transform="rotate(-18 11 32)" />
+                <polygon points="54,20 56,28 55,44 51,44 49,28" fill="#e11d48" transform="rotate(18 53 32)" />
               </svg>
             </div>
-            <div class="class-card-top">
-              <h3>Assassin</h3>
-              <span class="role-pill assassin">STEALTH</span>
-            </div>
+            <div class="class-card-top"><h3>Assassin</h3><span class="role-pill assassin">STEALTH</span></div>
             <p class="class-desc">Blistering twin-dagger strikes, lethal crits, evasion &amp; stealth.</p>
             <div class="class-specs">
               <div><strong>Combat:</strong> Rapid Daggers (0.42s CD) · 22-38% Crit (1.85x)</div>
@@ -506,9 +459,31 @@
             </div>
           </button>
         </div>
-
         <p id="class-msg" class="inv-msg"></p>
         <button type="button" id="close-menu-btn" class="hud-btn hidden">Close</button>
+      </div>
+    </div>
+
+    <!-- Fullscreen Illustrative World Map Modal (Click Minimap or Press M) -->
+    <div id="worldmap-menu" class="modal-backdrop hidden">
+      <div class="modal-card worldmap-modal">
+        <div class="inv-header">
+          <div>
+            <h2>World Atlas — The Five Lost Regions</h2>
+            <p class="inv-subtitle">Illustrative map showing Mainland, 5 Bridges, 5 Lost Regions, Guardians, Party &amp; Players (Press <strong>M</strong> or <strong>Esc</strong> to close).</p>
+          </div>
+          <button type="button" id="close-worldmap-btn" class="hud-btn" style="flex:0 0 auto;">Close</button>
+        </div>
+        <div class="worldmap-canvas-wrap">
+          <canvas id="worldmap-canvas"></canvas>
+        </div>
+        <div class="worldmap-legend">
+          <span><i style="background:#ffffff; border:1px solid #facc15;"></i> You</span>
+          <span><i style="background:#4ade80;"></i> Party Member</span>
+          <span><i style="background:#38bdf8;"></i> Player</span>
+          <span><i style="background:#ef4444; border:1px solid #fef08a;"></i> Guardian / Boss</span>
+          <span><i style="background:#facc15;"></i> Biome Objective / Altar</span>
+        </div>
       </div>
     </div>
 

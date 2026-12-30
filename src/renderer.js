@@ -5,6 +5,9 @@ import {
   DEATH_ANIM_SEC,
   DUEL_BOX,
   ITEM_DEFS,
+  MAINLAND_OFFSET_X,
+  MAINLAND_OFFSET_Y,
+  MAINLAND_RECT,
   MOB_VISUALS,
   PLAZA_FOUNTAIN,
   QUEST_MASTER,
@@ -15,7 +18,6 @@ import {
   SHOPS,
   TOWN_CENTER,
   TREES,
-  WORLD_BORDER,
   WORLD_H,
   WORLD_W,
   distanceOutsideSafeZone,
@@ -35,7 +37,6 @@ import {
   drawDuelArena,
   drawDuelBox,
   drawDummy,
-  drawHighStoneWalls,
   drawQuestMaster,
   drawRock,
   drawRuinPillar,
@@ -51,6 +52,19 @@ import {
   drawProjectilePixel,
   drawSpiderWebOverlay,
 } from './renderEntities.js';
+import {
+  drawAncientAltarAndThrone,
+  drawBiomeHazards,
+  drawGuardianPixel,
+  drawHollowMireFogVignette,
+  drawLostRegionsTerrain,
+  drawPlayerStallPixel,
+  drawRegionGatesAndObjectives,
+  drawRegionOverlaysAndSigns,
+} from './renderRegions.js';
+import { renderFullscreenWorldMap, renderIllustrativeMinimap } from './worldMap.js';
+
+export { renderFullscreenWorldMap };
 
 const pixelCanvas = document.createElement('canvas');
 const pctx = pixelCanvas.getContext('2d');
@@ -131,7 +145,6 @@ function drawHolyWavePixel(c, pr, timeSec) {
   c.restore();
 }
 
-// Draws ONLY the held weapon (used for Paladin/Assassin custom weapons AND while stealthed/invisible)
 function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
   const def = weaponId ? ITEM_DEFS[weaponId] : null;
   if (!def || def.type !== 'weapon') return;
@@ -155,8 +168,6 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
           : weaponId === 'venom_fangs' ? '#bbf7d0'
             : '#f8fafc';
     const guardCol = weaponId === 'eclipse_twins' ? '#facc15' : '#334155';
-
-    // Rapid scissor-cross dual dagger slash animation
     const mainOff = prog >= 0 ? (prog - 0.5) * 2.2 : -0.22;
     const offOff = prog >= 0 ? -(prog - 0.5) * 2.2 : 0.28;
 
@@ -171,7 +182,6 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
       px(c, 21, yShift, 2, 1, bladeEdge);
       c.restore();
     }
-
     if (prog >= 0) {
       c.save();
       c.translate(cx, cy + bob);
@@ -190,7 +200,13 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
     c.save();
     c.translate(cx, cy + bob);
     c.rotate(angle);
-    if (weaponId === 'initiate_mace') {
+    if (weaponId === 'kings_blade') {
+      px(c, 4, -2, 6, 4, '#facc15');
+      px(c, 9, -8, 3, 16, '#facc15');
+      px(c, 12, -3, 22, 6, '#18181b');
+      px(c, 13, -2, 20, 4, '#f43f5e');
+      px(c, 14, -1, 18, 2, '#fef08a');
+    } else if (weaponId === 'initiate_mace') {
       px(c, 5, -2, 14, 3, '#78350f');
       px(c, 17, -5, 9, 9, '#ca8a04');
       px(c, 19, -3, 5, 5, '#fef08a');
@@ -240,45 +256,50 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
     px(c, 13, -6, 3, 12, limbCol);
     px(c, 11, 5, 3, 5, limbCol);
     px(c, 9, -9, 1, 18, '#e2e8f0');
-    if ((ent.chargeSec || 0) > 0) {
-      px(c, 6, -1, 12, 2, '#f8fafc');
-    }
+    if ((ent.chargeSec || 0) > 0) px(c, 6, -1, 12, 2, '#f8fafc');
     c.restore();
   } else if (isStaffWeapon(def)) {
     const angle = Number.isFinite(ent.aimAngle) ? ent.aimAngle : getSwordsmanAngle(ent);
     const orbCol = def.color || '#c084fc';
     const shaftCol =
-      weaponId === 'sovereign_staff' ? '#4c0519'
-        : weaponId === 'storm_staff' ? '#1e293b'
-          : weaponId === 'tide_staff' ? '#1e3a8a'
-            : '#5c3a1a';
+      weaponId === 'primordial_staff' ? '#18181b'
+        : weaponId === 'sovereign_staff' ? '#4c0519'
+          : weaponId === 'storm_staff' ? '#1e293b'
+            : weaponId === 'tide_staff' ? '#1e3a8a'
+              : '#5c3a1a';
 
     c.save();
     c.translate(cx, cy + bob);
     c.rotate(angle);
     px(c, 4, -1, 17, 3, shaftCol);
-    px(c, 19, -4, 7, 8, '#0f172a');
+    px(c, 19, -4, 7, 8, weaponId === 'primordial_staff' ? '#facc15' : '#0f172a');
     px(c, 20, -3, 5, 6, orbCol);
-    if (Math.sin(timeSec * 8) > -0.2) {
-      px(c, 21, -2, 2, 2, '#ffffff');
-    }
+    if (Math.sin(timeSec * 8) > -0.2) px(c, 21, -2, 2, 2, '#ffffff');
     c.restore();
   }
 }
 
+// Draws the Central Mainland Continent (NO stone wall borders — open shorelines & 5 bridges!)
 function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
-  const padMinX = Math.max(0, Math.floor(minX));
-  const padMinY = Math.max(0, Math.floor(minY));
-  const padMaxX = Math.min(WORLD_W, Math.ceil(maxX));
-  const padMaxY = Math.min(WORLD_H, Math.ceil(maxY));
+  const mLeft = MAINLAND_RECT.x;
+  const mTop = MAINLAND_RECT.y;
+  const mRight = MAINLAND_RECT.x + MAINLAND_RECT.w;
+  const mBottom = MAINLAND_RECT.y + MAINLAND_RECT.h;
+
+  if (mRight < minX || mLeft > maxX || mBottom < minY || mTop > maxY) return;
+
+  const padMinX = Math.max(mLeft, Math.floor(minX));
+  const padMinY = Math.max(mTop, Math.floor(minY));
+  const padMaxX = Math.min(mRight, Math.ceil(maxX));
+  const padMaxY = Math.min(mBottom, Math.ceil(maxY));
 
   px(c, padMinX, padMinY, padMaxX - padMinX, padMaxY - padMinY, '#1f5434');
 
   const cell = 110;
-  const cxStart = Math.max(-1, Math.floor(minX / cell) - 1);
-  const cyStart = Math.max(-1, Math.floor(minY / cell) - 1);
-  const cxEnd = Math.ceil(maxX / cell) + 1;
-  const cyEnd = Math.ceil(maxY / cell) + 1;
+  const cxStart = Math.max(Math.floor(mLeft / cell), Math.floor(padMinX / cell) - 1);
+  const cyStart = Math.max(Math.floor(mTop / cell), Math.floor(padMinY / cell) - 1);
+  const cxEnd = Math.min(Math.floor(mRight / cell), Math.ceil(padMaxX / cell) + 1);
+  const cyEnd = Math.min(Math.floor(mBottom / cell), Math.ceil(padMaxY / cell) + 1);
 
   const grassPal = ['#1d4f31', '#225d3a', '#266840', '#19452a', '#2a7046'];
   const midPal = ['#174038', '#1b4a41', '#143831', '#1f5248', '#163d35'];
@@ -289,10 +310,9 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
   for (let cy = cyStart; cy <= cyEnd; cy += 1) {
     for (let cx = cxStart; cx <= cxEnd; cx += 1) {
       const seed = hash2D(cx * 3.1, cy * 4.7);
-      const jitterX = (hash2D(cx + 11, cy) - 0.5) * 64;
-      const jitterY = (hash2D(cx, cy + 17) - 0.5) * 64;
-      const wx = cx * cell + cell / 2 + jitterX;
-      const wy = cy * cell + cell / 2 + jitterY;
+      const wx = cx * cell + cell / 2 + (hash2D(cx + 11, cy) - 0.5) * 64;
+      const wy = cy * cell + cell / 2 + (hash2D(cx, cy + 17) - 0.5) * 64;
+      if (wx < mLeft + 24 || wx > mRight - 24 || wy < mTop + 24 || wy > mBottom - 24) continue;
       const dOut = distanceOutsideSafeZone(wx, wy);
       const isMarsh = dOut >= 1300;
       const isRuins = !isMarsh && dOut >= 820;
@@ -317,99 +337,29 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
       } else if (isRuins && seed > 0.35) {
         px(c, wx - rx * 0.55, wy - ry * 0.55, rx * 1.1, ry * 1.1, '#475569');
         px(c, wx - rx * 0.45, wy - ry * 0.45, rx * 0.9, 3, '#94a3b8');
-        px(c, wx - 4, wy - ry * 0.3, 4, ry * 0.6, '#1e293b');
-        px(c, wx + 8, wy - 6, 10, 4, '#4d7c0f');
-      } else if (seed > 0.45) {
-        const hi = isDeep ? '#1e4237' : isMid ? '#266358' : '#317c4f';
-        px(c, wx - rx * 0.4, wy - ry * 0.45, rx * 0.8, ry * 0.75, hi);
       }
     }
   }
 
-  const grassCell = 44;
-  const gxStart = Math.max(0, Math.floor(minX / grassCell));
-  const gyStart = Math.max(0, Math.floor(minY / grassCell));
-  const gxEnd = Math.ceil(maxX / grassCell);
-  const gyEnd = Math.ceil(maxY / grassCell);
+  // Natural cliff/water edge around the Central Mainland (replacing the old stone walls)
+  px(c, mLeft, mTop, MAINLAND_RECT.w, 6, '#38bdf8');
+  px(c, mLeft, mBottom - 6, MAINLAND_RECT.w, 6, '#38bdf8');
+  px(c, mLeft, mTop, 6, MAINLAND_RECT.h, '#38bdf8');
+  px(c, mRight - 6, mTop, 6, MAINLAND_RECT.h, '#38bdf8');
 
-  for (let gy = gyStart; gy <= gyEnd; gy += 1) {
-    for (let gx = gxStart; gx <= gxEnd; gx += 1) {
-      const h = hash2D(gx * 7.3, gy * 5.9);
-      if (h < 0.22) continue;
-
-      const x = gx * grassCell + Math.floor(hash2D(gx + 2, gy) * (grassCell - 8));
-      const y = gy * grassCell + Math.floor(hash2D(gx, gy + 4) * (grassCell - 8));
-      const dOut = distanceOutsideSafeZone(x, y);
-      const isMarsh = dOut >= 1300;
-      const isRuins = !isMarsh && dOut >= 820;
-      const isDeep = !isMarsh && !isRuins && dOut >= 500;
-      const isMid = !isMarsh && !isRuins && !isDeep && dOut >= 220;
-      const sway = Math.round(Math.sin(timeSec * 2.1 + x * 0.025 + y * 0.02));
-
-      const bladeMain = isMarsh ? '#65a30d' : isRuins ? '#4d7c0f' : isDeep ? '#2a6350' : isMid ? '#34d399' : '#4ade80';
-      const bladeTip = isMarsh ? '#bef264' : isRuins ? '#a3e635' : isDeep ? '#3d876d' : isMid ? '#a7f3d0' : '#bbf7d0';
-      const bladeDark = isMarsh ? '#1a2e05' : isRuins ? '#1a2e05' : isDeep ? '#0c1a15' : isMid ? '#0f4c42' : '#14532d';
-
-      px(c, x, y + 4, 8, 2, bladeDark);
-      px(c, x + sway, y, 2, 6, bladeMain);
-      px(c, x + 3 + sway, y - 2, 2, 8, bladeTip);
-      px(c, x + 6 + sway, y + 1, 2, 5, bladeMain);
-
-      if (h > 0.68) {
-        const fx = x + 10 + Math.floor(hash2D(gx + 9, gy + 3) * 10);
-        const fy = y - 2 + Math.floor(hash2D(gx + 5, gy + 8) * 10);
-        if (isMarsh) {
-          px(c, fx, fy, 4, 4, '#581c87');
-          px(c, fx + 1, fy - 2, 2, 2, '#a3e635');
-        } else if (isRuins) {
-          px(c, fx, fy, 4, 2, '#64748b');
-          px(c, fx + 1, fy - 2, 2, 2, '#cbd5e1');
-        } else if (isDeep) {
-          px(c, fx, fy, 4, 2, '#6d28d9');
-          px(c, fx + 1, fy - 2, 2, 2, '#e879f9');
-        } else if (isMid) {
-          px(c, fx, fy, 2, 4, '#2dd4bf');
-          px(c, fx - 1, fy - 2, 4, 2, '#bae6fd');
-        } else {
-          px(c, fx, fy + 2, 2, 4, '#16a34a');
-          px(c, fx - 1, fy, 4, 2, h > 0.85 ? '#fde047' : h > 0.76 ? '#fb7185' : '#e0f2fe');
-        }
-      }
-    }
-  }
-
+  // Crossroads spanning the Central Mainland
   const roadW = 60;
-  const rx = WORLD_BORDER.x;
+  const rx = mLeft + 12;
   const ry = TOWN_CENTER.y - roadW / 2;
   const vx = TOWN_CENTER.x - roadW / 2;
-  const vy = WORLD_BORDER.y;
+  const vy = mTop + 12;
 
-  px(c, rx, ry - 4, WORLD_BORDER.w, roadW + 8, '#3f3021');
-  px(c, vx - 4, vy, roadW + 8, WORLD_BORDER.h, '#3f3021');
-  px(c, rx, ry, WORLD_BORDER.w, roadW, '#6e5237');
-  px(c, vx, vy, roadW, WORLD_BORDER.h, '#6e5237');
-  px(c, rx, ry + 6, WORLD_BORDER.w, roadW - 12, '#8b6b4a');
-  px(c, vx + 6, vy, roadW - 12, WORLD_BORDER.h, '#8b6b4a');
-
-  const stepCell = 48;
-  const rsx0 = Math.max(rx + 8, Math.floor(minX / stepCell) * stepCell);
-  const rsx1 = Math.min(rx + WORLD_BORDER.w - 16, Math.ceil(maxX / stepCell) * stepCell);
-  if (ry + roadW >= minY && ry <= maxY) {
-    for (let sx = rsx0; sx <= rsx1; sx += stepCell) {
-      const sh = hash2D(sx, 77);
-      px(c, sx + 6, ry + 12 + Math.floor(sh * 24), 10, 6, '#a07d59');
-      px(c, sx + 22, ry + 14 + Math.floor((1 - sh) * 20), 6, 4, '#5c432c');
-    }
-  }
-  const rsy0 = Math.max(vy + 8, Math.floor(minY / stepCell) * stepCell);
-  const rsy1 = Math.min(vy + WORLD_BORDER.h - 16, Math.ceil(maxY / stepCell) * stepCell);
-  if (vx + roadW >= minX && vx <= maxX) {
-    for (let sy = rsy0; sy <= rsy1; sy += stepCell) {
-      const sh = hash2D(88, sy);
-      px(c, vx + 12 + Math.floor(sh * 24), sy + 6, 8, 8, '#a07d59');
-      px(c, vx + 14 + Math.floor((1 - sh) * 20), sy + 24, 6, 6, '#5c432c');
-    }
-  }
+  px(c, rx, ry - 4, MAINLAND_RECT.w - 24, roadW + 8, '#3f3021');
+  px(c, vx - 4, vy, roadW + 8, MAINLAND_RECT.h - 24, '#3f3021');
+  px(c, rx, ry, MAINLAND_RECT.w - 24, roadW, '#6e5237');
+  px(c, vx, vy, roadW, MAINLAND_RECT.h - 24, '#6e5237');
+  px(c, rx, ry + 6, MAINLAND_RECT.w - 24, roadW - 12, '#8b6b4a');
+  px(c, vx + 6, vy, roadW - 12, MAINLAND_RECT.h - 24, '#8b6b4a');
 
   if (
     SAFE_ZONE.x + SAFE_ZONE.w >= minX &&
@@ -419,8 +369,8 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
   ) {
     px(c, SAFE_ZONE.x, SAFE_ZONE.y, SAFE_ZONE.w, SAFE_ZONE.h, 'rgba(34, 197, 94, 0.08)');
 
-    const courtX = 3810;
-    const courtY = 2320;
+    const courtX = 3810 + MAINLAND_OFFSET_X;
+    const courtY = 2320 + MAINLAND_OFFSET_Y;
     const courtW = 695;
     const courtH = 385;
     px(c, courtX - 4, courtY - 4, courtW + 8, courtH + 8, '#334155');
@@ -459,8 +409,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
     px(c, SAFE_ZONE.x, y, 4, 14, bColor);
     px(c, SAFE_ZONE.x + SAFE_ZONE.w - 4, y, 4, 14, bColor);
   }
-
-  drawHighStoneWalls(c, minX, minY, maxX, maxY, timeSec);
 }
 
 function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor, extraText = '', poisoned = false, statusTag = '', statusColor = '#ddd6fe') {
@@ -567,18 +515,24 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const offsetX = bufOriginX * screenScale;
   const offsetY = bufOriginY * screenScale;
 
+  // Deep ocean / abyssal channels separating the Mainland and the 5 Lost Regions
   pctx.imageSmoothingEnabled = false;
-  pctx.fillStyle = '#070d16';
+  pctx.fillStyle = '#081726';
   pctx.fillRect(0, 0, bufW, bufH);
   pctx.save();
   pctx.translate(bufOriginX, bufOriginY);
 
-  const minX = camX - halfViewW - 96;
-  const maxX = camX + halfViewW + 96;
-  const minY = camY - halfViewH - 96;
-  const maxY = camY + halfViewH + 96;
+  const minX = camX - halfViewW - 110;
+  const maxX = camX + halfViewW + 110;
+  const minY = camY - halfViewH - 110;
+  const maxY = camY + halfViewH + 110;
 
+  // 1. Draw Central Mainland + 5 Lost Regions + 5 Bridges + Gates + Objectives + Altar & Hollow Throne
   drawOrganicMeadow(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawLostRegionsTerrain(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawRegionGatesAndObjectives(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawAncientAltarAndThrone(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawBiomeHazards(pctx, minX, minY, maxX, maxY, state, timeSec);
 
   if (state.isLoggedIn) {
     for (const c of state.droppedCoins.values()) {
@@ -593,6 +547,11 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     for (const shop of SHOPS) {
       if (shop.x + shop.w + 40 >= minX && shop.x - 40 <= maxX && shop.y + shop.h + 40 >= minY && shop.y - 40 <= maxY) {
         drawables.push({ kind: 'shop', sortY: shop.y + shop.h, data: shop });
+      }
+    }
+    for (const stall of state.stalls || []) {
+      if (stall.x >= minX - 60 && stall.x <= maxX + 60 && stall.y >= minY - 60 && stall.y <= maxY + 60) {
+        drawables.push({ kind: 'stall', sortY: stall.y + 24, data: stall });
       }
     }
     drawables.push({ kind: 'quest_master', sortY: QUEST_MASTER.y + QUEST_MASTER.h, data: QUEST_MASTER });
@@ -614,6 +573,13 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     }
     drawables.push({ kind: 'dummy', sortY: state.dummy.hit.oy + state.dummy.hit.h + state.dummy.y, data: state.dummy });
 
+    for (const g of state.worldBosses?.guardians || []) {
+      if (!g.alive) continue;
+      if (g.x >= minX - 90 && g.x <= maxX + 90 && g.y >= minY - 90 && g.y <= maxY + 90) {
+        drawables.push({ kind: 'guardian', sortY: g.y + 32, data: g });
+      }
+    }
+
     for (const m of state.mobs.values()) {
       if (!m.alive && (m.deathFade || 0) <= 0) continue;
       const mx = m.renderX ?? m.x;
@@ -624,6 +590,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     }
     if (localPetsActive) {
       for (const pet of state.pets || []) {
+        if (pet.summoned === false) continue;
         const pxPos = pet.renderX ?? pet.x;
         const pyPos = pet.renderY ?? pet.y;
         if (pxPos >= minX && pxPos <= maxX && pyPos >= minY && pyPos <= maxY) {
@@ -636,6 +603,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       drawables.push({ kind: 'remote', sortY: (rp.renderY ?? rp.y) + 37, data: rp });
       if (rp.classId === 'tamer') {
         for (const rpet of rp.pets || []) {
+          if (rpet.summoned === false) continue;
           const rpx = rpet.renderX ?? rpet.x;
           const rpy = rpet.renderY ?? rpet.y;
           if (rpx >= minX && rpx <= maxX && rpy >= minY && rpy <= maxY) {
@@ -649,11 +617,13 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
     for (const item of drawables) {
       if (item.kind === 'shop') draw25DShop(pctx, item.data, state.nearShop?.id === item.data.id, timeSec);
+      else if (item.kind === 'stall') drawPlayerStallPixel(pctx, item.data, timeSec);
       else if (item.kind === 'quest_master') drawQuestMaster(pctx, item.data, state.nearQuestMaster, timeSec);
       else if (item.kind === 'tree') drawTree(pctx, item.data, timeSec, item.idx);
       else if (item.kind === 'pillar') drawRuinPillar(pctx, item.data);
       else if (item.kind === 'rock') drawRock(pctx, item.data);
       else if (item.kind === 'dummy') drawDummy(pctx, item.data);
+      else if (item.kind === 'guardian') drawGuardianPixel(pctx, item.data, timeSec);
       else if (item.kind === 'mob') drawMobPixel(pctx, item.data, timeSec, false);
       else if (item.kind === 'pet') drawMobPixel(pctx, item.data, timeSec, true);
       else if (item.kind === 'remote') {
@@ -675,11 +645,9 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         if ((rp.invisible || rp.shadowStepped) && !rp.dead) {
           drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
         } else {
-          if (rp.divineBuffed && !rp.dead) {
-            drawDivineAura(pctx, remoteEnt.x + 16, remoteEnt.y + 22, timeSec);
-          }
+          if (rp.divineBuffed && !rp.dead) drawDivineAura(pctx, remoteEnt.x + 16, remoteEnt.y + 22, timeSec);
           const wDef = rp.weaponId ? ITEM_DEFS[rp.weaponId] : null;
-          const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef)));
+          const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef) || wDef.id === 'primordial_staff'));
           drawPlayerPixel(
             pctx,
             remoteEnt,
@@ -701,7 +669,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         const localEnt = { ...item.data, useAimAngle: state.touchMode && state.hasTouchAimed };
         const localInvis = Boolean((state.invisible || state.shadowStepped) && !state.isDead && !state.isDying);
         const wDef = state.equippedWeaponId ? ITEM_DEFS[state.equippedWeaponId] : null;
-        const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef)));
+        const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef) || wDef.id === 'primordial_staff'));
         if (state.divineBuffed && !state.isDead && !state.isDying) {
           drawDivineAura(pctx, localEnt.x + 16, localEnt.y + 22, timeSec);
         }
@@ -774,9 +742,12 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   pctx.restore();
 
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#070d16';
+  ctx.fillStyle = '#081726';
   ctx.fillRect(0, 0, cssW, cssH);
   ctx.drawImage(pixelCanvas, 0, 0, bufW, bufH, 0, 0, bufW * screenScale, bufH * screenScale);
+
+  // Biome Atmospheric Effects (Hollow Mire Fog & Frozen Kingdom Frost)
+  drawHollowMireFogVignette(ctx, cssW, cssH, state, timeSec);
 
   const inRedStorm = Boolean(
     state.isLoggedIn &&
@@ -843,9 +814,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     const ax = toScreenX(AFK_ZONE.x + AFK_ZONE.w / 2);
     const ay = toScreenY(AFK_ZONE.y - 10);
     if (ax >= -120 && ax <= cssW + 120 && ay >= -40 && ay <= cssH + 40) {
-      const afkText = state.inAfkZone
-        ? `AFK +3c (${Math.max(1, Math.ceil(state.afkRemainingSec || 60))}s)`
-        : 'AFK BOX · 3c/min';
+      const afkText = state.inAfkZone ? `AFK +3c (${Math.max(1, Math.ceil(state.afkRemainingSec || 60))}s)` : 'AFK BOX · 3c/min';
       drawFloatingSign(ctx, ax, ay, afkText, state.inAfkZone ? '#fef08a' : '#facc15', state.inAfkZone ? '#fef08a' : '#fbbf24', 118);
     }
 
@@ -857,41 +826,19 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       let arenaText = 'DUEL ARENA · KEEP GEAR';
       if (state.arenaBusy && b?.active) {
         const prefix = isSpectating ? 'SPECTATING · ' : '';
-        arenaText =
-          b.stage > 0
-            ? `${prefix}RED BORDER LVL ${b.stage} (${b.dps}/s) · SHRINK ${shrinkSec}s`
-            : `${prefix}LIVE FIGHT · BORDER IN ${shrinkSec}s`;
-      } else if (isSpectating) {
-        arenaText = 'TOP VIEW · SPECTATING';
-      } else if (state.arenaBusy) {
-        arenaText = 'DUEL ARENA · LIVE FIGHT';
-      }
+        arenaText = b.stage > 0 ? `${prefix}RED BORDER LVL ${b.stage} (${b.dps}/s) · SHRINK ${shrinkSec}s` : `${prefix}LIVE FIGHT · BORDER IN ${shrinkSec}s`;
+      } else if (isSpectating) arenaText = 'TOP VIEW · SPECTATING';
+      else if (state.arenaBusy) arenaText = 'DUEL ARENA · LIVE FIGHT';
       const isStorm = Boolean(state.arenaBusy && b?.stage > 0);
-      drawFloatingSign(
-        ctx,
-        arX,
-        arY,
-        arenaText,
-        isStorm ? '#ef4444' : isSpectating ? '#38bdf8' : state.arenaBusy ? '#f87171' : '#facc15',
-        isStorm ? '#fecaca' : isSpectating ? '#bae6fd' : state.arenaBusy ? '#fecaca' : '#fde047',
-        175
-      );
+      drawFloatingSign(ctx, arX, arY, arenaText, isStorm ? '#ef4444' : isSpectating ? '#38bdf8' : state.arenaBusy ? '#f87171' : '#facc15', isStorm ? '#fecaca' : isSpectating ? '#bae6fd' : state.arenaBusy ? '#fecaca' : '#fde047', 175);
     }
 
     const dbX = toScreenX(DUEL_BOX.x + DUEL_BOX.w / 2);
     const dbY = toScreenY(DUEL_BOX.y - 10);
     if (dbX >= -120 && dbX <= cssW + 120 && dbY >= -40 && dbY <= cssH + 40) {
       const q = Number(state.arenaQueueCount) || 0;
-      const duelBoxText = state.arenaBusy
-        ? 'SPECTATE MATCH'
-        : q >= 2
-          ? 'DUEL READY (2/2)'
-          : q === 1
-            ? 'WAITING (1/2)'
-            : 'DUEL BOX (0/2)';
-      const borderCol = state.arenaBusy ? '#38bdf8' : q >= 2 ? '#4ade80' : q === 1 ? '#38bdf8' : '#facc15';
-      const textCol = state.arenaBusy ? '#bae6fd' : q >= 2 ? '#bbf7d0' : q === 1 ? '#bae6fd' : '#fde047';
-      drawFloatingSign(ctx, dbX, dbY, duelBoxText, borderCol, textCol, 118);
+      const duelBoxText = state.arenaBusy ? 'SPECTATE MATCH' : q >= 2 ? 'DUEL READY (2/2)' : q === 1 ? 'WAITING (1/2)' : 'DUEL BOX (0/2)';
+      drawFloatingSign(ctx, dbX, dbY, duelBoxText, state.arenaBusy ? '#38bdf8' : q >= 2 ? '#4ade80' : '#facc15', state.arenaBusy ? '#bae6fd' : q >= 2 ? '#bbf7d0' : '#fde047', 118);
     }
 
     const qx = toScreenX(QUEST_MASTER.x + 68);
@@ -901,6 +848,9 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     ctx.textAlign = 'center';
     ctx.fillStyle = state.questReady ? '#4ade80' : '#facc15';
     ctx.fillText(state.questReady ? '?' : '!', qx, qy - 10 + markerBob);
+
+    // Draw Guardians, Altar, Bridges, Stalls & Emotes overlays
+    drawRegionOverlaysAndSigns(ctx, toScreenX, toScreenY, cssW, cssH, state, nowMs);
 
     for (const m of state.mobs.values()) {
       if (!m.alive) continue;
@@ -915,13 +865,14 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         m.hp ?? cfg.maxHp,
         m.maxHp || cfg.maxHp,
         cfg.label,
-        cfg.kind === 'witch' ? '#a3e635' : cfg.kind === 'golem' ? '#e2e8f0' : cfg.kind === 'spider' ? '#fda4af' : '#fbbf24',
+        cfg.tier === 'ELITE' ? '#facc15' : cfg.kind === 'witch' ? '#a3e635' : cfg.kind === 'golem' ? '#e2e8f0' : cfg.kind === 'spider' ? '#fda4af' : '#fbbf24',
         m.aggro ? '!' : ''
       );
     }
 
     if (localPetsActive) {
       for (const pet of state.pets || []) {
+        if (pet.summoned === false) continue;
         const pxPos = pet.renderX ?? pet.x;
         const pyPos = pet.renderY ?? pet.y;
         if (pxPos < minX || pxPos > maxX || pyPos < minY || pyPos > maxY) continue;
@@ -932,24 +883,27 @@ export function renderWorld(ctx, canvas, state, nowMs) {
           toScreenY(pyPos - cfg.radius - 16),
           pet.hp ?? cfg.maxHp,
           pet.maxHp || cfg.maxHp,
-          `[PET] ${pet.label || cfg.label}`,
-          '#34d399'
+          `${pet.recalling ? '[RETURNING] ' : '[PET] '}${pet.label || cfg.label}`,
+          pet.recalling ? '#38bdf8' : '#34d399'
         );
       }
     }
 
+    const partyAccSet = new Set((state.party?.members || []).map((m) => m.accountId));
     for (const rp of state.remotePlayers.values()) {
       if (!rp.dead && !rp.invisible && !rp.shadowStepped) {
         const rx = (rp.renderX ?? rp.x) + state.player.w / 2;
         const ry = rp.renderY ?? rp.y;
+        const isParty = partyAccSet.has(rp.accountId);
+        const tagName = `${rp.guildTag ? `[${rp.guildTag}] ` : ''}${rp.username || 'Player'}`;
         drawEntityOverlayUI(
           ctx,
           toScreenX(rx),
           toScreenY(ry - 24),
           rp.hp ?? rp.maxHp ?? 100,
           rp.maxHp ?? 100,
-          rp.username || 'Player',
-          rp.inDuel ? '#fde047' : '#f8fafc',
+          tagName,
+          isParty ? '#4ade80' : rp.inDuel ? '#fde047' : '#f8fafc',
           '',
           Boolean(rp.poisoned),
           rp.divineBuffed ? 'AEGIS' : '',
@@ -960,20 +914,13 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
       if (rp.classId === 'tamer') {
         for (const rpet of rp.pets || []) {
+          if (rpet.summoned === false) continue;
           const rpx = rpet.renderX ?? rpet.x;
           const rpy = rpet.renderY ?? rpet.y;
           if (rpx < minX || rpx > maxX || rpy < minY || rpy > maxY) continue;
           const cfg = MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E;
           const ownerTag = rp.username ? `${rp.username}'s` : 'PET';
-          drawEntityOverlayUI(
-            ctx,
-            toScreenX(rpx),
-            toScreenY(rpy - cfg.radius - 16),
-            rpet.hp ?? cfg.maxHp,
-            rpet.maxHp || cfg.maxHp,
-            `${ownerTag} ${rpet.label || cfg.label}`,
-            '#fb923c'
-          );
+          drawEntityOverlayUI(ctx, toScreenX(rpx), toScreenY(rpy - cfg.radius - 16), rpet.hp ?? cfg.maxHp, rpet.maxHp || cfg.maxHp, `${ownerTag} ${rpet.label || cfg.label}`, '#fb923c');
         }
       }
     }
@@ -981,21 +928,16 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     if (!state.isDying && !state.isDead) {
       const pxMid = state.player.x + state.player.w / 2;
       const pyTop = state.player.y;
-      const localTag = state.shadowStepped
-        ? 'SHADOW STEP'
-        : state.divineBuffed
-          ? 'AEGIS +25%'
-          : state.invisible
-            ? 'INVISIBLE'
-            : '';
+      const localTag = state.shadowStepped ? 'SHADOW STEP' : state.divineBuffed ? 'AEGIS +25%' : state.invisible ? 'INVISIBLE' : '';
       const localTagColor = state.shadowStepped ? '#fda4af' : state.divineBuffed ? '#fef08a' : '#ddd6fe';
+      const myDisplay = `${state.guildTag ? `[${state.guildTag}] ` : ''}${state.username}`;
       drawEntityOverlayUI(
         ctx,
         toScreenX(pxMid),
         toScreenY(pyTop - 24),
         state.player.hp,
         state.player.maxHp,
-        state.username,
+        myDisplay,
         isSpectating ? '#38bdf8' : state.shadowStepped ? '#fda4af' : state.divineBuffed ? '#fef08a' : state.invisible ? '#ddd6fe' : '#ffffff',
         '',
         Boolean(state.poisoned),
@@ -1031,90 +973,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   return { scale: screenScale, offsetX, offsetY };
 }
 
-export function renderMinimap(mctx, mCanvas, state) {
-  const mw = mCanvas.width;
-  const mh = mCanvas.height;
-  const sx = mw / WORLD_W;
-  const sy = mh / WORLD_H;
-  const localPetsActive = state.activeClass?.id === 'tamer';
-
-  mctx.imageSmoothingEnabled = false;
-  mctx.fillStyle = '#0d1f16';
-  mctx.fillRect(0, 0, mw, mh);
-
-  mctx.strokeStyle = 'rgba(132, 204, 22, 0.25)';
-  mctx.lineWidth = 10;
-  mctx.strokeRect(6, 6, mw - 12, mh - 12);
-
-  mctx.strokeStyle = '#94a3b8';
-  mctx.lineWidth = 2;
-  mctx.strokeRect(1, 1, mw - 2, mh - 2);
-
-  mctx.fillStyle = 'rgba(74, 222, 128, 0.26)';
-  mctx.fillRect(Math.round(SAFE_ZONE.x * sx), Math.round(SAFE_ZONE.y * sy), Math.round(SAFE_ZONE.w * sx), Math.round(SAFE_ZONE.h * sy));
-
-  mctx.fillStyle =
-    state.arenaBusy && state.arenaBorder?.stage > 0
-      ? 'rgba(220, 38, 38, 0.9)'
-      : state.arenaBusy
-        ? 'rgba(239, 68, 68, 0.72)'
-        : 'rgba(217, 119, 6, 0.62)';
-  mctx.fillRect(
-    Math.round(ARENA_ZONE.x * sx),
-    Math.round(ARENA_ZONE.y * sy),
-    Math.max(4, Math.round(ARENA_ZONE.w * sx)),
-    Math.max(4, Math.round(ARENA_ZONE.h * sy))
-  );
-
-  mctx.fillStyle = '#38bdf8';
-  mctx.fillRect(
-    Math.round(DUEL_BOX.x * sx),
-    Math.round(DUEL_BOX.y * sy),
-    Math.max(2, Math.round(DUEL_BOX.w * sx)),
-    Math.max(2, Math.round(DUEL_BOX.h * sy))
-  );
-
-  mctx.fillStyle = '#facc15';
-  mctx.fillRect(
-    Math.round(AFK_ZONE.x * sx),
-    Math.round(AFK_ZONE.y * sy),
-    Math.max(3, Math.round(AFK_ZONE.w * sx)),
-    Math.max(3, Math.round(AFK_ZONE.h * sy))
-  );
-
-  mctx.fillStyle = state.questReady ? '#4ade80' : '#facc15';
-  mctx.fillRect(Math.round((QUEST_MASTER.x + 42) * sx) - 2, Math.round((QUEST_MASTER.y + 21) * sy) - 2, 4, 4);
-
-  for (const m of state.mobs.values()) {
-    if (!m.alive) continue;
-    const cfg = MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E;
-    mctx.fillStyle = cfg.minimapColor;
-    const sz = cfg.kind === 'golem' ? 4 : 3;
-    mctx.fillRect(Math.round((m.renderX ?? m.x) * sx) - 1, Math.round((m.renderY ?? m.y) * sy) - 1, sz, sz);
-  }
-
-  if (localPetsActive) {
-    for (const pet of state.pets || []) {
-      mctx.fillStyle = '#34d399';
-      mctx.fillRect(Math.round((pet.renderX ?? pet.x) * sx) - 1, Math.round((pet.renderY ?? pet.y) * sy) - 1, 2, 2);
-    }
-  }
-
-  for (const rp of state.remotePlayers.values()) {
-    if (!rp.dead && !rp.invisible && !rp.shadowStepped) {
-      mctx.fillStyle = rp.inDuel ? '#facc15' : '#38bdf8';
-      mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 1, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 1, 3, 3);
-    }
-    if (rp.classId === 'tamer') {
-      for (const rpet of rp.pets || []) {
-        mctx.fillStyle = '#fb923c';
-        mctx.fillRect(Math.round((rpet.renderX ?? rpet.x) * sx) - 1, Math.round((rpet.renderY ?? rpet.y) * sy) - 1, 2, 2);
-      }
-    }
-  }
-
-  if (state.isLoggedIn && !state.isDead) {
-    mctx.fillStyle = state.shadowStepped ? '#f43f5e' : state.divineBuffed ? '#facc15' : state.invisible ? '#c4b5fd' : '#ffffff';
-    mctx.fillRect(Math.round((state.player.x + 16) * sx) - 2, Math.round((state.player.y + 20) * sy) - 2, 4, 4);
-  }
+// Illustrative Minimap (Shows ONLY Players, Party & Guardians — NO regular mobs!)
+export function renderMinimap(mctx, mCanvas, state, nowMs = performance.now()) {
+  renderIllustrativeMinimap(mctx, mCanvas, state, nowMs);
 }
