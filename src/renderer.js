@@ -4,6 +4,7 @@ import {
   CLASSES,
   DEATH_ANIM_SEC,
   DUEL_BOX,
+  ITEM_DEFS,
   MOB_VISUALS,
   PLAZA_FOUNTAIN,
   QUEST_MASTER,
@@ -19,6 +20,8 @@ import {
   WORLD_W,
   distanceOutsideSafeZone,
   getHpBarColor,
+  getSwordsmanAngle,
+  isBowWeapon,
   isMeleeWeapon,
   isStaffWeapon,
 } from './gameData.js';
@@ -51,6 +54,75 @@ import {
 const pixelCanvas = document.createElement('canvas');
 const pctx = pixelCanvas.getContext('2d');
 pctx.imageSmoothingEnabled = false;
+
+// Draws ONLY the held weapon (used when a player is invisible so their weapon stays visible)
+function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
+  const def = weaponId ? ITEM_DEFS[weaponId] : null;
+  if (!def || def.type !== 'weapon') return;
+
+  const cx = Math.round(ent.x + (ent.w || 32) / 2);
+  const cy = Math.round(ent.y + 22);
+  const bob = Math.round(Math.sin((ent.walkPhase || 0) * 1.1) * 1.2);
+
+  if (isMeleeWeapon(def)) {
+    const baseAngle = getSwordsmanAngle(ent);
+    const swingOff = (ent.swingTimer || 0) > 0 ? ((0.2 - ent.swingTimer) / 0.2 - 0.5) * 1.9 : 0;
+    const angle = baseAngle + swingOff;
+    const isObs = weaponId === 'obsidian_blade';
+    const isIron = weaponId === 'iron_sword';
+    const isStone = weaponId === 'stone_sword';
+    const bladeMain = isObs ? '#581c87' : isIron ? '#e2e8f0' : isStone ? '#94a3b8' : '#b8844c';
+    const bladeEdge = isObs ? '#d8b4fe' : isIron ? '#ffffff' : isStone ? '#e2e8f0' : '#f3d5a5';
+    const guardCol = isObs || isIron ? '#facc15' : '#475569';
+
+    c.save();
+    c.translate(cx, cy + bob);
+    c.rotate(angle);
+    px(c, 5, -2, 5, 4, '#451a03');
+    px(c, 9, -5, 3, 10, guardCol);
+    px(c, 12, -2, 16, 4, bladeMain);
+    px(c, 12, -1, 15, 2, bladeEdge);
+    px(c, 27, -1, 3, 2, bladeEdge);
+    c.restore();
+  } else if (isBowWeapon(def)) {
+    const angle = Number.isFinite(ent.aimAngle) ? ent.aimAngle : getSwordsmanAngle(ent);
+    const isViper = weaponId === 'viper_longbow';
+    const isShred = weaponId === 'shredder_bow';
+    const isReinf = weaponId === 'reinforced_bow';
+    const limbCol = isViper ? '#22d3ee' : isShred ? '#facc15' : isReinf ? '#86efac' : '#b45309';
+
+    c.save();
+    c.translate(cx, cy + bob);
+    c.rotate(angle);
+    px(c, 11, -10, 3, 5, limbCol);
+    px(c, 13, -6, 3, 12, limbCol);
+    px(c, 11, 5, 3, 5, limbCol);
+    px(c, 9, -9, 1, 18, '#e2e8f0');
+    if ((ent.chargeSec || 0) > 0) {
+      px(c, 6, -1, 12, 2, '#f8fafc');
+    }
+    c.restore();
+  } else if (isStaffWeapon(def)) {
+    const angle = Number.isFinite(ent.aimAngle) ? ent.aimAngle : getSwordsmanAngle(ent);
+    const orbCol = def.color || '#c084fc';
+    const shaftCol =
+      weaponId === 'sovereign_staff' ? '#4c0519'
+        : weaponId === 'storm_staff' ? '#1e293b'
+          : weaponId === 'tide_staff' ? '#1e3a8a'
+            : '#5c3a1a';
+
+    c.save();
+    c.translate(cx, cy + bob);
+    c.rotate(angle);
+    px(c, 4, -1, 17, 3, shaftCol);
+    px(c, 19, -4, 7, 8, '#0f172a');
+    px(c, 20, -3, 5, 6, orbCol);
+    if (Math.sin(timeSec * 8) > -0.2) {
+      px(c, 21, -2, 2, 2, '#ffffff');
+    }
+    c.restore();
+  }
+}
 
 function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
   const padMinX = Math.max(0, Math.floor(minX));
@@ -164,7 +236,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
     }
   }
 
-  // Crossroads leading out of Safe Town
   const roadW = 60;
   const rx = WORLD_BORDER.x;
   const ry = TOWN_CENTER.y - roadW / 2;
@@ -198,7 +269,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
     }
   }
 
-  // Expanded Safe Town: Market Courtyard (right), Square Duel Arena (left), Duel Queue / Spectate Pad, AFK Box
   if (
     SAFE_ZONE.x + SAFE_ZONE.w >= minX &&
     SAFE_ZONE.x <= maxX &&
@@ -236,7 +306,6 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
     );
   }
 
-  // Safe Zone perimeter dashed border
   const bColor = state.inCombat ? '#f87171' : '#4ade80';
   for (let x = SAFE_ZONE.x; x < SAFE_ZONE.x + SAFE_ZONE.w; x += 24) {
     if (x >= vx && x <= vx + roadW) continue;
@@ -252,7 +321,7 @@ function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
   drawHighStoneWalls(c, minX, minY, maxX, maxY, timeSec);
 }
 
-function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor, extraText = '', poisoned = false) {
+function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor, extraText = '', poisoned = false, statusTag = '') {
   const ratio = Math.max(0, Math.min(1, maxHp > 0 ? hp / maxHp : 0));
   const barW = 40;
   ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
@@ -267,13 +336,23 @@ function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor
     ctx.fillStyle = labelColor || '#f8fafc';
     ctx.fillText(label, screenX, screenY - 5);
   }
+  let tagY = screenY - 17;
   if (poisoned) {
     ctx.font = 'bold 9.5px "Courier New", monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#0f172a';
-    ctx.fillText('POISONED', screenX + 1, screenY - 16);
+    ctx.fillText('POISONED', screenX + 1, tagY + 1);
     ctx.fillStyle = '#bef264';
-    ctx.fillText('POISONED', screenX, screenY - 17);
+    ctx.fillText('POISONED', screenX, tagY);
+    tagY -= 12;
+  }
+  if (statusTag) {
+    ctx.font = 'bold 9.5px "Courier New", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#0f172a';
+    ctx.fillText(statusTag, screenX + 1, tagY + 1);
+    ctx.fillStyle = '#ddd6fe';
+    ctx.fillText(statusTag, screenX, tagY);
   }
   if (extraText) {
     ctx.font = 'bold 11px "Courier New", monospace';
@@ -298,6 +377,7 @@ function drawFloatingSign(ctx, sx, sy, text, borderCol, textCol, minW = 100) {
 
 export function renderWorld(ctx, canvas, state, nowMs) {
   const timeSec = nowMs / 1000;
+  const localPetsActive = state.activeClass?.id === 'tamer';
 
   const cssW = Math.max(1, Math.round(canvas.clientWidth || window.innerWidth));
   const cssH = Math.max(1, Math.round(canvas.clientHeight || window.innerHeight));
@@ -309,7 +389,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const isSpectating = Boolean(state.isSpectating);
   const isCompact = cssW < 780 || cssH < 520 || state.touchMode;
 
-  // Spectator Mode zooms out smoothly to frame the entire 620x620 Arena from a top view
   const specTargetW = ARENA_ZONE.w + 130;
   const specTargetH = ARENA_ZONE.h + 160;
   const screenScale = isSpectating
@@ -400,21 +479,25 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         drawables.push({ kind: 'mob', sortY: my + 12, data: m });
       }
     }
-    for (const pet of state.pets || []) {
-      const pxPos = pet.renderX ?? pet.x;
-      const pyPos = pet.renderY ?? pet.y;
-      if (pxPos >= minX && pxPos <= maxX && pyPos >= minY && pyPos <= maxY) {
-        drawables.push({ kind: 'pet', sortY: pyPos + 12, data: pet });
+    if (localPetsActive) {
+      for (const pet of state.pets || []) {
+        const pxPos = pet.renderX ?? pet.x;
+        const pyPos = pet.renderY ?? pet.y;
+        if (pxPos >= minX && pxPos <= maxX && pyPos >= minY && pyPos <= maxY) {
+          drawables.push({ kind: 'pet', sortY: pyPos + 12, data: pet });
+        }
       }
     }
     for (const rp of state.remotePlayers.values()) {
       if (rp.dead && (rp.deathAnim ?? REMOTE_DEATH_ANIM_SEC) >= REMOTE_DEATH_ANIM_SEC) continue;
       drawables.push({ kind: 'remote', sortY: (rp.renderY ?? rp.y) + 37, data: rp });
-      for (const rpet of rp.pets || []) {
-        const rpx = rpet.renderX ?? rpet.x;
-        const rpy = rpet.renderY ?? rpet.y;
-        if (rpx >= minX && rpx <= maxX && rpy >= minY && rpy <= maxY) {
-          drawables.push({ kind: 'pet', sortY: rpy + 12, data: rpet });
+      if (rp.classId === 'tamer') {
+        for (const rpet of rp.pets || []) {
+          const rpx = rpet.renderX ?? rpet.x;
+          const rpy = rpet.renderY ?? rpet.y;
+          if (rpx >= minX && rpx <= maxX && rpy >= minY && rpy <= maxY) {
+            drawables.push({ kind: 'pet', sortY: rpy + 12, data: rpet });
+          }
         }
       }
     }
@@ -433,51 +516,87 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       else if (item.kind === 'remote') {
         const rp = item.data;
         const cls = CLASSES[rp.classId] || CLASSES.basic_swordsman;
-        drawPlayerPixel(
-          pctx,
-          {
-            x: rp.renderX ?? rp.x,
-            y: rp.renderY ?? rp.y,
-            w: state.player.w,
-            h: state.player.h,
-            facing: rp.facing,
-            aimAngle: rp.renderAim ?? rp.aimAngle,
-            useAimAngle: Boolean(rp.useAimAngle),
-            walkPhase: rp.renderWalk ?? rp.walkPhase,
-            swingTimer: rp.swingTimer,
-            chargeSec: 0,
-            cooldownTimer: 0,
-          },
-          {
-            classObj: cls,
-            weaponId: rp.weaponId ?? cls.starterWeapon,
-            armorId: rp.armorId ?? cls.starterArmor,
-            blocking: Boolean(rp.block),
-            shielded: Boolean(rp.spawnProtected),
-            speedBoosted: Boolean(rp.speedBoosted),
-            poisoned: Boolean(rp.poisoned),
-            fallProgress: rp.dead ? Math.min(1, (rp.deathAnim || 0) / DEATH_ANIM_SEC) : 0,
-          },
-          timeSec
-        );
+        const remoteEnt = {
+          x: rp.renderX ?? rp.x,
+          y: rp.renderY ?? rp.y,
+          w: state.player.w,
+          h: state.player.h,
+          facing: rp.facing,
+          aimAngle: rp.renderAim ?? rp.aimAngle,
+          useAimAngle: Boolean(rp.useAimAngle),
+          walkPhase: rp.renderWalk ?? rp.walkPhase,
+          swingTimer: rp.swingTimer,
+          chargeSec: 0,
+          cooldownTimer: 0,
+        };
+        if (rp.invisible && !rp.dead) {
+          // Invisible opponent: body is hidden, ONLY held weapon stays visible!
+          drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
+        } else {
+          drawPlayerPixel(
+            pctx,
+            remoteEnt,
+            {
+              classObj: cls,
+              weaponId: rp.weaponId ?? cls.starterWeapon,
+              armorId: rp.armorId ?? cls.starterArmor,
+              blocking: Boolean(rp.block),
+              shielded: Boolean(rp.spawnProtected),
+              speedBoosted: Boolean(rp.speedBoosted),
+              poisoned: Boolean(rp.poisoned),
+              fallProgress: rp.dead ? Math.min(1, (rp.deathAnim || 0) / DEATH_ANIM_SEC) : 0,
+            },
+            timeSec
+          );
+        }
       } else {
-        drawPlayerPixel(
-          pctx,
-          { ...item.data, useAimAngle: state.touchMode && state.hasTouchAimed },
-          {
-            classObj: state.activeClass,
-            weaponId: state.equippedWeaponId,
-            armorId: state.equippedArmorId,
-            blocking: state.isBlockingNow,
-            shielded: !state.isDying && !state.isDead && !state.inActiveDuel && state.isSpawnProtected,
-            speedBoosted: state.speedBoosted,
-            poisoned: state.poisoned,
-            drinkAnim: state.drinkAnim,
-            fallProgress: state.isDying ? Math.min(1, state.deathAnimElapsed / DEATH_ANIM_SEC) : state.isDead ? 1 : 0,
-            hurtFlash: state.player.hurtFlashTimer > 0,
-          },
-          timeSec
-        );
+        const localEnt = { ...item.data, useAimAngle: state.touchMode && state.hasTouchAimed };
+        const localInvis = Boolean(state.invisible && !state.isDead && !state.isDying);
+        if (localInvis) {
+          // Faint ghost silhouette for local player + full-opacity held weapon
+          pctx.save();
+          pctx.globalAlpha = 0.25;
+          drawPlayerPixel(
+            pctx,
+            localEnt,
+            {
+              classObj: state.activeClass,
+              weaponId: null,
+              armorId: state.equippedArmorId,
+              blocking: state.isBlockingNow,
+              shielded: false,
+              speedBoosted: state.speedBoosted,
+              poisoned: state.poisoned,
+              drinkAnim: state.drinkAnim,
+              fallProgress: 0,
+              hurtFlash: state.player.hurtFlashTimer > 0,
+            },
+            timeSec
+          );
+          pctx.restore();
+          drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
+          const spY = Math.round(localEnt.y + 8 + Math.sin(timeSec * 6) * 4);
+          px(pctx, localEnt.x + 6, spY, 2, 2, '#ddd6fe');
+          px(pctx, localEnt.x + 24, spY + 6, 2, 2, '#a5f3fc');
+        } else {
+          drawPlayerPixel(
+            pctx,
+            localEnt,
+            {
+              classObj: state.activeClass,
+              weaponId: state.equippedWeaponId,
+              armorId: state.equippedArmorId,
+              blocking: state.isBlockingNow,
+              shielded: !state.isDying && !state.isDead && !state.inActiveDuel && state.isSpawnProtected,
+              speedBoosted: state.speedBoosted,
+              poisoned: state.poisoned,
+              drinkAnim: state.drinkAnim,
+              fallProgress: state.isDying ? Math.min(1, state.deathAnimElapsed / DEATH_ANIM_SEC) : state.isDead ? 1 : 0,
+              hurtFlash: state.player.hurtFlashTimer > 0,
+            },
+            timeSec
+          );
+        }
       }
     }
 
@@ -506,6 +625,13 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     grad.addColorStop(1, `rgba(101, 163, 13, ${pulse.toFixed(3)})`);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, cssW, cssH);
+  } else if (state.isLoggedIn && state.invisible && !state.isDead && !state.isDying) {
+    const pulse = 0.14 + Math.sin(timeSec * 4) * 0.04;
+    const grad = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.34, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.72);
+    grad.addColorStop(0, 'rgba(167, 139, 250, 0)');
+    grad.addColorStop(1, `rgba(109, 40, 217, ${pulse.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, cssW, cssH);
   }
 
   if (state.isLoggedIn) {
@@ -519,7 +645,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       drawFloatingSign(ctx, sx, sy, shop.signText, shop.roofTrim, shop.roofTrim, 100);
     }
 
-    // Floating AFK Box sign (3 coins per full 60s minute)
     const ax = toScreenX(AFK_ZONE.x + AFK_ZONE.w / 2);
     const ay = toScreenY(AFK_ZONE.y - 10);
     if (ax >= -120 && ax <= cssW + 120 && ay >= -40 && ay <= cssH + 40) {
@@ -529,7 +654,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       drawFloatingSign(ctx, ax, ay, afkText, state.inAfkZone ? '#fef08a' : '#facc15', state.inAfkZone ? '#fef08a' : '#fbbf24', 118);
     }
 
-    // Floating Duel Arena sign
     const arX = toScreenX(ARENA_ZONE.x + ARENA_ZONE.w / 2);
     const arY = toScreenY(ARENA_ZONE.y - 10);
     if (arX >= -140 && arX <= cssW + 140 && arY >= -40 && arY <= cssH + 40) {
@@ -549,7 +673,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       );
     }
 
-    // Floating Duel Queue / Spectate Pad sign
     const dbX = toScreenX(DUEL_BOX.x + DUEL_BOX.w / 2);
     const dbY = toScreenY(DUEL_BOX.y - 10);
     if (dbX >= -120 && dbX <= cssW + 120 && dbY >= -40 && dbY <= cssH + 40) {
@@ -592,24 +715,26 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       );
     }
 
-    for (const pet of state.pets || []) {
-      const pxPos = pet.renderX ?? pet.x;
-      const pyPos = pet.renderY ?? pet.y;
-      if (pxPos < minX || pxPos > maxX || pyPos < minY || pyPos > maxY) continue;
-      const cfg = MOB_VISUALS[pet.typeKey] || MOB_VISUALS.slime_E;
-      drawEntityOverlayUI(
-        ctx,
-        toScreenX(pxPos),
-        toScreenY(pyPos - cfg.radius - 16),
-        pet.hp ?? cfg.maxHp,
-        pet.maxHp || cfg.maxHp,
-        `[PET] ${pet.label || cfg.label}`,
-        '#34d399'
-      );
+    if (localPetsActive) {
+      for (const pet of state.pets || []) {
+        const pxPos = pet.renderX ?? pet.x;
+        const pyPos = pet.renderY ?? pet.y;
+        if (pxPos < minX || pxPos > maxX || pyPos < minY || pyPos > maxY) continue;
+        const cfg = MOB_VISUALS[pet.typeKey] || MOB_VISUALS.slime_E;
+        drawEntityOverlayUI(
+          ctx,
+          toScreenX(pxPos),
+          toScreenY(pyPos - cfg.radius - 16),
+          pet.hp ?? cfg.maxHp,
+          pet.maxHp || cfg.maxHp,
+          `[PET] ${pet.label || cfg.label}`,
+          '#34d399'
+        );
+      }
     }
 
     for (const rp of state.remotePlayers.values()) {
-      if (!rp.dead) {
+      if (!rp.dead && !rp.invisible) {
         const rx = (rp.renderX ?? rp.x) + state.player.w / 2;
         const ry = rp.renderY ?? rp.y;
         drawEntityOverlayUI(
@@ -626,21 +751,23 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         if ((rp.webHp || 0) > 0) drawSpiderWebOverlay(ctx, toScreenX(rx), toScreenY(ry + 20), rp.webHp);
       }
 
-      for (const rpet of rp.pets || []) {
-        const rpx = rpet.renderX ?? rpet.x;
-        const rpy = rpet.renderY ?? rpet.y;
-        if (rpx < minX || rpx > maxX || rpy < minY || rpy > maxY) continue;
-        const cfg = MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E;
-        const ownerTag = rp.username ? `${rp.username}'s` : 'PET';
-        drawEntityOverlayUI(
-          ctx,
-          toScreenX(rpx),
-          toScreenY(rpy - cfg.radius - 16),
-          rpet.hp ?? cfg.maxHp,
-          rpet.maxHp || cfg.maxHp,
-          `${ownerTag} ${rpet.label || cfg.label}`,
-          '#fb923c'
-        );
+      if (rp.classId === 'tamer') {
+        for (const rpet of rp.pets || []) {
+          const rpx = rpet.renderX ?? rpet.x;
+          const rpy = rpet.renderY ?? rpet.y;
+          if (rpx < minX || rpx > maxX || rpy < minY || rpy > maxY) continue;
+          const cfg = MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E;
+          const ownerTag = rp.username ? `${rp.username}'s` : 'PET';
+          drawEntityOverlayUI(
+            ctx,
+            toScreenX(rpx),
+            toScreenY(rpy - cfg.radius - 16),
+            rpet.hp ?? cfg.maxHp,
+            rpet.maxHp || cfg.maxHp,
+            `${ownerTag} ${rpet.label || cfg.label}`,
+            '#fb923c'
+          );
+        }
       }
     }
 
@@ -654,9 +781,10 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         state.player.hp,
         state.player.maxHp,
         state.username,
-        isSpectating ? '#38bdf8' : '#ffffff',
+        isSpectating ? '#38bdf8' : state.invisible ? '#ddd6fe' : '#ffffff',
         '',
-        Boolean(state.poisoned)
+        Boolean(state.poisoned),
+        state.invisible ? 'INVISIBLE' : ''
       );
       if ((state.player.webHp || 0) > 0) drawSpiderWebOverlay(ctx, toScreenX(pxMid), toScreenY(pyTop + 20), state.player.webHp);
     }
@@ -692,6 +820,7 @@ export function renderMinimap(mctx, mCanvas, state) {
   const mh = mCanvas.height;
   const sx = mw / WORLD_W;
   const sy = mh / WORLD_H;
+  const localPetsActive = state.activeClass?.id === 'tamer';
 
   mctx.imageSmoothingEnabled = false;
   mctx.fillStyle = '#0d1f16';
@@ -743,24 +872,29 @@ export function renderMinimap(mctx, mCanvas, state) {
     mctx.fillRect(Math.round((m.renderX ?? m.x) * sx) - 1, Math.round((m.renderY ?? m.y) * sy) - 1, sz, sz);
   }
 
-  for (const pet of state.pets || []) {
-    mctx.fillStyle = '#34d399';
-    mctx.fillRect(Math.round((pet.renderX ?? pet.x) * sx) - 1, Math.round((pet.renderY ?? pet.y) * sy) - 1, 2, 2);
+  if (localPetsActive) {
+    for (const pet of state.pets || []) {
+      mctx.fillStyle = '#34d399';
+      mctx.fillRect(Math.round((pet.renderX ?? pet.x) * sx) - 1, Math.round((pet.renderY ?? pet.y) * sy) - 1, 2, 2);
+    }
   }
 
   for (const rp of state.remotePlayers.values()) {
-    if (!rp.dead) {
+    // Invisible remote players do not appear on the minimap
+    if (!rp.dead && !rp.invisible) {
       mctx.fillStyle = rp.inDuel ? '#facc15' : '#38bdf8';
       mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 1, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 1, 3, 3);
     }
-    for (const rpet of rp.pets || []) {
-      mctx.fillStyle = '#fb923c';
-      mctx.fillRect(Math.round((rpet.renderX ?? rpet.x) * sx) - 1, Math.round((rpet.renderY ?? rpet.y) * sy) - 1, 2, 2);
+    if (rp.classId === 'tamer') {
+      for (const rpet of rp.pets || []) {
+        mctx.fillStyle = '#fb923c';
+        mctx.fillRect(Math.round((rpet.renderX ?? rpet.x) * sx) - 1, Math.round((rpet.renderY ?? rpet.y) * sy) - 1, 2, 2);
+      }
     }
   }
 
   if (state.isLoggedIn && !state.isDead) {
-    mctx.fillStyle = '#ffffff';
+    mctx.fillStyle = state.invisible ? '#c4b5fd' : '#ffffff';
     mctx.fillRect(Math.round((state.player.x + 16) * sx) - 2, Math.round((state.player.y + 20) * sy) - 2, 4, 4);
   }
 }

@@ -12,8 +12,8 @@ export const BLOCK_COOLDOWN_SEC = 1.0;
 export const SHIELD_CAP_PCT = 35;
 export const COMBAT_TAG_MS = 15000;
 export const QUEST_REFRESH_MS = 20 * 60 * 1000;
-export const AFK_COIN_INTERVAL_SEC = 60; // Strictly pays once per full 60s minute
-export const AFK_COIN_REWARD = 3; // 3 coins per full minute
+export const AFK_COIN_INTERVAL_SEC = 60;
+export const AFK_COIN_REWARD = 3;
 export const DEATH_ANIM_SEC = 0.85;
 export const REMOTE_DEATH_ANIM_SEC = 1.1;
 export const STALE_PLAYER_MS = 45000;
@@ -25,7 +25,8 @@ export const MAX_PETS = 5;
 export const POTION_MAX_STACK = 3;
 export const SPIDER_WEB_MAX_HP = 10;
 export const SPEED_POTION_MULT = 1.35;
-export const SPEED_POTION_DURATION_SEC = 12;
+export const SPEED_POTION_DURATION_SEC = 45;
+export const INVIS_POTION_DURATION_SEC = 30;
 export const ARCHER_UNLOCK_LEVEL = 2;
 export const ARCHER_UNLOCK_COINS = 25;
 export const WIZARD_UNLOCK_LEVEL = 5;
@@ -33,7 +34,6 @@ export const WIZARD_UNLOCK_COINS = 100;
 export const TAMER_UNLOCK_LEVEL = 10;
 export const TAMER_UNLOCK_COINS = 1000;
 
-// Expanded World (7600x5000), Expanded Safe Town (1680x920), Square Duel Arena & Duel Queue Box
 export const VIEW_W = 960;
 export const VIEW_H = 540;
 export const TILE = 32;
@@ -56,7 +56,6 @@ export const DUEL_BOX = { x: 3678, y: 2450, w: 84, h: 100 };
 export const AFK_ZONE = { x: 4512, y: 2064, w: 104, h: 82 };
 export const SPAWN_POS = { x: 3984, y: 2556 };
 
-// Shops shifted toward the right side of Safe Town
 export const SHOPS = [
   {
     id: 'weapon_shop',
@@ -81,8 +80,8 @@ export const SHOPS = [
     name: 'Mirella\'s Apothecary',
     keeperName: 'Mirella the Apothecary',
     keeperKind: 'alchemist',
-    greeting: 'Ah, a customer! I\'m Mirella. These brews will save your skin out in the marsh—want to buy something?',
-    subtitle: 'Health & Speed potions (stacks up to 3 in bag).',
+    greeting: 'Ah, a customer! I\'m Mirella. Health, Speed, and Invisibility brews fresh off the flame—want to buy something?',
+    subtitle: 'Health, Speed & Invisibility potions (stacks up to 3 in bag).',
     x: 4370,
     y: 2295,
     w: 96,
@@ -202,12 +201,10 @@ export function formatCountdown(ms) {
 }
 
 export const TREES = [
-  // Town decorative trees
   { x: 2990, y: 2052, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 2990, y: 2822, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 4050, y: 2066, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 4500, y: 2816, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
-  // Wilderness trees
   { x: 1820, y: 1240, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 2520, y: 1200, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
   { x: 3400, y: 1160, w: 76, h: 96, hit: { ox: 24, oy: 72, w: 28, h: 18 } },
@@ -257,59 +254,51 @@ export const CLASSES = {
 };
 
 export const ITEM_DEFS = {
-  // --- Basic Swordsman Weapons (LVL 1 starter, then LVL 2, 3, 4) ---
   wooden_sword: { id: 'wooden_sword', name: 'Wooden Sword', shortName: 'W.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 3, damageType: 'physical', cooldown: 1.0, range: 46, color: '#38bdf8', desc: 'Starter blade. 3 physical dmg · 1.0s CD.' },
   stone_sword: { id: 'stone_sword', name: 'Stone Sword', shortName: 'S.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 5, damageType: 'physical', cooldown: 0.95, range: 50, price: 20, shop: 'weapon_shop', unlockLevel: 2, color: '#93c5fd', desc: 'Carved stone blade. 5.0 physical dmg · 0.95s CD. (Unlocks at LVL 2)' },
   iron_sword: { id: 'iron_sword', name: 'Iron Sword', shortName: 'I.Sword', type: 'weapon', classReq: 'basic_swordsman', damage: 6.5, damageType: 'physical', cooldown: 0.9, range: 54, price: 35, shop: 'weapon_shop', unlockLevel: 3, color: '#e2e8f0', desc: 'Tempered iron broadsword. 6.5 physical dmg · 0.9s CD. (Unlocks at LVL 3)' },
   obsidian_blade: { id: 'obsidian_blade', name: 'Obsidian Blade', shortName: 'O.Blade', type: 'weapon', classReq: 'basic_swordsman', damage: 8.5, damageType: 'physical', cooldown: 0.85, range: 58, price: 75, shop: 'weapon_shop', unlockLevel: 4, color: '#c084fc', desc: 'Volcanic edge. 8.5 physical dmg · 0.85s CD · wide reach. (Unlocks at LVL 4)' },
 
-  // --- Archer Weapons (LVL 2 starter, then LVL 3, 4, 5) ---
   wooden_bow: { id: 'wooden_bow', name: 'Wooden Bow', shortName: 'W.Bow', type: 'weapon', classReq: 'archer', damage: 3.5, damageType: 'physical', cooldown: 2.2, maxChargeSec: 2.5, minRange: 130, maxRange: 305, color: '#4ade80', desc: 'Starter bow. 3.5 dmg (+20% max charge) · 2.2s CD.' },
   reinforced_bow: { id: 'reinforced_bow', name: 'Reinforced Bow', shortName: 'R.Bow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, price: 20, shop: 'weapon_shop', unlockLevel: 3, color: '#86efac', desc: 'Steel-braced bow. 5.5 dmg (6.6 max charge) · 2.0s CD. (Unlocks at LVL 3)' },
   shredder_bow: { id: 'shredder_bow', name: 'Shredder Bow', shortName: 'ShredBow', type: 'weapon', classReq: 'archer', damage: 5.5, damageType: 'physical', cooldown: 2.0, maxChargeSec: 2.5, minRange: 150, maxRange: 340, pierceCount: 1, price: 45, shop: 'weapon_shop', unlockLevel: 4, color: '#facc15', desc: '5.5 dmg (6.6 max charge) · arrows pierce 1 target. (Unlocks at LVL 4)' },
   viper_longbow: { id: 'viper_longbow', name: 'Viper Longbow', shortName: 'V.Bow', type: 'weapon', classReq: 'archer', damage: 7.5, damageType: 'physical', cooldown: 1.85, maxChargeSec: 2.5, minRange: 165, maxRange: 370, pierceCount: 2, price: 75, shop: 'weapon_shop', unlockLevel: 5, color: '#22d3ee', desc: '7.5 dmg (9.0 max charge) · pierces 2 mobs · 370px range. (Unlocks at LVL 5)' },
 
-  // --- Wizard Weapons (LVL 5 starter, then LVL 6, 7, 8) ---
   oak_staff: { id: 'oak_staff', name: 'Oak Staff', shortName: 'Staff', type: 'weapon', classReq: 'wizard', element: 'arcane', projectileKind: 'arcane_bolt', damage: 5.0, damageType: 'magical', cooldown: 1.55, range: 285, splashRadius: 48, color: '#c084fc', desc: 'Arcane element. 5.0 magic dmg · 1.55s CD · splash.' },
   ember_staff: { id: 'ember_staff', name: 'Ember Staff', shortName: 'Ember', type: 'weapon', classReq: 'wizard', element: 'fire', projectileKind: 'fire_bolt', damage: 6.5, damageType: 'magical', cooldown: 1.45, range: 300, splashRadius: 54, price: 25, shop: 'weapon_shop', unlockLevel: 6, color: '#fb923c', desc: 'Fire element. 6.5 magic dmg · 1.45s CD · flame splash. (Unlocks at LVL 6)' },
   tide_staff: { id: 'tide_staff', name: 'Tide Staff', shortName: 'Tide', type: 'weapon', classReq: 'wizard', element: 'water', projectileKind: 'water_bolt', damage: 8.0, damageType: 'magical', cooldown: 1.3, range: 325, splashRadius: 62, price: 45, shop: 'weapon_shop', unlockLevel: 7, color: '#38bdf8', desc: 'Water element. 8.0 magic dmg · 1.3s CD · tidal splash. (Unlocks at LVL 7)' },
   storm_staff: { id: 'storm_staff', name: 'Storm Staff', shortName: 'Storm', type: 'weapon', classReq: 'wizard', element: 'lightning', projectileKind: 'storm_bolt', damage: 10.0, damageType: 'magical', cooldown: 1.2, range: 345, splashRadius: 70, price: 75, shop: 'weapon_shop', unlockLevel: 8, color: '#fef08a', desc: 'Lightning element. 10.0 magic dmg · 1.2s CD · huge shock splash. (Unlocks at LVL 8)' },
 
-  // --- Tamer Weapons (LVL 10 starter, then LVL 11, 12, 13) ---
   basic_tamer_staff: { id: 'basic_tamer_staff', name: 'Basic Tamer Staff', shortName: 'T.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 2.0, damageType: 'magical', cooldown: 1.4, range: 270, splashRadius: 0, tameBonus: 0, color: '#34d399', desc: 'Starter Tamer staff. Low dmg (2.0) · 50% [E] Slime tame chance.' },
   beastmaster_staff: { id: 'beastmaster_staff', name: 'Beastmaster Staff', shortName: 'B.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 3.0, damageType: 'magical', cooldown: 1.3, range: 290, splashRadius: 0, tameBonus: 0.18, price: 180, shop: 'weapon_shop', unlockLevel: 11, color: '#10b981', desc: 'Upgraded Tamer staff. 3.0 dmg · +18% tame bonus. (Unlocks at LVL 11)' },
   mythic_tamer_staff: { id: 'mythic_tamer_staff', name: 'Mythic Tamer Staff', shortName: 'M.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 4.0, damageType: 'magical', cooldown: 1.2, range: 310, splashRadius: 0, tameBonus: 0.35, price: 400, shop: 'weapon_shop', unlockLevel: 12, color: '#facc15', desc: 'Mythic Tamer staff. 4.0 dmg · +35% tame bonus. (Unlocks at LVL 12)' },
   sovereign_staff: { id: 'sovereign_staff', name: 'Sovereign Staff', shortName: 'S.Staff', type: 'weapon', classReq: 'tamer', projectileKind: 'tamer_bolt', damage: 5.5, damageType: 'magical', cooldown: 1.15, range: 330, splashRadius: 0, tameBonus: 0.50, price: 650, shop: 'weapon_shop', unlockLevel: 13, color: '#fb7185', desc: 'Apex Tamer staff. 5.5 dmg · +50% tame bonus. (Unlocks at LVL 13)' },
 
-  // --- Starter Armors (Free for each class) ---
   swordsman_leather: { id: 'swordsman_leather', name: 'Leather Armor', shortName: 'Leather', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#38bdf8', desc: 'Starter Swordsman armor. 2% Phys reduction.' },
   archer_leather: { id: 'archer_leather', name: 'Ranger Leather', shortName: 'R.Leather', type: 'armor', classReq: 'archer', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#4ade80', desc: 'Starter Archer armor. 2% Phys reduction.' },
   apprentice_robe: { id: 'apprentice_robe', name: 'Apprentice Robe', shortName: 'Robe', type: 'armor', classReq: 'wizard', physicalReduction: 0.0, magicalReduction: 0.05, bonusHp: 0, speedMult: 1, color: '#c084fc', desc: 'Starter Wizard robe. 5% Magic reduction.' },
   beast_hide: { id: 'beast_hide', name: 'Beast Hide', shortName: 'B.Hide', type: 'armor', classReq: 'tamer', physicalReduction: 0.06, magicalReduction: 0.05, bonusHp: 10, speedMult: 1, color: '#34d399', desc: 'Starter Tamer armor. 6% Phys · 5% Magic · +10 Max HP.' },
 
-  // --- Swordsman Armors (LVL 2, 3, 4) ---
   chainmail_vest: { id: 'chainmail_vest', name: 'Chainmail Vest', shortName: 'Chainmail', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.1, magicalReduction: 0.04, bonusHp: 0, speedMult: 1, price: 35, shop: 'armoury', unlockLevel: 2, color: '#94a3b8', desc: 'Swordsman Armoury. 10% Phys · 4% Magic. (Unlocks at LVL 2)' },
   knight_plate: { id: 'knight_plate', name: 'Knight Plate', shortName: 'K.Plate', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.18, magicalReduction: 0.06, bonusHp: 20, speedMult: 1, price: 65, shop: 'armoury', unlockLevel: 3, color: '#e2e8f0', desc: 'Swordsman Armoury. 18% Phys · 6% Magic · +20 Max HP. (Unlocks at LVL 3)' },
   dragonscale_plate: { id: 'dragonscale_plate', name: 'Dragonscale Plate', shortName: 'D.Plate', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.25, magicalReduction: 0.12, bonusHp: 40, speedMult: 1, price: 120, shop: 'armoury', unlockLevel: 4, color: '#ef4444', desc: 'Swordsman Armoury. 25% Phys · 12% Magic · +40 Max HP. (Unlocks at LVL 4)' },
 
-  // --- Archer Armors (LVL 3, 4, 5) ---
   scout_tunic: { id: 'scout_tunic', name: 'Scout Tunic', shortName: 'S.Tunic', type: 'armor', classReq: 'archer', physicalReduction: 0.08, magicalReduction: 0.04, bonusHp: 0, speedMult: 1.12, price: 35, shop: 'armoury', unlockLevel: 3, color: '#4ade80', desc: 'Archer Armoury. 8% Phys · 4% Magic · +12% Speed. (Unlocks at LVL 3)' },
   windstrider_cloak: { id: 'windstrider_cloak', name: 'Windstrider Cloak', shortName: 'W.Cloak', type: 'armor', classReq: 'archer', physicalReduction: 0.14, magicalReduction: 0.08, bonusHp: 0, speedMult: 1.22, price: 65, shop: 'armoury', unlockLevel: 4, color: '#2dd4bf', desc: 'Archer Armoury. 14% Phys · 8% Magic · +22% Speed. (Unlocks at LVL 4)' },
   shadowleaf_mantle: { id: 'shadowleaf_mantle', name: 'Shadowleaf Mantle', shortName: 'S.Mantle', type: 'armor', classReq: 'archer', physicalReduction: 0.20, magicalReduction: 0.14, bonusHp: 0, speedMult: 1.28, price: 120, shop: 'armoury', unlockLevel: 5, color: '#10b981', desc: 'Archer Armoury. 20% Phys · 14% Magic · +28% Speed. (Unlocks at LVL 5)' },
 
-  // --- Wizard Armors (LVL 6, 7, 8) ---
   scholar_mantle: { id: 'scholar_mantle', name: 'Scholar Mantle', shortName: 'Mantle', type: 'armor', classReq: 'wizard', physicalReduction: 0.06, magicalReduction: 0.14, bonusHp: 10, speedMult: 1, price: 35, shop: 'armoury', unlockLevel: 6, color: '#a855f7', desc: 'Wizard Armoury. 6% Phys · 14% Magic · +10 Max HP. (Unlocks at LVL 6)' },
   archmage_vestment: { id: 'archmage_vestment', name: 'Archmage Vestment', shortName: 'Archmage', type: 'armor', classReq: 'wizard', physicalReduction: 0.1, magicalReduction: 0.24, bonusHp: 25, speedMult: 1, price: 65, shop: 'armoury', unlockLevel: 7, color: '#e879f9', desc: 'Wizard Armoury. 10% Phys · 24% Magic · +25 Max HP. (Unlocks at LVL 7)' },
   celestial_robe: { id: 'celestial_robe', name: 'Celestial Robe', shortName: 'C.Robe', type: 'armor', classReq: 'wizard', physicalReduction: 0.15, magicalReduction: 0.32, bonusHp: 40, speedMult: 1, price: 120, shop: 'armoury', unlockLevel: 8, color: '#38bdf8', desc: 'Wizard Armoury. 15% Phys · 32% Magic · +40 Max HP. (Unlocks at LVL 8)' },
 
-  // --- Tamer Armors (LVL 11, 12, 13) ---
   stalker_hide: { id: 'stalker_hide', name: 'Stalker Hide', shortName: 'Stalker', type: 'armor', classReq: 'tamer', physicalReduction: 0.12, magicalReduction: 0.10, bonusHp: 20, speedMult: 1.05, price: 55, shop: 'armoury', unlockLevel: 11, color: '#10b981', desc: 'Tamer Armoury. 12% Phys · 10% Magic · +20 Max HP · +5% Speed. (Unlocks at LVL 11)' },
   alpha_harness: { id: 'alpha_harness', name: 'Alpha Harness', shortName: 'Alpha', type: 'armor', classReq: 'tamer', physicalReduction: 0.18, magicalReduction: 0.14, bonusHp: 30, speedMult: 1.1, price: 95, shop: 'armoury', unlockLevel: 12, color: '#facc15', desc: 'Tamer Armoury. 18% Phys · 14% Magic · +30 Max HP · +10% Speed. (Unlocks at LVL 12)' },
   overlord_regalia: { id: 'overlord_regalia', name: 'Overlord Regalia', shortName: 'Overlord', type: 'armor', classReq: 'tamer', physicalReduction: 0.24, magicalReduction: 0.20, bonusHp: 45, speedMult: 1.15, price: 180, shop: 'armoury', unlockLevel: 13, color: '#fb7185', desc: 'Tamer Armoury. 24% Phys · 20% Magic · +45 Max HP · +15% Speed. (Unlocks at LVL 13)' },
 
   // --- Consumables ---
   health_potion: { id: 'health_potion', name: 'Health Potion', shortName: 'Potion', type: 'consumable', effect: 'heal', classReq: null, price: 30, shop: 'potion_shop', maxStack: POTION_MAX_STACK, healAmount: 25, color: '#fb7185', desc: 'Restores 25 HP. Stacks up to 3 in inventory. Click to drink!' },
-  speed_potion: { id: 'speed_potion', name: 'Speed Potion', shortName: 'SpdPot', type: 'consumable', effect: 'speed', classReq: null, price: 30, shop: 'potion_shop', maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationSec: SPEED_POTION_DURATION_SEC, color: '#38bdf8', desc: 'Grants +35% speed for 12s. Stacks up to 3. Click to drink!' },
+  speed_potion: { id: 'speed_potion', name: 'Speed Potion', shortName: 'SpdPot', type: 'consumable', effect: 'speed', classReq: null, price: 50, shop: 'potion_shop', maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationSec: SPEED_POTION_DURATION_SEC, color: '#38bdf8', desc: 'Grants +35% speed for 45s. Stacks up to 3. Click to drink!' },
+  invisibility_potion: { id: 'invisibility_potion', name: 'Invisibility Potion', shortName: 'InvisPot', type: 'consumable', effect: 'invisibility', classReq: null, price: 100, shop: 'potion_shop', maxStack: POTION_MAX_STACK, durationSec: INVIS_POTION_DURATION_SEC, color: '#c4b5fd', desc: '30s invisibility (held weapon stays visible). Cuts mob sight (50% on higher mobs) & detection.' },
 };
 
 export const UNARMED_WEAPON = { id: 'unarmed', name: 'Fists', damage: 1, damageType: 'physical', cooldown: 1.0, range: 38, isUnarmed: true };
@@ -328,7 +317,6 @@ export const MOB_VISUALS = {
   witch_E: { kind: 'witch', tier: 'E', label: '[E] Witch', maxHp: 130, xpReward: 185, coinDrop: 26, radius: 16, minSafeZoneDist: 1340, bodyColor: '#4c1d95', rimColor: '#1e1b4b', glossColor: '#a3e635', minimapColor: '#a3e635' },
 };
 
-// Works for BOTH weapons and armor (permanent once reached or unlocked)
 export function isGearUnlocked(itemId, playerLevel, unlockedGear = []) {
   const def = ITEM_DEFS[itemId];
   if (!def || !def.unlockLevel) return true;
@@ -371,6 +359,7 @@ export function getItemSvg(itemId, size = 28) {
   if (itemId === 'coin') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><circle cx="16" cy="16" r="11" fill="#b45309"/><circle cx="16" cy="16" r="8.5" fill="#fbbf24"/><circle cx="13" cy="13" r="3" fill="#fef08a"/></svg>`;
   if (itemId === 'health_potion') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="13" y="4" width="6" height="4" rx="1" fill="#a16207"/><rect x="12" y="7.5" width="8" height="3" rx="1" fill="#cbd5e1"/><path d="M13 10.5 L19 10.5 L24 18 C25.5 22.5, 22.5 27.5, 16 27.5 C9.5 27.5, 6.5 22.5, 8 18 Z" fill="#991b1b" stroke="#fecaca" stroke-width="1.4"/><path d="M10 19.5 C12 21, 20 21, 22 19.5 C23 23, 20.5 26, 16 26 C11.5 26, 9 23, 10 19.5 Z" fill="#ef4444"/><circle cx="12.5" cy="18" r="2" fill="rgba(255,255,255,0.45)"/></svg>`;
   if (itemId === 'speed_potion') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="13" y="4" width="6" height="4" rx="1" fill="#0369a1"/><rect x="12" y="7.5" width="8" height="3" rx="1" fill="#e0f2fe"/><path d="M13 10.5 L19 10.5 L24 18 C25.5 22.5, 22.5 27.5, 16 27.5 C9.5 27.5, 6.5 22.5, 8 18 Z" fill="#075985" stroke="#bae6fd" stroke-width="1.4"/><path d="M10 19.5 C12 21, 20 21, 22 19.5 C23 23, 20.5 26, 16 26 C11.5 26, 9 23, 10 19.5 Z" fill="#38bdf8"/><polygon points="17,13 12,20 16,20 15,25 21,18 17,18" fill="#fef08a"/></svg>`;
+  if (itemId === 'invisibility_potion') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="13" y="4" width="6" height="4" rx="1" fill="#6d28d9"/><rect x="12" y="7.5" width="8" height="3" rx="1" fill="#ede9fe"/><path d="M13 10.5 L19 10.5 L24 18 C25.5 22.5, 22.5 27.5, 16 27.5 C9.5 27.5, 6.5 22.5, 8 18 Z" fill="rgba(76,29,149,0.55)" stroke="#ddd6fe" stroke-width="1.4" stroke-dasharray="3 1.5"/><path d="M10 19.5 C12 21, 20 21, 22 19.5 C23 23, 20.5 26, 16 26 C11.5 26, 9 23, 10 19.5 Z" fill="rgba(196,181,253,0.75)"/><circle cx="13" cy="18" r="1.8" fill="#f5f3ff"/><circle cx="19" cy="21" r="1.4" fill="#a5f3fc"/></svg>`;
   if (itemId === 'obsidian_blade') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><polygon points="16,1 20,7 19,20 13,20 12,7" fill="#3b0764" stroke="#c084fc" stroke-width="1.2" transform="rotate(35 16 16)"/><rect x="9" y="19" width="14" height="4" rx="1" fill="#facc15" transform="rotate(35 16 16)"/><rect x="14.5" y="23" width="3" height="6" rx="1" fill="#1e1b4b" transform="rotate(35 16 16)"/></svg>`;
   if (itemId === 'iron_sword') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><polygon points="16,1 20,7 19,20 13,20 12,7" fill="#f8fafc" stroke="#475569" stroke-width="1.2" transform="rotate(35 16 16)"/><rect x="9" y="19" width="14" height="4" rx="1" fill="#facc15" transform="rotate(35 16 16)"/><rect x="14.5" y="23" width="3" height="6" rx="1" fill="#334155" transform="rotate(35 16 16)"/></svg>`;
   if (itemId === 'stone_sword') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><polygon points="16,2 19,7 18.5,20 13.5,20 13,7" fill="#cbd5e1" stroke="#64748b" stroke-width="1" transform="rotate(35 16 16)"/><rect x="9.5" y="19" width="13" height="3.5" rx="1" fill="#334155" transform="rotate(35 16 16)"/><rect x="14.5" y="22.5" width="3" height="6" rx="1" fill="#78350f" transform="rotate(35 16 16)"/></svg>`;

@@ -2047,4 +2047,19 @@ body.playing-ranged #game-canvas {
     font-size: 11px;
   }
 }
+.invis-badge {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: rgba(76, 29, 149, 0.92);
+  border: 1px solid #c4b5fd;
+  color: #ede9fe;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  box-shadow: 0 0 10px rgba(167, 139, 250, 0.45);
+}
+
+.hotbar-slot.invis-potion {
+  border-color: #c4b5fd;
+}
 }

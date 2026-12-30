@@ -59,7 +59,6 @@ function drawCornerTower(c, tx, ty, timeSec) {
   drawWallTorch(c, tx + 30, ty + 30, timeSec, tx * 0.01 + ty * 0.01);
 }
 
-// High medieval stone fortress walls around the world edge
 export function drawHighStoneWalls(c, minX, minY, maxX, maxY, timeSec) {
   const left = WORLD_BORDER.x;
   const top = WORLD_BORDER.y;
@@ -192,20 +191,17 @@ export function drawHighStoneWalls(c, minX, minY, maxX, maxY, timeSec) {
   }
 }
 
-// Square Duel Colosseum Arena inside Safe Town
 export function drawDuelArena(c, arena, isBusy, timeSec) {
   const { x, y, w, h } = arena;
   const cx = x + w / 2;
   const cy = y + h / 2;
   const wallT = 18;
 
-  // Outer drop shadow & heavy stone masonry walls
   px(c, x - 6, y - 4, w + 16, h + 16, 'rgba(2, 6, 23, 0.52)');
   px(c, x, y, w, h, '#1e293b');
   px(c, x + 3, y + 3, w - 6, h - 6, '#475569');
   px(c, x + 5, y + 5, w - 10, h - 10, '#64748b');
 
-  // Stone wall block detailing along perimeter
   for (let bx = x + 6; bx < x + w - 20; bx += 28) {
     px(c, bx, y + 5, 24, 10, '#94a3b8');
     px(c, bx, y + 5, 24, 2, '#cbd5e1');
@@ -219,7 +215,6 @@ export function drawDuelArena(c, arena, isBusy, timeSec) {
     px(c, x + w - 15, by, 2, 24, '#94a3b8');
   }
 
-  // Interior sandy colosseum floor
   const ix = x + wallT;
   const iy = y + wallT;
   const iw = w - wallT * 2;
@@ -227,7 +222,6 @@ export function drawDuelArena(c, arena, isBusy, timeSec) {
   px(c, ix, iy, iw, ih, '#b08959');
   px(c, ix + 2, iy + 2, iw - 4, ih - 4, '#c29b6a');
 
-  // Subtle sand tiles & scuffs
   const tile = 32;
   for (let sy = iy + 6; sy < iy + ih - 12; sy += tile) {
     for (let sx = ix + 6; sx < ix + iw - 12; sx += tile) {
@@ -240,14 +234,12 @@ export function drawDuelArena(c, arena, isBusy, timeSec) {
     }
   }
 
-  // Crimson combat border trim inside walls
   const trimCol = isBusy ? '#ef4444' : '#991b1b';
   px(c, ix, iy, iw, 4, trimCol);
   px(c, ix, iy + ih - 4, iw, 4, trimCol);
   px(c, ix, iy, 4, ih, trimCol);
   px(c, ix + iw - 4, iy, 4, ih, trimCol);
 
-  // Centerline & Battle Ring Emblem
   px(c, cx - 2, iy + 24, 4, ih - 48, 'rgba(127, 29, 29, 0.35)');
   c.save();
   c.strokeStyle = isBusy ? 'rgba(239, 68, 68, 0.65)' : 'rgba(153, 27, 27, 0.45)';
@@ -262,7 +254,6 @@ export function drawDuelArena(c, arena, isBusy, timeSec) {
   c.stroke();
   c.restore();
 
-  // P1 & P2 starting duel marks (west & east)
   for (const [mx, col] of [[x + 116, '#38bdf8'], [x + w - 116, '#fb7185']]) {
     px(c, mx - 18, cy - 18, 36, 36, 'rgba(15, 23, 42, 0.25)');
     px(c, mx - 16, cy - 16, 32, 3, col);
@@ -271,7 +262,6 @@ export function drawDuelArena(c, arena, isBusy, timeSec) {
     px(c, mx + 13, cy - 16, 3, 32, col);
   }
 
-  // East decorative iron gate facing the Duel Queue Box
   const gy = cy - 42;
   px(c, x + w - 20, gy, 22, 84, '#1e293b');
   px(c, x + w - 18, gy + 4, 18, 76, isBusy ? '#7f1d1d' : '#334155');
@@ -281,7 +271,6 @@ export function drawDuelArena(c, arena, isBusy, timeSec) {
   px(c, x + w - 20, gy - 6, 22, 8, '#facc15');
   px(c, x + w - 20, gy + 82, 22, 8, '#facc15');
 
-  // 4 Corner stone pillars with blazing braziers
   const corners = [
     [x + 6, y + 6],
     [x + w - 22, y + 6],
@@ -295,25 +284,22 @@ export function drawDuelArena(c, arena, isBusy, timeSec) {
   }
 }
 
-// Small Duel Queue Box right outside the Arena's east gate
 export function drawDuelBox(c, box, queueCount, isInside, isBusy, timeSec) {
   const { x, y, w, h } = box;
   const cx = x + w / 2;
   const cy = y + h / 2;
 
   const activeGlow = isBusy
-    ? 'rgba(239, 68, 68, 0.22)'
+    ? 'rgba(56, 189, 248, 0.22)'
     : isInside || queueCount > 0
       ? `rgba(56, 189, 248, ${(0.18 + Math.sin(timeSec * 5) * 0.06).toFixed(3)})`
       : 'rgba(248, 113, 113, 0.12)';
   px(c, x - 6, y - 6, w + 12, h + 12, activeGlow);
 
-  // Outer border frame
-  px(c, x - 2, y - 2, w + 4, h + 4, isBusy ? '#ef4444' : isInside || queueCount > 0 ? '#38bdf8' : '#b91c1c');
+  px(c, x - 2, y - 2, w + 4, h + 4, isBusy ? '#38bdf8' : isInside || queueCount > 0 ? '#38bdf8' : '#b91c1c');
   px(c, x, y, w, h, '#1e293b');
   px(c, x + 4, y + 4, w - 8, h - 8, '#0f172a');
 
-  // Two fighter standing pads (top & bottom inside the queue box)
   const pad1Lit = queueCount >= 1;
   const pad2Lit = queueCount >= 2;
   px(c, x + 12, y + 12, w - 24, 32, pad1Lit ? '#1e3a8a' : '#1e293b');
@@ -321,7 +307,6 @@ export function drawDuelBox(c, box, queueCount, isInside, isBusy, timeSec) {
   px(c, x + 12, y + h - 44, w - 24, 32, pad2Lit ? '#7f1d1d' : '#1e293b');
   px(c, x + 14, y + h - 42, w - 28, 28, pad2Lit ? '#dc2626' : '#334155');
 
-  // Crossed pixel swords emblem in center
   px(c, cx - 10, cy - 10, 4, 4, '#e2e8f0');
   px(c, cx - 6, cy - 6, 4, 4, '#e2e8f0');
   px(c, cx - 2, cy - 2, 4, 4, '#facc15');
@@ -332,15 +317,13 @@ export function drawDuelBox(c, box, queueCount, isInside, isBusy, timeSec) {
   px(c, cx - 6, cy + 2, 4, 4, '#e2e8f0');
   px(c, cx - 10, cy + 6, 4, 4, '#e2e8f0');
 
-  // Corner status beacons
-  const lampCol = isBusy ? '#ef4444' : queueCount >= 2 ? '#4ade80' : queueCount === 1 ? '#38bdf8' : '#facc15';
+  const lampCol = isBusy ? '#38bdf8' : queueCount >= 2 ? '#4ade80' : queueCount === 1 ? '#38bdf8' : '#facc15';
   for (const [lx, ly] of [[x - 2, y - 2], [x + w - 4, y - 2], [x - 2, y + h - 4], [x + w - 4, y + h - 4]]) {
     px(c, lx, ly, 6, 6, '#0f172a');
     px(c, lx + 1, ly + 1, 4, 4, lampCol);
   }
 }
 
-// Top-right Safe Town AFK Box (awards 3 coins per full 60-second minute)
 export function drawAfkBox(c, box, isInside, afkProgress, timeSec) {
   const { x, y, w, h } = box;
 
@@ -662,7 +645,7 @@ export function draw25DShop(c, shop, isNear, timeSec) {
     px(c, x + 72, y + 14, 12, 12, '#0284c7');
     px(c, x + 76, y + 15, 4, 10, '#fef08a');
   } else {
-    const bottleColors = ['#ef4444', '#ef4444', '#38bdf8', '#38bdf8', '#4ade80', '#facc15', '#c084fc'];
+    const bottleColors = ['#ef4444', '#ef4444', '#38bdf8', '#38bdf8', '#a78bfa', '#c4b5fd', '#c084fc'];
     for (let i = 0; i < bottleColors.length; i += 1) {
       const bx = x + 12 + i * 11;
       px(c, bx + 1, y + 16, 3, 2, '#e2e8f0');
@@ -672,7 +655,7 @@ export function draw25DShop(c, shop, isNear, timeSec) {
     for (let i = 0; i < 6; i += 1) {
       const bx = x + 14 + i * 12;
       if (i === 2 || i === 3) continue;
-      const col = i % 2 === 0 ? '#fb7185' : '#38bdf8';
+      const col = i === 5 ? '#c4b5fd' : i % 2 === 0 ? '#fb7185' : '#38bdf8';
       px(c, bx + 1, y + 32, 3, 2, '#cbd5e1');
       px(c, bx, y + 34, 5, 6, col);
     }
@@ -710,6 +693,8 @@ export function draw25DShop(c, shop, isNear, timeSec) {
     px(c, x + 15, y + h - 31, 3, 2, '#f8fafc');
     px(c, x + 22, y + h - 29, 5, 6, '#38bdf8');
     px(c, x + 23, y + h - 31, 3, 2, '#f8fafc');
+    px(c, x + 30, y + h - 29, 5, 6, '#c4b5fd');
+    px(c, x + 31, y + h - 31, 3, 2, '#ede9fe');
     px(c, x + w - 22, y + h - 28, 7, 4, '#64748b');
   }
 
@@ -863,10 +848,12 @@ export function drawDroppedItem(c, drop, timeSec) {
   px(c, x - 10, y - 10, 20, 20, def.color || '#38bdf8');
   px(c, x - 8, y - 8, 16, 16, '#0f172a');
 
-  if (drop.itemId === 'health_potion' || drop.itemId === 'speed_potion') {
-    px(c, x - 2, y - 6, 4, 2, '#cbd5e1');
-    px(c, x - 4, y - 4, 8, 8, drop.itemId === 'speed_potion' ? '#38bdf8' : '#dc2626');
-    px(c, x - 2, y - 2, 2, 2, drop.itemId === 'speed_potion' ? '#e0f2fe' : '#fecaca');
+  if (drop.itemId === 'health_potion' || drop.itemId === 'speed_potion' || drop.itemId === 'invisibility_potion') {
+    const isSpd = drop.itemId === 'speed_potion';
+    const isInv = drop.itemId === 'invisibility_potion';
+    px(c, x - 2, y - 6, 4, 2, isInv ? '#ede9fe' : '#cbd5e1');
+    px(c, x - 4, y - 4, 8, 8, isInv ? '#a78bfa' : isSpd ? '#38bdf8' : '#dc2626');
+    px(c, x - 2, y - 2, 2, 2, isInv ? '#f5f3ff' : isSpd ? '#e0f2fe' : '#fecaca');
   } else if (def.type === 'weapon') {
     px(c, x - 1, y - 6, 3, 10, def.color || '#e2e8f0');
     px(c, x - 4, y + 2, 9, 2, '#facc15');

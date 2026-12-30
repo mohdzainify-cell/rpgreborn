@@ -20,7 +20,6 @@ function drawFirstPersonKeeper(c, cx, cy, kind, timeSec, talking) {
   const mouthOpen = talking && Math.sin(timeSec * 16) > 0.15;
 
   if (kind === 'smith') {
-    // Garrick the Forgemaster
     px(c, cx - 28, cy + 8 + bob, 56, 36, '#1e293b');
     px(c, cx - 25, cy + 10 + bob, 50, 34, '#475569');
     px(c, cx - 18, cy + 12 + bob, 36, 32, '#5c3a1a');
@@ -49,7 +48,6 @@ function drawFirstPersonKeeper(c, cx, cy, kind, timeSec, talking) {
     }
     px(c, cx - 3, cy + 1 + bob, 6, mouthOpen ? 4 : 2, mouthOpen ? '#7f1d1d' : '#f1c27d');
   } else if (kind === 'armourer') {
-    // Thorne the Ironclad
     px(c, cx - 30, cy + 8 + bob, 60, 36, '#0f172a');
     px(c, cx - 27, cy + 10 + bob, 54, 34, '#475569');
     px(c, cx - 20, cy + 12 + bob, 40, 32, '#64748b');
@@ -76,7 +74,6 @@ function drawFirstPersonKeeper(c, cx, cy, kind, timeSec, talking) {
     px(c, cx - 8, cy + 1 + bob, 16, 4, '#475569');
     px(c, cx - 3, cy + 2 + bob, 6, mouthOpen ? 4 : 2, mouthOpen ? '#7f1d1d' : '#1e293b');
   } else {
-    // Mirella the Apothecary
     px(c, cx - 26, cy + 8 + bob, 52, 36, '#2e1065');
     px(c, cx - 23, cy + 10 + bob, 46, 34, '#581c87');
     px(c, cx - 14, cy + 12 + bob, 28, 32, '#7e22ce');
@@ -104,7 +101,6 @@ function drawFirstPersonKeeper(c, cx, cy, kind, timeSec, talking) {
   }
 }
 
-// Crisp 16-bit pixel padlock drawn over level-locked weapons & armor
 function drawPixelPadlock(c, cx, cy) {
   px(c, cx - 5, cy - 11, 10, 2, '#0f172a');
   px(c, cx - 6, cy - 9, 3, 6, '#0f172a');
@@ -161,22 +157,38 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
   c.translate(Math.round(cx), Math.round(cy - 2 + hoverY));
   c.scale(scaleX, 1);
 
-  if (itemId === 'health_potion' || itemId === 'speed_potion') {
+  if (itemId === 'health_potion' || itemId === 'speed_potion' || itemId === 'invisibility_potion') {
     const isSpd = itemId === 'speed_potion';
-    const glassOut = isSpd ? '#075985' : '#7f1d1d';
-    const liqMain = isSpd ? '#38bdf8' : '#ef4444';
-    const liqHi = isSpd ? '#bae6fd' : '#fecaca';
-    px(c, -10 + edgeShift, -4, 20, 20, '#0f172a');
-    px(c, -4, -18, 8, 5, '#a16207');
-    px(c, -5, -13, 10, 4, '#cbd5e1');
-    px(c, -11, -5, 22, 19, '#0f172a');
-    px(c, -9, -3, 18, 15, glassOut);
-    px(c, -8, 1, 16, 10, liqMain);
-    px(c, -6, 2, 5, 5, liqHi);
-    if (isSpd) {
-      px(c, -1, -2, 3, 5, '#fef08a');
-      px(c, -3, 2, 6, 3, '#fef08a');
-      px(c, 0, 5, 3, 5, '#fef08a');
+    const isInv = itemId === 'invisibility_potion';
+    if (isInv) {
+      // Shimmering semi-translucent stealth flask
+      const pulse = 0.65 + Math.sin(timeSec * 5) * 0.2;
+      c.globalAlpha = (isLocked ? 0.42 : 1) * pulse;
+      px(c, -10 + edgeShift, -4, 20, 20, '#1e1b4b');
+      px(c, -4, -18, 8, 5, '#6d28d9');
+      px(c, -5, -13, 10, 4, '#ede9fe');
+      px(c, -11, -5, 22, 19, '#312e81');
+      px(c, -9, -3, 18, 15, '#4c1d95');
+      px(c, -8, 1, 16, 10, '#a78bfa');
+      px(c, -6, 2, 5, 5, '#f5f3ff');
+      px(c, 2, 4, 3, 3, '#a5f3fc');
+      px(c, -2, -1, 3, 3, '#e9d5ff');
+    } else {
+      const glassOut = isSpd ? '#075985' : '#7f1d1d';
+      const liqMain = isSpd ? '#38bdf8' : '#ef4444';
+      const liqHi = isSpd ? '#bae6fd' : '#fecaca';
+      px(c, -10 + edgeShift, -4, 20, 20, '#0f172a');
+      px(c, -4, -18, 8, 5, '#a16207');
+      px(c, -5, -13, 10, 4, '#cbd5e1');
+      px(c, -11, -5, 22, 19, '#0f172a');
+      px(c, -9, -3, 18, 15, glassOut);
+      px(c, -8, 1, 16, 10, liqMain);
+      px(c, -6, 2, 5, 5, liqHi);
+      if (isSpd) {
+        px(c, -1, -2, 3, 5, '#fef08a');
+        px(c, -3, 2, 6, 3, '#fef08a');
+        px(c, 0, 5, 3, 5, '#fef08a');
+      }
     }
   } else if (itemId.includes('sword') || itemId === 'obsidian_blade') {
     const isObs = itemId === 'obsidian_blade';
@@ -379,7 +391,7 @@ export function createShopSceneController(opts) {
   let open = false;
   let activeShop = null;
   let stock = [];
-  let mode = 'greeting'; // 'greeting' | 'browse'
+  let mode = 'greeting';
   let selectedIdx = 0;
 
   let camX = SCENE_W / 2;
