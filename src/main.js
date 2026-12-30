@@ -26,6 +26,7 @@ import {
   DUMMY_INIT,
   EYE_OFF_SVG,
   EYE_OPEN_SVG,
+  FOUNTAIN_HITBOX,
   GUARDIAN_VISUALS,
   HEARTBEAT_INTERVAL_SEC,
   HOLLOW_THRONE,
@@ -116,6 +117,7 @@ import { renderFullscreenWorldMap, renderMinimap, renderWorld } from './renderer
 import { createShopSceneController } from './shopScene.js';
 import { createSocialUIController } from './socialUI.js';
 import { createTradeUIController } from './tradeUI.js';
+import { createAdminPanelController } from './adminPanel.js';
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const ARENA_WS_URL = (
@@ -457,7 +459,7 @@ const touchMode =
   window.matchMedia('(pointer: coarse)').matches &&
   (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
 
-// --- Controllers (Shop, Duel, Social Hub, Trade/Marketplace) ---
+// --- Controllers (Shop, Duel, Social Hub, Trade/Marketplace, Admin Panel) ---
 const shopScene = createShopSceneController({
   modalEl: document.getElementById('store-menu'),
   canvas: document.getElementById('shop-scene-canvas'),
@@ -550,6 +552,23 @@ const tradeUI = createTradeUIController({
   isInSafeZone: () => isPlayerInSafeZone(),
   pushToast: (html, col, ms) => socialUI.pushToast(html, col, ms),
   onModalChange: () => refreshCursorState(),
+});
+
+const adminPanel = createAdminPanelController({
+  onGodModeChange: (enabled) => {
+    if (enabled) {
+      poisonUntil = 0;
+      player.hp = player.maxHp;
+      updateHpUI();
+      updateStatusBadgesUI();
+    }
+    spawnPopup(
+      player.x + 16,
+      player.y - 44,
+      enabled ? 'ADMIN: NO DAMAGE ON' : 'ADMIN: DAMAGE ON',
+      enabled ? '#4ade80' : '#f87171'
+    );
+  },
 });
 
 // --- Spectator Mode Controllers ---
@@ -765,12 +784,6 @@ function isActiveQuestReady() {
   if (!activeQuest) return false;
   const def = QUEST_DEFS[activeQuest.id];
   return Boolean(def && activeQuest.progress >= def.targetCount);
-}
-
-function countAliveMobs() {
-  let count = 0;
-  for (const m of mobs.values()) if (m.alive) count += 1;
-  return count;
 }
 
 function getSpellColor(kind) {
@@ -1056,7 +1069,6 @@ function renderQuestUI() {
   }
 }
 
-// Tamer Pet Panel with Summon + Call Back + Untame buttons!
 function renderPetPanel() {
   if (!petPanelEl || !petListEl || !petCountLabelEl) return;
   const isTamer = activeClass.id === 'tamer';
@@ -1088,7 +1100,6 @@ function renderPetPanel() {
   }
 
   for (const pet of pets) {
-    const cfg = MOB_VISUALS[pet.typeKey] || MOB_VISUALS.slime_E;
     const isOut = isTamer && pet.summoned !== false;
     const row = document.createElement('div');
     row.dataset.petRow = pet.id;
@@ -1526,7 +1537,6 @@ function connectArenaSocket() {
     let msg; try { msg = JSON.parse(String(event.data || '')); } catch { return; }
     if (!msg?.type) return;
 
-    // Route trade & social messages first
     if (tradeUI.handleServerMessage(msg)) return;
     if (socialUI.handleServerMessage(msg)) return;
 
@@ -1601,7 +1611,7 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'arena_border_hit') {
-      if (inActiveDuel && !isDead && !isDying) {
+      if (inActiveDuel && !isDead && !isDying && !adminPanel.isGodMode()) {
         const dmg = Math.max(1, Math.round((Number(msg.amount) || 5) * 10) / 10);
         player.hp = Math.max(0, Math.round((player.hp - dmg) * 10) / 10); player.hurtFlashTimer = 0.16;
         updateHpUI(); spawnPopup(player.x + 16, player.y - 38, `-${dmg} RED BORDER`, '#ef4444'); publishPlayerState(true);
@@ -1723,6 +1733,7 @@ function connectArenaSocket() {
     if (msg.type === 'pet_died') { spawnPopup(player.x + 16, player.y - 56, `PET LOST: ${msg.label || 'Pet'}`, '#f87171'); if (invMenuOpen) renderPetPanel(); return; }
     if (msg.type === 'pet_untamed') { setInvMsg(`Released ${msg.label || 'pet'}.`); return; }
     if (msg.type === 'poisoned') {
+      if (adminPanel.isGodMode()) return;
       poisonDps = Number(msg.dps) || 3; const dur = Number(msg.durationSec) || 6;
       poisonUntil = Date.now() + dur * 1000; poisonTickAccum = 0; tagCombat(); updateHpUI(); updateStatusBadgesUI();
       spawnBurst(player.x + 16, player.y + 20, 32, '#a3e635');
@@ -1749,7 +1760,7 @@ function connectArenaSocket() {
     if (msg.type === 'potion_used') { if (!isDead && !isDying) { player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp); updateHpUI(); drinkAnim.timer = 0.8; drinkAnim.kind = 'heal'; spawnPopup(player.x + 16, player.y - 38, `POTION +${msg.amount || 25} HP`, '#fb7185'); } return; }
     if (msg.type === 'speed_boost') { if (!isDead && !isDying) { speedBoostUntil = Number(msg.until) || Date.now() + SPEED_POTION_DURATION_SEC * 1000; drinkAnim.timer = 0.8; drinkAnim.kind = 'speed'; spawnPopup(player.x + 16, player.y - 42, `SPEED +35% (${msg.durationSec || SPEED_POTION_DURATION_SEC}s)`, '#38bdf8'); } return; }
     if (msg.type === 'invis_boost') { if (!isDead && !isDying) { invisibleUntil = Number(msg.until) || Date.now() + INVIS_POTION_DURATION_SEC * 1000; drinkAnim.timer = 0.8; drinkAnim.kind = 'invisibility'; updateStatusBadgesUI(); spawnPopup(player.x + 16, player.y - 44, `INVISIBLE (${msg.durationSec || INVIS_POTION_DURATION_SEC}s)`, '#c4b5fd'); } return; }
-    if (msg.type === 'webbed') { if (!isDead && !isDying) { player.webHp = Number(msg.webHp) || 10; tagCombat(); spawnPopup(player.x + 16, player.y - 46, `WEBBED! DEAL ${player.webHp} DMG`, '#fef08a'); } return; }
+    if (msg.type === 'webbed') { if (!isDead && !isDying && !adminPanel.isGodMode()) { player.webHp = Number(msg.webHp) || 10; tagCombat(); spawnPopup(player.x + 16, player.y - 46, `WEBBED! DEAL ${player.webHp} DMG`, '#fef08a'); } return; }
     if (msg.type === 'web_update') { player.webHp = Math.max(0, Number(msg.webHp) || 0); return; }
     if (msg.type === 'death_resolved') {
       const keptLvl = Math.max(1, Math.floor(Number(msg.keptLevel) || 1)), keptXp = Math.max(0, Math.floor(Number(msg.keptXp) || 0)), keptCoins = ceilCoins(msg.keptCoins), droppedCoinsCount = ceilCoins(msg.droppedCoins);
@@ -1764,7 +1775,7 @@ function connectArenaSocket() {
     if (msg.type === 'hit') {
       const duelHitOk = Boolean(inActiveDuel && msg.inDuel), openHitOk = Boolean(!inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone());
       if (msg.targetId === clientId && !isDead && !isDying && (duelHitOk || openHitOk)) {
-        if (!duelHitOk) tagCombat();
+        if (!duelHitOk && !adminPanel.isGodMode()) tagCombat();
         const result = applyDamageToPlayer(Number(msg.amount) || 1, msg.damageType === 'magical' ? 'magical' : 'physical', String(msg.attackerId || ''), String(msg.attackerName || 'Opponent'), true, Boolean(msg.isCrit));
         sendWs({ type: 'hit_result', hitId: msg.hitId || '', attackerId: msg.attackerId, targetId: clientId, finalDamage: result.finalDamage, blockedPct: result.blockedPct, dodged: Boolean(result.dodged), isCrit: Boolean(msg.isCrit), damageType: msg.damageType === 'magical' ? 'magical' : 'physical', x: Math.round(player.x + 16), y: Math.round(player.y - 8) });
         publishPlayerState(true);
@@ -1787,7 +1798,14 @@ function connectArenaSocket() {
     if (msg.type === 'mob_regen') { const m = mobs.get(msg.mobId); if (m && m.alive) { m.hp = Number(msg.hp) || m.hp; spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 24, `+${msg.amount || 1}`, '#4ade80'); } return; }
     if (msg.type === 'mob_killed') { const m = mobs.get(msg.mobId); if (m) { m.alive = false; m.hp = 0; m.deathFade = 0.55; } updateLobbyStatus(); return; }
     if (msg.type === 'mob_kill_reward') { const xp = Math.max(0, Math.floor(Number(msg.xpGained) || 0)); if (xp > 0 && !isDead && !isDying) spawnPopup(player.x + 16, player.y - 38, `+${xp} XP`, '#4ade80'); return; }
-    if (msg.type === 'mob_hit') { if (!isDead && !isDying && !inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone()) { tagCombat(); applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob'), true, false); publishPlayerState(true); } return; }
+    if (msg.type === 'mob_hit') {
+      if (!isDead && !isDying && !inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone()) {
+        if (!adminPanel.isGodMode()) tagCombat();
+        applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob'), true, false);
+        publishPlayerState(true);
+      }
+      return;
+    }
     if (msg.type === 'coin_spawn') { upsertCoin(msg.coin); return; }
     if (msg.type === 'coin_remove') { droppedCoins.delete(msg.coinId); return; }
     if (msg.type === 'coin_picked') {
@@ -1974,6 +1992,7 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false;
   deathMenuEl.classList.add('hidden'); isLoggedIn = true; resetPasswordMode = false; needGoogleReverifyForReset = false;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; clearLockoutState(); persistAccount(acct);
+  adminPanel.syncProfile(profile, isLoggedIn);
   updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
   setAuthOpen(false); setClassMenuOpen(true, true); connectArenaSocket();
   spawnPopup(player.x + 16, player.y - 38, popupMsg, '#38bdf8');
@@ -2074,6 +2093,7 @@ switchAccountBtn.addEventListener('click', () => {
   wsKicked = false; serverOutdated = false; isLoggedIn = false; isDying = false; isDead = false; isSpectating = false;
   activeQuest = null; completedQuests = []; pets = []; unlockedWeapons = []; closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
   profile = null; pendingGoogleAccount = null; freshGoogleVerified = false; resetPasswordMode = false; needGoogleReverifyForReset = false;
+  adminPanel.syncProfile(null, false);
   remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); localStorage.removeItem(ACTIVE_SESSION_KEY);
   updateStatusBadgesUI(); updateLobbyStatus(); renderHotbarUI(); renderQuestTrackerUI(); setAuthOpen(true); setAuthError('Signed out.');
 });
@@ -2229,6 +2249,10 @@ function startPlayerDeath(killerId, killerName) {
 }
 
 function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = '', attackerName = '', canDodge = true, isCrit = false) {
+  if (adminPanel.isGodMode()) {
+    spawnPopup(player.x + 16, player.y - 34, 'NO DAMAGE', '#4ade80');
+    return { finalDamage: 0, blockedPct: 0, dodged: false, died: false };
+  }
   if (isDead || isDying || isSpectating) return { finalDamage: 0, blockedPct: 0, dodged: false, died: false };
   if (!inActiveDuel && isPlayerInSafeZone()) return { finalDamage: 0, blockedPct: 0, dodged: false, died: false };
   if (!inActiveDuel && isSpawnProtected()) { spawnPopup(player.x + 16, player.y - 34, 'SHIELDED', '#38bdf8'); return { finalDamage: 0, blockedPct: 0, dodged: false, died: false }; }
@@ -2265,6 +2289,7 @@ function isTypingInField() {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (isTypingInField()) { document.activeElement?.blur?.(); return; }
+    if (adminPanel.isOpen()) { adminPanel.close(); return; }
     if (isSpectating) exitSpectatorMode(true, 'EXITED SPECTATOR MODE');
     else if (duelModal.isOpen()) sendWs({ type: 'duel_leave' });
     else if (tradeUI.isModalOpen()) tradeUI.closeAll();
@@ -2313,7 +2338,6 @@ canvas.addEventListener('mousedown', (e) => {
   const wy = (e.clientY - r.top - viewTransform.offsetY) / viewTransform.scale;
 
   if (e.button === 0) {
-    // Clicking a Safe Town Player Stall opens it
     for (const stall of tradeUI.getStalls()) {
       if (Math.hypot(wx - stall.x, wy - stall.y) <= 40) {
         closeSubMenus();
@@ -2321,7 +2345,6 @@ canvas.addEventListener('mousedown', (e) => {
         return;
       }
     }
-    // Clicking a remote player in Safe Town (or Shift+Click anywhere) opens their Profile!
     if (isPlayerInSafeZone() || e.shiftKey) {
       for (const rp of remotePlayers.values()) {
         if (rp.dead || rp.invisible) continue;
@@ -2346,9 +2369,10 @@ window.addEventListener('resize', resizeCanvas);
 window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
 window.visualViewport?.addEventListener('resize', resizeCanvas);
 
-// --- Obstacles, Anti-Skip Gates & Projectiles ---
+// --- Obstacles (including Centered Fountain Hitbox), Anti-Skip Gates & Projectiles ---
 function getObstacleBoxes() {
   const list = [
+    FOUNTAIN_HITBOX,
     ...SHOPS.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h })),
     { x: QUEST_MASTER.x, y: QUEST_MASTER.y, w: QUEST_MASTER.w, h: QUEST_MASTER.h },
     ...TREES.map((t) => getHitbox(t)),
@@ -2469,7 +2493,6 @@ function updateProjectiles(dt, shieldedNow) {
       if (removeProj) { projectiles.splice(i, 1); continue; }
 
       if (!inActiveDuel) {
-        // Check Guardian & Primordial King projectile hits
         for (const g of worldBosses.guardians || []) {
           if (!g.alive || g.sealed) continue;
           const r = (GUARDIAN_VISUALS[g.id]?.radius || 38);
@@ -2561,7 +2584,6 @@ function update(dt) {
   for (const m of mobs.values()) { if (!m.alive) { m.deathFade = Math.max(0, (m.deathFade || 0) - dt); continue; } const tx = (m.x ?? 0) + (m.vx || 0) * Math.min(dt, 0.05), ty = (m.y ?? 0) + (m.vy || 0) * Math.min(dt, 0.05); m.renderX = (m.renderX ?? tx) + (tx - (m.renderX ?? tx)) * mobA; m.renderY = (m.renderY ?? ty) + (ty - (m.renderY ?? ty)) * mobA; m.hopPhase = (m.hopPhase || 0) + (Math.hypot(m.vx || 0, m.vy || 0) > 4 ? 7.5 : 3.2) * dt; if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt); }
   if (activeClass.id === 'tamer') interpolatePets(pets, dt, petA);
 
-  // Nearby Interactions (NPC Shop, Elder Aldric, Ancient Seal Altar, Safe Town Player Stalls)
   nearShop = null; nearQuestMaster = false; nearAltar = false; nearStall = null;
   if (isLoggedIn && !isDead && !isDying && !inActiveDuel && !isSpectating) {
     const px = player.x + 16, py = player.y + 20;
@@ -2673,7 +2695,6 @@ function update(dt) {
 
   updateProjectiles(dt, shieldedNow);
 
-  // Movement (with Walkable Bridges/Regions, Anti-Skip Gates & Frozen Kingdom Slippery Ice!)
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0), dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
   const armorSpeedMult = Number(getActiveArmor().speedMult) || 1;
   const speedMult = (isSpeedBoosted() ? SPEED_POTION_MULT : 1) * (isShadowStepped() ? ASSASSIN_STEALTH_SPEED_MULT : 1);
@@ -2768,6 +2789,7 @@ if (profile) {
   activeQuest = profile.activeQuest; completedQuests = profile.completedQuests; completedDayUTC = profile.completedDayUTC;
   syncLocalUnlockedGear(); syncMaxHpFromArmor(false); player.hp = player.maxHp;
 }
+adminPanel.syncProfile(profile, isLoggedIn);
 updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); updateServerButtonUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
 if (isLoggedIn) { setAuthOpen(false); setClassMenuOpen(true, true); spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; connectArenaSocket(); }
 else { setClassMenuOpen(false); setAuthOpen(true); updateLobbyStatus(); }

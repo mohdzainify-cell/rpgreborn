@@ -7,8 +7,26 @@ export const MAINLAND_OFFSET_Y = 2500;
 export const MAINLAND_RECT = { x: 3200, y: 2500, w: 7600, h: 5000 };
 
 export const TOWN_CENTER = { x: 3800 + MAINLAND_OFFSET_X, y: 2500 + MAINLAND_OFFSET_Y };
-export const PLAZA_FOUNTAIN = { x: 4000 + MAINLAND_OFFSET_X, y: 2480 + MAINLAND_OFFSET_Y };
 export const SAFE_ZONE = { x: 2960 + MAINLAND_OFFSET_X, y: 2040 + MAINLAND_OFFSET_Y, w: 1680, h: 920 };
+
+// Grey stone courtyard plaza & dead-center fountain + solid basin hitbox
+export const TOWN_COURTYARD = {
+  x: 3810 + MAINLAND_OFFSET_X,
+  y: 2320 + MAINLAND_OFFSET_Y,
+  w: 696,
+  h: 384,
+};
+export const PLAZA_FOUNTAIN = {
+  x: TOWN_COURTYARD.x + TOWN_COURTYARD.w / 2,
+  y: TOWN_COURTYARD.y + TOWN_COURTYARD.h / 2,
+};
+export const FOUNTAIN_HITBOX = {
+  x: PLAZA_FOUNTAIN.x - 42,
+  y: PLAZA_FOUNTAIN.y - 26,
+  w: 84,
+  h: 52,
+};
+
 export const ARENA_ZONE = { x: 3040 + MAINLAND_OFFSET_X, y: 2170 + MAINLAND_OFFSET_Y, w: 620, h: 620 };
 export const ARENA_INNER = {
   minX: ARENA_ZONE.x + 20,
@@ -20,7 +38,7 @@ export const ARENA_SPAWN_P1 = { x: ARENA_ZONE.x + 100, y: ARENA_ZONE.y + 290 };
 export const ARENA_SPAWN_P2 = { x: ARENA_ZONE.x + ARENA_ZONE.w - 132, y: ARENA_ZONE.y + 290 };
 export const DUEL_BOX = { x: 3678 + MAINLAND_OFFSET_X, y: 2450 + MAINLAND_OFFSET_Y, w: 84, h: 100 };
 export const AFK_ZONE = { x: 4512 + MAINLAND_OFFSET_X, y: 2064 + MAINLAND_OFFSET_Y, w: 104, h: 82 };
-export const SPAWN_POS = { x: 3984 + MAINLAND_OFFSET_X, y: 2556 + MAINLAND_OFFSET_Y };
+export const SPAWN_POS = { x: PLAZA_FOUNTAIN.x - 16, y: PLAZA_FOUNTAIN.y + 46 };
 
 export const BRIDGES = [
   { id: 'bridge_highlands', regionId: 'shattered_highlands', name: 'Highland Stone Bridge', x: 2900, y: 4880, w: 340, h: 240, dir: 'horizontal', color: '#f97316', deck: '#7c5338', trim: '#fdba74' },

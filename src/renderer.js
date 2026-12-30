@@ -5,22 +5,16 @@ import {
   DEATH_ANIM_SEC,
   DUEL_BOX,
   ITEM_DEFS,
-  MAINLAND_OFFSET_X,
-  MAINLAND_OFFSET_Y,
-  MAINLAND_RECT,
   MOB_VISUALS,
   PLAZA_FOUNTAIN,
   QUEST_MASTER,
   REMOTE_DEATH_ANIM_SEC,
   ROCKS,
   RUIN_PILLARS,
-  SAFE_ZONE,
   SHOPS,
-  TOWN_CENTER,
   TREES,
   WORLD_H,
   WORLD_W,
-  distanceOutsideSafeZone,
   getHpBarColor,
   getSwordsmanAngle,
   isAssassinWeapon,
@@ -31,18 +25,13 @@ import {
 } from './gameData.js';
 import {
   draw25DShop,
-  drawAfkBox,
   drawCoin,
   drawDroppedItem,
-  drawDuelArena,
-  drawDuelBox,
   drawDummy,
   drawQuestMaster,
   drawRock,
   drawRuinPillar,
-  drawTownFountain,
   drawTree,
-  hash2D,
   px,
 } from './renderWorldObjects.js';
 import {
@@ -53,15 +42,28 @@ import {
   drawSpiderWebOverlay,
 } from './renderEntities.js';
 import {
-  drawAncientAltarAndThrone,
+  drawSafeTownFountain,
+  drawSafeTownGround,
+  drawSafeTownProp,
+  getSafeTownYProps,
+} from './worldRender/safeTown.js';
+import {
+  drawChasmBackdrop,
+  drawGrandBridges,
+  drawMainlandWildernessGround,
+} from './worldRender/wilderness.js';
+import { drawHighlandsBiome } from './worldRender/biomeHighlands.js';
+import { drawVenomwoodBiome } from './worldRender/biomeVenomwood.js';
+import { drawHollowMireBiome } from './worldRender/biomeHollowMire.js';
+import { drawFrozenKingdomBiome } from './worldRender/biomeFrozenKingdom.js';
+import { drawAshenWastesBiome } from './worldRender/biomeAshenWastes.js';
+import {
+  drawBiomeAtmosphereVignette,
   drawBiomeHazards,
   drawGuardianPixel,
-  drawHollowMireFogVignette,
-  drawLostRegionsTerrain,
   drawPlayerStallPixel,
-  drawRegionGatesAndObjectives,
   drawRegionOverlaysAndSigns,
-} from './renderRegions.js';
+} from './worldRender/worldEntities.js';
 import { renderFullscreenWorldMap, renderIllustrativeMinimap } from './worldMap.js';
 
 export { renderFullscreenWorldMap };
@@ -69,54 +71,6 @@ export { renderFullscreenWorldMap };
 const pixelCanvas = document.createElement('canvas');
 const pctx = pixelCanvas.getContext('2d');
 pctx.imageSmoothingEnabled = false;
-
-function drawOceanWaves(c, minX, minY, maxX, maxY, timeSec) {
-  const cell = 96;
-  const cx0 = Math.floor(minX / cell);
-  const cy0 = Math.floor(minY / cell);
-  const cx1 = Math.ceil(maxX / cell);
-  const cy1 = Math.ceil(maxY / cell);
-  const drift = Math.round(Math.sin(timeSec * 1.4) * 5);
-  for (let cy = cy0; cy <= cy1; cy += 1) {
-    for (let cx = cx0; cx <= cx1; cx += 1) {
-      const seed = hash2D(cx * 2.3, cy * 3.7);
-      const wx = cx * cell + Math.floor(seed * 54) + drift;
-      const wy = cy * cell + Math.floor(hash2D(cx + 5, cy) * 60);
-      px(c, wx, wy, 24, 4, '#0c2238');
-      if (seed > 0.45) {
-        const crest = Math.sin(timeSec * 2.6 + cx + cy) > 0;
-        px(c, wx + 4, wy - 1, crest ? 14 : 10, 2, crest ? '#1d4d73' : '#133552');
-      }
-    }
-  }
-}
-
-function drawStreetLantern(c, x, y, timeSec) {
-  const flicker = 0.20 + Math.sin(timeSec * 7 + x) * 0.04;
-  c.fillStyle = `rgba(251, 191, 36, ${flicker.toFixed(3)})`;
-  c.beginPath();
-  c.arc(x + 2, y - 10, 26, 0, Math.PI * 2);
-  c.fill();
-  px(c, x - 2, y + 6, 8, 4, '#1e293b');
-  px(c, x, y - 10, 4, 18, '#334155');
-  px(c, x - 2, y - 16, 8, 7, '#0f172a');
-  px(c, x - 1, y - 15, 6, 5, '#f59e0b');
-  px(c, x, y - 14, 4, 3, '#fef08a');
-  px(c, x - 3, y - 18, 10, 2, '#475569');
-}
-
-function drawFlowerbed(c, x, y, w, h) {
-  px(c, x - 2, y - 2, w + 4, h + 4, '#451a03');
-  px(c, x, y, w, h, '#3f2e21');
-  const cols = ['#f43f5e', '#facc15', '#38bdf8', '#f472b6', '#fef08a'];
-  for (let fx = x + 4; fx < x + w - 5; fx += 9) {
-    for (let fy = y + 3; fy < y + h - 4; fy += 8) {
-      const col = cols[Math.floor(hash2D(fx, fy) * cols.length) % cols.length];
-      px(c, fx, fy + 2, 4, 3, '#15803d');
-      px(c, fx + 1, fy, 3, 3, col);
-    }
-  }
-}
 
 function drawArenaRedBorder(c, arena, border, timeSec) {
   if (!border || !border.active || !(border.stage > 0) || !border.safeRect) return;
@@ -239,205 +193,6 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
   }
 }
 
-// High-Detail Central Mainland Continent (Lush Meadow, Wilds, Ruins, Marsh, Town & Natural Cliff Shoreline)
-function drawOrganicMeadow(c, minX, minY, maxX, maxY, state, timeSec) {
-  const mLeft = MAINLAND_RECT.x, mTop = MAINLAND_RECT.y;
-  const mRight = MAINLAND_RECT.x + MAINLAND_RECT.w, mBottom = MAINLAND_RECT.y + MAINLAND_RECT.h;
-  if (mRight < minX - 30 || mLeft > maxX + 30 || mBottom < minY - 30 || mTop > maxY + 30) return;
-
-  const padMinX = Math.max(mLeft, Math.floor(minX));
-  const padMinY = Math.max(mTop, Math.floor(minY));
-  const padMaxX = Math.min(mRight, Math.ceil(maxX));
-  const padMaxY = Math.min(mBottom, Math.ceil(maxY));
-
-  px(c, padMinX, padMinY, padMaxX - padMinX, padMaxY - padMinY, '#1f5434');
-
-  // Layer 1: Organic Biome Terrain Patches
-  const cell = 104;
-  const cxStart = Math.max(Math.floor(mLeft / cell), Math.floor(padMinX / cell) - 1);
-  const cyStart = Math.max(Math.floor(mTop / cell), Math.floor(padMinY / cell) - 1);
-  const cxEnd = Math.min(Math.floor(mRight / cell), Math.ceil(padMaxX / cell) + 1);
-  const cyEnd = Math.min(Math.floor(mBottom / cell), Math.ceil(padMaxY / cell) + 1);
-
-  const grassPal = ['#1d4f31', '#235e3b', '#276a42', '#19452a', '#2b7247'];
-  const midPal = ['#174038', '#1b4a41', '#143831', '#1f5248', '#163d35'];
-  const deepPal = ['#11251f', '#152e26', '#0e1f1a', '#18352c', '#10221c'];
-  const ruinsPal = ['#2d333b', '#363d47', '#242930', '#3f4752', '#1e2329'];
-  const marshPal = ['#1a241b', '#222d20', '#151c16', '#283324', '#1d271c'];
-  const flowerCols = ['#fef08a', '#f472b6', '#93c5fd', '#ffffff', '#fb923c'];
-
-  for (let cy = cyStart; cy <= cyEnd; cy += 1) {
-    for (let cx = cxStart; cx <= cxEnd; cx += 1) {
-      const seed = hash2D(cx * 3.1, cy * 4.7);
-      const wx = cx * cell + cell / 2 + (hash2D(cx + 11, cy) - 0.5) * 60;
-      const wy = cy * cell + cell / 2 + (hash2D(cx, cy + 17) - 0.5) * 60;
-      if (wx < mLeft + 24 || wx > mRight - 24 || wy < mTop + 24 || wy > mBottom - 24) continue;
-      const dOut = distanceOutsideSafeZone(wx, wy);
-      const isMarsh = dOut >= 1300;
-      const isRuins = !isMarsh && dOut >= 820;
-      const isDeep = !isMarsh && !isRuins && dOut >= 500;
-      const isMid = !isMarsh && !isRuins && !isDeep && dOut >= 220;
-      const pal = isMarsh ? marshPal : isRuins ? ruinsPal : isDeep ? deepPal : isMid ? midPal : grassPal;
-      const col = pal[Math.floor(seed * pal.length) % pal.length];
-
-      const rx = 44 + seed * 38, ry = 32 + hash2D(cx + 5, cy + 9) * 32;
-      px(c, wx - rx * 0.72, wy - ry, rx * 1.44, ry * 2, col);
-      px(c, wx - rx, wy - ry * 0.68, rx * 2, ry * 1.36, col);
-
-      if (isMarsh && seed > 0.36) {
-        // Bubbling bog + swaying reeds
-        px(c, wx - rx * 0.48, wy - ry * 0.36, rx * 0.96, ry * 0.72, '#24351e');
-        px(c, wx - rx * 0.32, wy - ry * 0.22, rx * 0.64, ry * 0.42, '#3f6212');
-        if (Math.sin(timeSec * 3.2 + wx * 0.1) > 0.25) {
-          px(c, wx - 6, wy - 2, 4, 4, '#a3e635');
-          px(c, wx - 5, wy - 1, 2, 2, '#ecfccb');
-        }
-        const sway = Math.round(Math.sin(timeSec * 2.4 + cx) * 1.4);
-        px(c, wx + 18 + sway, wy - 12, 2, 12, '#365314');
-        px(c, wx + 22 + sway, wy - 10, 2, 10, '#4d7c0f');
-      } else if (isRuins && seed > 0.30) {
-        // Cracked ruin flagstones + mossy seams
-        px(c, wx - 22, wy - 16, 44, 32, '#3b4452');
-        px(c, wx - 20, wy - 14, 20, 14, '#4b5563');
-        px(c, wx + 2, wy - 14, 18, 14, '#475569');
-        px(c, wx - 16, wy + 2, 32, 12, '#4b5563');
-        px(c, wx - 20, wy - 14, 20, 2, '#94a3b8');
-        if (seed > 0.65) px(c, wx - 4, wy - 2, 8, 4, '#15803d');
-      } else if (isDeep && seed > 0.34) {
-        // Deep wilds ferns, red-cap mushrooms & fallen twigs
-        px(c, wx - 10, wy, 20, 4, '#3b2416');
-        px(c, wx - 14, wy - 6, 4, 8, '#14532d');
-        px(c, wx - 10, wy - 8, 4, 10, '#166534');
-        if (seed > 0.66) {
-          px(c, wx + 8, wy + 1, 4, 5, '#e2e8f0');
-          px(c, wx + 6, wy - 3, 8, 4, '#dc2626');
-          px(c, wx + 8, wy - 2, 2, 2, '#ffffff');
-        }
-      } else if (!isMarsh && !isRuins && !isDeep) {
-        // Lush meadow grass tufts, wildflowers & pebbles
-        const sway = Math.round(Math.sin(timeSec * 2.2 + wx * 0.05) * 1.2);
-        px(c, wx - 14 + sway, wy - 4, 2, 6, '#34d399');
-        px(c, wx - 11 + sway, wy - 6, 2, 8, '#4ade80');
-        px(c, wx - 8 + sway, wy - 3, 2, 5, '#22c55e');
-        if (seed > 0.44) {
-          const fc = flowerCols[Math.floor(hash2D(cx + 3, cy + 7) * flowerCols.length) % flowerCols.length];
-          px(c, wx + 10, wy + 3, 2, 4, '#15803d');
-          px(c, wx + 9, wy, 4, 4, fc);
-          px(c, wx + 16, wy - 4, 3, 3, '#fef08a');
-        } else {
-          px(c, wx + 12, wy + 6, 5, 3, '#475569');
-          px(c, wx + 13, wy + 6, 3, 1, '#94a3b8');
-        }
-      }
-    }
-  }
-
-  // Layer 2: Natural Layered Shoreline & Coastal Seafoam around Central Mainland
-  const foam = Math.sin(timeSec * 2.8) > 0 ? '#bae6fd' : '#7dd3fc';
-  px(c, mLeft - 6, mBottom, MAINLAND_RECT.w + 12, 16, '#0c2238');
-  px(c, mLeft, mBottom - 6, MAINLAND_RECT.w, 12, '#3b2e23');
-  px(c, mLeft, mBottom - 10, MAINLAND_RECT.w, 5, '#c2a679');
-  px(c, mLeft, mTop - 4, MAINLAND_RECT.w, 10, '#c2a679');
-  px(c, mLeft - 4, mTop, 10, MAINLAND_RECT.h, '#c2a679');
-  px(c, mRight - 6, mTop, 10, MAINLAND_RECT.h, '#c2a679');
-  for (let x = mLeft + 16; x < mRight - 24; x += 36) {
-    px(c, x, mTop - 7, 18, 3, foam);
-    px(c, x + 8, mBottom + 8, 18, 3, foam);
-  }
-  for (let y = mTop + 16; y < mBottom - 24; y += 36) {
-    px(c, mLeft - 8, y, 3, 18, foam);
-    px(c, mRight + 6, y + 8, 3, 18, foam);
-  }
-
-  // Layer 3: Pebbled Crossroads spanning the Central Mainland
-  const roadW = 64;
-  const rx = mLeft + 10, ry = TOWN_CENTER.y - roadW / 2;
-  const vx = TOWN_CENTER.x - roadW / 2, vy = mTop + 10;
-
-  px(c, rx, ry - 4, MAINLAND_RECT.w - 20, roadW + 8, '#3b2b1d');
-  px(c, vx - 4, vy, roadW + 8, MAINLAND_RECT.h - 20, '#3b2b1d');
-  px(c, rx, ry, MAINLAND_RECT.w - 20, roadW, '#6e5237');
-  px(c, vx, vy, roadW, MAINLAND_RECT.h - 20, '#6e5237');
-  px(c, rx, ry + 7, MAINLAND_RECT.w - 20, roadW - 14, '#8b6b4a');
-  px(c, vx + 7, vy, roadW - 14, MAINLAND_RECT.h - 20, '#8b6b4a');
-
-  // Stepping stones & gravel highlights along visible road sections
-  const rStartX = Math.max(rx + 16, Math.floor(minX / 36) * 36);
-  const rEndX = Math.min(mRight - 24, Math.ceil(maxX));
-  if (ry + roadW >= minY && ry <= maxY) {
-    for (let x = rStartX; x < rEndX; x += 36) {
-      const s = hash2D(x, ry);
-      px(c, x, ry + 12 + Math.floor(s * 24), 14, 8, s > 0.5 ? '#9c7b57' : '#7a5c3f');
-      px(c, x + 2, ry + 12 + Math.floor(s * 24), 10, 2, '#b39068');
-    }
-  }
-  const rStartY = Math.max(vy + 16, Math.floor(minY / 36) * 36);
-  const rEndY = Math.min(mBottom - 24, Math.ceil(maxY));
-  if (vx + roadW >= minX && vx <= maxX) {
-    for (let y = rStartY; y < rEndY; y += 36) {
-      const s = hash2D(vx, y);
-      px(c, vx + 12 + Math.floor(s * 24), y, 10, 12, s > 0.5 ? '#9c7b57' : '#7a5c3f');
-      px(c, vx + 13 + Math.floor(s * 24), y, 8, 2, '#b39068');
-    }
-  }
-
-  // Layer 4: Safe Town Plaza, Cobblestones, Flowerbeds & Warm Streetlamps
-  if (SAFE_ZONE.x + SAFE_ZONE.w >= minX && SAFE_ZONE.x <= maxX && SAFE_ZONE.y + SAFE_ZONE.h >= minY && SAFE_ZONE.y <= maxY) {
-    px(c, SAFE_ZONE.x, SAFE_ZONE.y, SAFE_ZONE.w, SAFE_ZONE.h, 'rgba(34, 197, 94, 0.08)');
-
-    const courtX = 3810 + MAINLAND_OFFSET_X, courtY = 2320 + MAINLAND_OFFSET_Y;
-    const courtW = 695, courtH = 385;
-    px(c, courtX - 6, courtY - 6, courtW + 12, courtH + 12, '#1e293b');
-    px(c, courtX - 3, courtY - 3, courtW + 6, courtH + 6, '#475569');
-    px(c, courtX, courtY, courtW, courtH, '#58697e');
-
-    for (let cy = courtY + 4; cy < courtY + courtH - 10; cy += 14) {
-      const offset = ((cy - courtY) / 14) % 2 === 0 ? 0 : 12;
-      for (let cx = courtX + 4 + offset; cx < courtX + courtW - 18; cx += 24) {
-        const shade = hash2D(cx, cy);
-        px(c, cx, cy, 20, 10, shade > 0.65 ? '#7a8ea6' : shade > 0.25 ? '#64748b' : '#536378');
-        px(c, cx, cy, 18, 2, 'rgba(226, 232, 240, 0.28)');
-      }
-    }
-
-    // Town Courtyard Flowerbeds
-    drawFlowerbed(c, courtX + 16, courtY + 14, 72, 22);
-    drawFlowerbed(c, courtX + courtW - 88, courtY + 14, 72, 22);
-    drawFlowerbed(c, courtX + 16, courtY + courtH - 36, 72, 22);
-    drawFlowerbed(c, courtX + courtW - 88, courtY + courtH - 36, 72, 22);
-
-    // Town Street Lanterns framing the Plaza & Fountain
-    drawStreetLantern(c, PLAZA_FOUNTAIN.x - 86, PLAZA_FOUNTAIN.y - 62, timeSec);
-    drawStreetLantern(c, PLAZA_FOUNTAIN.x + 82, PLAZA_FOUNTAIN.y - 62, timeSec);
-    drawStreetLantern(c, PLAZA_FOUNTAIN.x - 86, PLAZA_FOUNTAIN.y + 68, timeSec);
-    drawStreetLantern(c, PLAZA_FOUNTAIN.x + 82, PLAZA_FOUNTAIN.y + 68, timeSec);
-    drawStreetLantern(c, courtX + 14, TOWN_CENTER.y - 44, timeSec);
-    drawStreetLantern(c, courtX + 14, TOWN_CENTER.y + 44, timeSec);
-
-    drawTownFountain(c, PLAZA_FOUNTAIN.x, PLAZA_FOUNTAIN.y, timeSec);
-    drawAfkBox(c, AFK_ZONE, Boolean(state.inAfkZone), Number(state.afkProgress) || 0, timeSec);
-    drawDuelArena(c, ARENA_ZONE, Boolean(state.arenaBusy), timeSec);
-    drawDuelBox(c, DUEL_BOX, Number(state.arenaQueueCount) || 0, Boolean(state.inDuelBox || state.isSpectating), Boolean(state.arenaBusy), timeSec);
-  }
-
-  // Safe Zone Border Posts & Glowing Perimeter
-  const bColor = state.inCombat ? '#f87171' : '#4ade80';
-  for (let x = SAFE_ZONE.x; x < SAFE_ZONE.x + SAFE_ZONE.w; x += 24) {
-    if (x >= vx && x <= vx + roadW) continue;
-    px(c, x, SAFE_ZONE.y - 1, 14, 5, '#0f172a');
-    px(c, x + 1, SAFE_ZONE.y, 12, 3, bColor);
-    px(c, x, SAFE_ZONE.y + SAFE_ZONE.h - 4, 14, 5, '#0f172a');
-    px(c, x + 1, SAFE_ZONE.y + SAFE_ZONE.h - 3, 12, 3, bColor);
-  }
-  for (let y = SAFE_ZONE.y; y < SAFE_ZONE.y + SAFE_ZONE.h; y += 24) {
-    if (y >= ry && y <= ry + roadW) continue;
-    px(c, SAFE_ZONE.x - 1, y, 5, 14, '#0f172a');
-    px(c, SAFE_ZONE.x, y + 1, 3, 12, bColor);
-    px(c, SAFE_ZONE.x + SAFE_ZONE.w - 4, y, 5, 14, '#0f172a');
-    px(c, SAFE_ZONE.x + SAFE_ZONE.w - 3, y + 1, 3, 12, bColor);
-  }
-}
-
 function drawEntityOverlayUI(ctx, screenX, screenY, hp, maxHp, label, labelColor, extraText = '', poisoned = false, statusTag = '', statusColor = '#ddd6fe') {
   const ratio = Math.max(0, Math.min(1, maxHp > 0 ? hp / maxHp : 0));
   const barW = 40;
@@ -518,7 +273,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const offsetX = bufOriginX * screenScale, offsetY = bufOriginY * screenScale;
 
   pctx.imageSmoothingEnabled = false;
-  pctx.fillStyle = '#081829';
+  pctx.fillStyle = '#070b14';
   pctx.fillRect(0, 0, bufW, bufH);
   pctx.save();
   pctx.translate(bufOriginX, bufOriginY);
@@ -526,11 +281,16 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const minX = camX - halfViewW - 110, maxX = camX + halfViewW + 110;
   const minY = camY - halfViewH - 110, maxY = camY + halfViewH + 110;
 
-  drawOceanWaves(pctx, minX, minY, maxX, maxY, timeSec);
-  drawOrganicMeadow(pctx, minX, minY, maxX, maxY, state, timeSec);
-  drawLostRegionsTerrain(pctx, minX, minY, maxX, maxY, state, timeSec);
-  drawRegionGatesAndObjectives(pctx, minX, minY, maxX, maxY, state, timeSec);
-  drawAncientAltarAndThrone(pctx, minX, minY, maxX, maxY, state, timeSec);
+  // --- Modular World Render Pipeline (Chasm -> Mainland -> Safe Town -> 5 Biomes -> Bridges -> Hazards) ---
+  drawChasmBackdrop(pctx, minX, minY, maxX, maxY, timeSec);
+  drawMainlandWildernessGround(pctx, minX, minY, maxX, maxY, timeSec);
+  drawSafeTownGround(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawHighlandsBiome(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawVenomwoodBiome(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawHollowMireBiome(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawFrozenKingdomBiome(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawAshenWastesBiome(pctx, minX, minY, maxX, maxY, state, timeSec);
+  drawGrandBridges(pctx, minX, minY, maxX, maxY, timeSec);
   drawBiomeHazards(pctx, minX, minY, maxX, maxY, state, timeSec);
 
   if (state.isLoggedIn) {
@@ -538,7 +298,10 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     for (const d of state.droppedItems.values()) if (d.x >= minX && d.x <= maxX && d.y >= minY && d.y <= maxY) drawDroppedItem(pctx, d, timeSec);
     if (!isSpectating) drawAimLine(pctx, state);
 
-    const drawables = [];
+    const drawables = [...getSafeTownYProps(minX, minY, maxX, maxY)];
+    if (PLAZA_FOUNTAIN.x >= minX - 80 && PLAZA_FOUNTAIN.x <= maxX + 80 && PLAZA_FOUNTAIN.y >= minY - 80 && PLAZA_FOUNTAIN.y <= maxY + 80) {
+      drawables.push({ kind: 'fountain', sortY: PLAZA_FOUNTAIN.y + 18, data: null });
+    }
     for (const shop of SHOPS) if (shop.x + shop.w + 40 >= minX && shop.x - 40 <= maxX && shop.y + shop.h + 40 >= minY && shop.y - 40 <= maxY) drawables.push({ kind: 'shop', sortY: shop.y + shop.h, data: shop });
     for (const stall of state.stalls || []) if (stall.x >= minX - 60 && stall.x <= maxX + 60 && stall.y >= minY - 60 && stall.y <= maxY + 60) drawables.push({ kind: 'stall', sortY: stall.y + 24, data: stall });
     drawables.push({ kind: 'quest_master', sortY: QUEST_MASTER.y + QUEST_MASTER.h, data: QUEST_MASTER });
@@ -575,7 +338,9 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     drawables.sort((a, b) => a.sortY - b.sortY);
 
     for (const item of drawables) {
-      if (item.kind === 'shop') draw25DShop(pctx, item.data, state.nearShop?.id === item.data.id, timeSec);
+      if (item.kind === 'fountain') drawSafeTownFountain(pctx, timeSec);
+      else if (item.kind === 'town_prop') drawSafeTownProp(pctx, item.data, timeSec);
+      else if (item.kind === 'shop') draw25DShop(pctx, item.data, state.nearShop?.id === item.data.id, timeSec);
       else if (item.kind === 'stall') drawPlayerStallPixel(pctx, item.data, timeSec);
       else if (item.kind === 'quest_master') drawQuestMaster(pctx, item.data, state.nearQuestMaster, timeSec);
       else if (item.kind === 'tree') drawTree(pctx, item.data, timeSec, item.idx);
@@ -625,11 +390,11 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
   pctx.restore();
   ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#081829';
+  ctx.fillStyle = '#070b14';
   ctx.fillRect(0, 0, cssW, cssH);
   ctx.drawImage(pixelCanvas, 0, 0, bufW, bufH, 0, 0, bufW * screenScale, bufH * screenScale);
 
-  drawHollowMireFogVignette(ctx, cssW, cssH, state, timeSec);
+  drawBiomeAtmosphereVignette(ctx, cssW, cssH, state, timeSec);
 
   const inRedStorm = Boolean(state.isLoggedIn && state.inActiveDuel && !state.isDead && !state.isDying && state.arenaBorder?.active && state.arenaBorder.stage > 0 && state.arenaBorder.safeRect && (state.player.x + 16 < state.arenaBorder.safeRect.minX || state.player.x + 16 > state.arenaBorder.safeRect.maxX || state.player.y + 20 < state.arenaBorder.safeRect.minY || state.player.y + 20 > state.arenaBorder.safeRect.maxY));
   if (inRedStorm || (state.isLoggedIn && !state.isDead && !state.isDying && (state.poisoned || state.shadowStepped || state.divineBuffed || state.invisible))) {
