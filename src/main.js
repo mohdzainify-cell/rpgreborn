@@ -1384,39 +1384,6 @@ function renderPetPanel() {
   }
 }
 
-
-  for (const pet of pets) {
-    const cfg = MOB_VISUALS[pet.typeKey] || MOB_VISUALS.slime_E;
-    const xpVal = pet.xpValue ?? cfg.xpReward ?? 10;
-    const row = document.createElement('div');
-    row.style.cssText = `display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:6px; opacity:${isTamer ? 1 : 0.72};`;
-    const pct = Math.max(0, Math.min(100, (pet.hp / Math.max(1, pet.maxHp)) * 100));
-
-    const info = document.createElement('div');
-    info.style.flex = '1';
-    info.innerHTML =
-      `<div style="display:flex; justify-content:space-between; font-size:11px; color:${isTamer ? '#6ee7b7' : '#94a3b8'}; font-weight:700; margin-bottom:3px;">` +
-      `<span>${pet.label} <span style="color:#facc15; font-weight:600;">(${xpVal} XP)</span>${isTamer ? '' : ' <span style="color:#38bdf8;">[STORED]</span>'}</span>` +
-      `<span style="color:#e2e8f0;">${Math.round(pet.hp)} / ${pet.maxHp} HP</span>` +
-      `</div>` +
-      `<div style="width:100%; height:5px; background:#1e293b; border-radius:2px; overflow:hidden;">` +
-      `<div style="width:${pct}%; height:100%; background:${isTamer ? '#34d399' : '#64748b'};"></div>` +
-      `</div>`;
-
-    const untameBtn = document.createElement('button');
-    untameBtn.type = 'button';
-    untameBtn.className = 'inv-action-btn drop';
-    untameBtn.style.padding = '4px 8px';
-    untameBtn.disabled = inActiveDuel;
-    untameBtn.textContent = 'Untame';
-    untameBtn.onclick = () => sendInventoryAction({ type: 'untame_pet', petId: pet.id });
-
-    row.appendChild(info);
-    row.appendChild(untameBtn);
-    petListEl.appendChild(row);
-  }
-
-
 function activateHotbarSlot(slotIdx) {
   if (!isLoggedIn || isDead || isDying || authOpen || duelModal.isOpen() || isSpectating || !hasChosenClass) return;
   const uid = player.hotbar?.[slotIdx];
@@ -2056,7 +2023,6 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'arena_border_hit') {
-      // Shrinking transparent red border deals true damage outside the safe area
       if (inActiveDuel && !isDead && !isDying) {
         const dmg = Math.max(1, Math.round((Number(msg.amount) || 5) * 10) / 10);
         player.hp = Math.max(0, Math.round((player.hp - dmg) * 10) / 10);
