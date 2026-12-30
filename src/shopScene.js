@@ -186,6 +186,35 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
         px(c, 0, 5, 3, 5, '#fef08a');
       }
     }
+  } else if (
+    itemId === 'iron_daggers' ||
+    itemId === 'venom_fangs' ||
+    itemId === 'nightblade_daggers' ||
+    itemId === 'eclipse_twins'
+  ) {
+    const bladeMain =
+      itemId === 'eclipse_twins' ? '#e11d48'
+        : itemId === 'nightblade_daggers' ? '#9333ea'
+          : itemId === 'venom_fangs' ? '#22c55e'
+            : '#94a3b8';
+    const bladeEdge =
+      itemId === 'eclipse_twins' ? '#fecdd3'
+        : itemId === 'nightblade_daggers' ? '#e9d5ff'
+          : itemId === 'venom_fangs' ? '#bbf7d0'
+            : '#f8fafc';
+    const guardCol = itemId === 'eclipse_twins' ? '#facc15' : '#334155';
+
+    // Pair of sleek twin daggers side-by-side
+    for (const dx of [-8, 8]) {
+      px(c, dx - 3 + edgeShift, -20, 6, 22, '#0f172a');
+      px(c, dx - 1, -22, 2, 4, bladeEdge);
+      px(c, dx - 2, -18, 4, 18, bladeMain);
+      px(c, dx - 1, -17, 2, 16, bladeEdge);
+      px(c, dx - 5, 0, 10, 4, '#0f172a');
+      px(c, dx - 4, 1, 8, 2, guardCol);
+      px(c, dx - 2, 4, 4, 9, '#1e293b');
+      px(c, dx - 2, 12, 4, 3, bladeMain);
+    }
   } else if (itemId === 'radiant_hammer' || itemId === 'initiate_mace') {
     const isHammer = itemId === 'radiant_hammer';
     px(c, -3 + edgeShift, -10, 6, 30, '#0f172a');
@@ -283,19 +312,23 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
   } else {
     const trim = def.color || '#e2e8f0';
     const bodyCol =
-      itemId === 'seraph_plate' ? '#e2e8f0'
-        : itemId === 'crusader_aegis' ? '#cbd5e1'
-          : itemId === 'templar_cuirass' ? '#94a3b8'
-            : itemId === 'dragonscale_plate' ? '#991b1b'
-              : itemId === 'shadowleaf_mantle' ? '#065f46'
-                : itemId === 'celestial_robe' ? '#0369a1'
-                  : itemId === 'overlord_regalia' ? '#881337'
-                    : itemId === 'knight_plate' ? '#94a3b8'
-                      : itemId === 'archmage_vestment' ? '#6b21a8'
-                        : itemId === 'alpha_harness' ? '#b45309'
-                          : itemId === 'stalker_hide' ? '#064e3b'
-                            : itemId === 'windstrider_cloak' ? '#0f766e'
-                              : '#334155';
+      itemId === 'void_cloak' ? '#090d16'
+        : itemId === 'phantom_shroud' ? '#0f172a'
+          : itemId === 'nightstalker_wrap' ? '#1e1b4b'
+            : itemId === 'shadow_garb' ? '#18181b'
+              : itemId === 'seraph_plate' ? '#e2e8f0'
+                : itemId === 'crusader_aegis' ? '#cbd5e1'
+                  : itemId === 'templar_cuirass' ? '#94a3b8'
+                    : itemId === 'dragonscale_plate' ? '#991b1b'
+                      : itemId === 'shadowleaf_mantle' ? '#065f46'
+                        : itemId === 'celestial_robe' ? '#0369a1'
+                          : itemId === 'overlord_regalia' ? '#881337'
+                            : itemId === 'knight_plate' ? '#94a3b8'
+                              : itemId === 'archmage_vestment' ? '#6b21a8'
+                                : itemId === 'alpha_harness' ? '#b45309'
+                                  : itemId === 'stalker_hide' ? '#064e3b'
+                                    : itemId === 'windstrider_cloak' ? '#0f766e'
+                                      : '#334155';
 
     px(c, -15 + edgeShift, -16, 30, 32, '#0f172a');
     px(c, -18, -16, 9, 10, '#0f172a');

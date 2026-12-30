@@ -29,6 +29,7 @@
       <div id="poison-badge" class="poison-badge hidden">POISONED: 6s</div>
       <div id="invis-badge" class="invis-badge hidden">INVISIBLE: 30s</div>
       <div id="divine-badge" class="divine-badge hidden">AEGIS +25% DEF: 6s</div>
+      <div id="shadow-badge" class="shadow-badge hidden">SHADOW STEP: 5s</div>
     </div>
 
     <!-- Live Duel Top-Center Banner -->
@@ -274,7 +275,7 @@
       </div>
     </div>
 
-    <!-- Server Selector Modal (Servers 1 - 5) -->
+    <!-- Server Selector Modal (Servers 1-5 + Dynamic Temp Servers 6-10) -->
     <div id="server-menu" class="modal-backdrop inv-backdrop hidden">
       <div class="modal-card server-modal">
         <div class="inv-header">
@@ -290,7 +291,7 @@
       </div>
     </div>
 
-    <!-- Class Selection Modal -->
+    <!-- Class Selection Modal (6 Classes: 3x2 Grid) -->
     <div id="class-menu" class="modal-backdrop class-backdrop hidden">
       <div class="modal-card class-modal">
         <div class="class-modal-header">
@@ -322,7 +323,7 @@
               <div><strong>Shield:</strong> 10% all dmg (+1%/lvl, max 35%)</div>
             </div>
             <div class="stat-bars">
-              <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:95%;"></div></div></div>
+              <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:92%;"></div></div></div>
               <div class="stat-row"><span>DMG</span><div class="stat-track"><div class="stat-fill" style="width:72%;"></div></div></div>
               <div class="stat-row"><span>RNG</span><div class="stat-track"><div class="stat-fill" style="width:28%;"></div></div></div>
             </div>
@@ -469,6 +470,41 @@
               <div class="stat-row"><span>HEAL</span><div class="stat-track"><div class="stat-fill" style="width:90%; background:#4ade80;"></div></div></div>
             </div>
           </button>
+
+          <button type="button" id="assassin-class-card" class="class-card" data-class="assassin">
+            <span class="selected-badge">SELECTED</span>
+            <div id="assassin-lock-overlay" class="wizard-lock-overlay hidden">
+              <span class="wizard-lock-title">LOCKED</span>
+              <span id="assassin-req-text" class="wizard-req-text">Requires LVL 20 &amp; 2500 Coins</span>
+            </div>
+            <div class="class-icon assassin-icon">
+              <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+                <path d="M18 22 C18 9, 46 9, 46 22 L44 30 L20 30 Z" fill="#18181b" stroke="#f43f5e" stroke-width="2" />
+                <rect x="23" y="18" width="18" height="7" rx="2" fill="#0f172a" />
+                <rect x="26" y="20" width="4" height="3" fill="#f43f5e" />
+                <rect x="34" y="20" width="4" height="3" fill="#f43f5e" />
+                <rect x="19" y="30" width="26" height="22" rx="5" fill="#1e293b" stroke="#475569" stroke-width="1.5" />
+                <path d="M24 31 L40 50 M40 31 L24 50" stroke="#f43f5e" stroke-width="2.5" />
+                <polygon points="10,20 15,28 13,44 9,44 8,28" fill="#e11d48" stroke="#fecdd3" stroke-width="1" transform="rotate(-18 11 32)" />
+                <polygon points="54,20 56,28 55,44 51,44 49,28" fill="#e11d48" stroke="#fecdd3" stroke-width="1" transform="rotate(18 53 32)" />
+              </svg>
+            </div>
+            <div class="class-card-top">
+              <h3>Assassin</h3>
+              <span class="role-pill assassin">STEALTH</span>
+            </div>
+            <p class="class-desc">Blistering twin-dagger strikes, lethal crits, evasion &amp; stealth.</p>
+            <div class="class-specs">
+              <div><strong>Combat:</strong> Rapid Daggers (0.42s CD) · 22-38% Crit (1.85x)</div>
+              <div><strong>Skill (R):</strong> Shadow Step (5s Stealth + Evade + 2x Crit · 18s CD)</div>
+              <div><strong>Unlock:</strong> LVL 20 &amp; 2500 Coins (Forever)</div>
+            </div>
+            <div class="stat-bars">
+              <div class="stat-row"><span>SPD</span><div class="stat-track"><div class="stat-fill" style="width:100%; background:#f43f5e;"></div></div></div>
+              <div class="stat-row"><span>CRIT</span><div class="stat-track"><div class="stat-fill" style="width:98%; background:#fb7185;"></div></div></div>
+              <div class="stat-row"><span>EVA</span><div class="stat-track"><div class="stat-fill" style="width:92%; background:#c084fc;"></div></div></div>
+            </div>
+          </button>
         </div>
 
         <p id="class-msg" class="inv-msg"></p>
@@ -486,6 +522,9 @@
         </button>
         <button type="button" id="btn-paladin-skill" class="hud-btn touch-skill-btn cd-fill-btn hidden" data-state="ready" style="--cd-fill:100%;">
           <span class="cd-btn-label">AEGIS</span>
+        </button>
+        <button type="button" id="btn-assassin-skill" class="hud-btn touch-assassin-btn cd-fill-btn hidden" data-state="ready" style="--cd-fill:100%;">
+          <span class="cd-btn-label">STEALTH</span>
         </button>
       </div>
       <div id="aim-joystick" class="joystick aim-joystick">

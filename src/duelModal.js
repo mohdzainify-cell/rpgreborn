@@ -1,4 +1,4 @@
-import { CLASSES, ITEM_DEFS, isPaladinWeapon } from './gameData.js';
+import { CLASSES, ITEM_DEFS, isAssassinWeapon, isPaladinWeapon } from './gameData.js';
 import { drawPlayerPixel } from './renderEntities.js';
 import { px } from './renderWorldObjects.js';
 
@@ -35,6 +35,40 @@ function drawPaladinPreviewWeapon(c, weaponId, facing) {
   c.restore();
 }
 
+function drawAssassinPreviewWeapon(c, weaponId, facing) {
+  const dir = facing === 'left' ? -1 : 1;
+  const bladeMain =
+    weaponId === 'eclipse_twins' ? '#e11d48'
+      : weaponId === 'nightblade_daggers' ? '#9333ea'
+        : weaponId === 'venom_fangs' ? '#22c55e'
+          : '#94a3b8';
+  const bladeEdge =
+    weaponId === 'eclipse_twins' ? '#fecdd3'
+      : weaponId === 'nightblade_daggers' ? '#e9d5ff'
+        : weaponId === 'venom_fangs' ? '#bbf7d0'
+          : '#f8fafc';
+  const guardCol = weaponId === 'eclipse_twins' ? '#facc15' : '#334155';
+
+  c.save();
+  c.translate(32, 36);
+  if (dir < 0) c.scale(-1, 1);
+
+  // Main-hand dagger
+  px(c, 5, -5, 4, 3, '#1e293b');
+  px(c, 8, -7, 2, 7, guardCol);
+  px(c, 10, -5, 11, 3, bladeMain);
+  px(c, 10, -4, 10, 1, bladeEdge);
+  px(c, 21, -4, 2, 1, bladeEdge);
+
+  // Off-hand dagger
+  px(c, 3, 2, 4, 3, '#1e293b');
+  px(c, 6, 0, 2, 7, guardCol);
+  px(c, 8, 2, 10, 3, bladeMain);
+  px(c, 8, 3, 9, 1, bladeEdge);
+  px(c, 18, 3, 2, 1, bladeEdge);
+  c.restore();
+}
+
 function renderFighterPreview(canvasEl, summary, facing, timeSec) {
   if (!canvasEl || !summary) return;
   const ctx = canvasEl.getContext('2d');
@@ -44,6 +78,7 @@ function renderFighterPreview(canvasEl, summary, facing, timeSec) {
   const wId = summary.weaponId || null;
   const aId = summary.armorId || null;
   const isPalWep = wId && isPaladinWeapon(ITEM_DEFS[wId]);
+  const isAssWep = wId && isAssassinWeapon(ITEM_DEFS[wId]);
 
   pctx.imageSmoothingEnabled = false;
   pctx.clearRect(0, 0, 64, 64);
@@ -67,7 +102,7 @@ function renderFighterPreview(canvasEl, summary, facing, timeSec) {
     ent,
     {
       classObj: cls,
-      weaponId: isPalWep ? null : wId,
+      weaponId: isPalWep || isAssWep ? null : wId,
       armorId: aId,
       blocking: false,
       shielded: false,
@@ -78,6 +113,7 @@ function renderFighterPreview(canvasEl, summary, facing, timeSec) {
     timeSec
   );
   if (isPalWep) drawPaladinPreviewWeapon(pctx, wId, facing);
+  else if (isAssWep) drawAssassinPreviewWeapon(pctx, wId, facing);
 
   ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);

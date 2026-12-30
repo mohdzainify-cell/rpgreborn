@@ -158,6 +158,27 @@ body.playing-ranged #game-canvas {
   border-color: #64748b;
 }
 
+.hud-assassin-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1.5px solid #fb7185;
+  font-size: 11px;
+}
+
+.hud-assassin-btn::before {
+  background: linear-gradient(180deg, #e11d48, #881337);
+}
+
+.hud-assassin-btn[data-state='active'] {
+  border-color: #ffe4e6;
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.65);
+}
+
+.hud-assassin-btn[data-state='cooldown'] {
+  border-color: #64748b;
+}
+
 /* --- Top-Left Minimap, Server Button & Status Badges --- */
 .top-left-hud {
   position: fixed;
@@ -328,6 +349,18 @@ body.playing-ranged #game-canvas {
   font-weight: 800;
   letter-spacing: 0.4px;
   box-shadow: 0 0 12px rgba(250, 204, 21, 0.55);
+}
+
+.shadow-badge {
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: rgba(136, 19, 55, 0.94);
+  border: 1px solid #fb7185;
+  color: #ffe4e6;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.55);
 }
 
 @keyframes poisonPulse {
@@ -1322,9 +1355,9 @@ body.playing-ranged #game-canvas {
   border-color: #f87171;
 }
 
-/* --- Class Selection Modal --- */
+/* --- Class Selection Modal (Balanced 3x2 Grid for 6 Classes) --- */
 .class-modal {
-  max-width: 980px;
+  max-width: 920px;
 }
 
 .class-modal-header {
@@ -1339,7 +1372,7 @@ body.playing-ranged #game-canvas {
 
 .class-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 10px;
 }
 
@@ -1453,6 +1486,11 @@ body.playing-ranged #game-canvas {
   border-color: rgba(250, 204, 21, 0.55);
 }
 
+.assassin-icon {
+  background: rgba(244, 63, 94, 0.16);
+  border-color: rgba(251, 113, 133, 0.55);
+}
+
 .class-card-top {
   display: flex;
   align-items: center;
@@ -1492,6 +1530,11 @@ body.playing-ranged #game-canvas {
   color: #fef08a;
 }
 
+.role-pill.assassin {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fda4af;
+}
+
 .class-desc {
   margin: 0;
   font-size: 11px;
@@ -1523,7 +1566,7 @@ body.playing-ranged #game-canvas {
 }
 
 .stat-row span {
-  width: 28px;
+  width: 30px;
 }
 
 .stat-track {
@@ -1874,7 +1917,8 @@ body.playing-ranged #game-canvas {
 }
 
 .touch-block-btn,
-.touch-skill-btn {
+.touch-skill-btn,
+.touch-assassin-btn {
   flex: 0 0 auto;
   pointer-events: auto;
   width: 76px;
@@ -1907,7 +1951,7 @@ body.playing-ranged #game-canvas {
   color: #e2e8f0;
 }
 
-/* Paladin Divine Aegis button (right side of Block): gray base, original gold fills from bottom to top */
+/* Paladin Divine Aegis button: gray base, original gold fills from bottom to top */
 .touch-skill-btn {
   border: 2px solid #facc15;
 }
@@ -1922,6 +1966,25 @@ body.playing-ranged #game-canvas {
 }
 
 .touch-skill-btn[data-state='cooldown'] {
+  border-color: #64748b;
+  color: #e2e8f0;
+}
+
+/* Assassin Shadow Step button: gray base, original crimson fills from bottom to top */
+.touch-assassin-btn {
+  border: 2px solid #fb7185;
+}
+
+.touch-assassin-btn::before {
+  background: linear-gradient(180deg, #e11d48, #881337);
+}
+
+.touch-assassin-btn[data-state='active'] {
+  border-color: #ffe4e6;
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.72);
+}
+
+.touch-assassin-btn[data-state='cooldown'] {
   border-color: #64748b;
   color: #e2e8f0;
 }
@@ -1982,7 +2045,8 @@ body.playing-ranged #game-canvas {
   }
 
   .touch-block-btn,
-  .touch-skill-btn {
+  .touch-skill-btn,
+  .touch-assassin-btn {
     width: 70px;
     height: 36px;
     font-size: 10.5px;
@@ -2016,7 +2080,8 @@ body.playing-ranged #game-canvas {
   }
 
   .touch-block-btn,
-  .touch-skill-btn {
+  .touch-skill-btn,
+  .touch-assassin-btn {
     width: 64px;
     height: 38px;
     font-size: 10px;

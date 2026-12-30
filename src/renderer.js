@@ -21,6 +21,7 @@ import {
   distanceOutsideSafeZone,
   getHpBarColor,
   getSwordsmanAngle,
+  isAssassinWeapon,
   isBowWeapon,
   isMeleeWeapon,
   isPaladinWeapon,
@@ -55,7 +56,6 @@ const pixelCanvas = document.createElement('canvas');
 const pctx = pixelCanvas.getContext('2d');
 pctx.imageSmoothingEnabled = false;
 
-// Shrinking transparent red Arena storm border (visible to both fighters and spectators)
 function drawArenaRedBorder(c, arena, border, timeSec) {
   if (!border || !border.active || !(border.stage > 0) || !border.safeRect) return;
 
@@ -75,16 +75,11 @@ function drawArenaRedBorder(c, arena, border, timeSec) {
   const pulse = 0.34 + Math.sin(timeSec * 5.2) * 0.06;
   const fillCol = `rgba(220, 38, 38, ${pulse.toFixed(3)})`;
 
-  // Top red danger strip
   if (sMinY > iy) px(c, ix, iy, iw, sMinY - iy, fillCol);
-  // Bottom red danger strip
   if (ib > sMaxY) px(c, ix, sMaxY, iw, ib - sMaxY, fillCol);
-  // Left middle red strip
   if (sMinX > ix && sMaxY > sMinY) px(c, ix, sMinY, sMinX - ix, sMaxY - sMinY, fillCol);
-  // Right middle red strip
   if (ir > sMaxX && sMaxY > sMinY) px(c, sMaxX, sMinY, ir - sMaxX, sMaxY - sMinY, fillCol);
 
-  // Glowing inner safe boundary outline
   if (sMaxX > sMinX && sMaxY > sMinY) {
     const sw = sMaxX - sMinX;
     const sh = sMaxY - sMinY;
@@ -99,7 +94,6 @@ function drawArenaRedBorder(c, arena, border, timeSec) {
   }
 }
 
-// Golden holy aura drawn around Paladins while Divine Aegis (+25% defense) is active
 function drawDivineAura(c, cx, cy, timeSec) {
   const pulseR = 20 + Math.sin(timeSec * 7) * 2.2;
   c.save();
@@ -122,7 +116,6 @@ function drawDivineAura(c, cx, cy, timeSec) {
   }
 }
 
-// Golden crescent wave unleashed by Paladin melee swings
 function drawHolyWavePixel(c, pr, timeSec) {
   c.save();
   c.translate(Math.round(pr.x), Math.round(pr.y));
@@ -138,7 +131,7 @@ function drawHolyWavePixel(c, pr, timeSec) {
   c.restore();
 }
 
-// Draws ONLY the held weapon (used when a player is invisible so their weapon stays visible)
+// Draws ONLY the held weapon (used for Paladin/Assassin custom weapons AND while stealthed/invisible)
 function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
   const def = weaponId ? ITEM_DEFS[weaponId] : null;
   if (!def || def.type !== 'weapon') return;
@@ -147,7 +140,50 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
   const cy = Math.round(ent.y + 22);
   const bob = Math.round(Math.sin((ent.walkPhase || 0) * 1.1) * 1.2);
 
-  if (isPaladinWeapon(def)) {
+  if (isAssassinWeapon(def)) {
+    const baseAngle = getSwordsmanAngle(ent);
+    const swingDur = 0.14;
+    const prog = (ent.swingTimer || 0) > 0 ? Math.max(0, Math.min(1, (swingDur - ent.swingTimer) / swingDur)) : -1;
+    const bladeMain =
+      weaponId === 'eclipse_twins' ? '#e11d48'
+        : weaponId === 'nightblade_daggers' ? '#9333ea'
+          : weaponId === 'venom_fangs' ? '#22c55e'
+            : '#94a3b8';
+    const bladeEdge =
+      weaponId === 'eclipse_twins' ? '#fecdd3'
+        : weaponId === 'nightblade_daggers' ? '#e9d5ff'
+          : weaponId === 'venom_fangs' ? '#bbf7d0'
+            : '#f8fafc';
+    const guardCol = weaponId === 'eclipse_twins' ? '#facc15' : '#334155';
+
+    // Rapid scissor-cross dual dagger slash animation
+    const mainOff = prog >= 0 ? (prog - 0.5) * 2.2 : -0.22;
+    const offOff = prog >= 0 ? -(prog - 0.5) * 2.2 : 0.28;
+
+    for (const [angOff, yShift] of [[mainOff, -4], [offOff, 4]]) {
+      c.save();
+      c.translate(cx, cy + bob);
+      c.rotate(baseAngle + angOff);
+      px(c, 5, yShift - 1, 4, 3, '#0f172a');
+      px(c, 8, yShift - 3, 2, 7, guardCol);
+      px(c, 10, yShift - 1, 11, 3, bladeMain);
+      px(c, 10, yShift, 10, 1, bladeEdge);
+      px(c, 21, yShift, 2, 1, bladeEdge);
+      c.restore();
+    }
+
+    if (prog >= 0) {
+      c.save();
+      c.translate(cx, cy + bob);
+      c.rotate(baseAngle);
+      c.strokeStyle = bladeEdge;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(6, 0, 20, -0.75, 0.75);
+      c.stroke();
+      c.restore();
+    }
+  } else if (isPaladinWeapon(def)) {
     const baseAngle = getSwordsmanAngle(ent);
     const swingOff = (ent.swingTimer || 0) > 0 ? ((0.2 - ent.swingTimer) / 0.2 - 0.5) * 2.0 : 0;
     const angle = baseAngle + swingOff;
@@ -636,19 +672,20 @@ export function renderWorld(ctx, canvas, state, nowMs) {
           chargeSec: 0,
           cooldownTimer: 0,
         };
-        if (rp.invisible && !rp.dead) {
+        if ((rp.invisible || rp.shadowStepped) && !rp.dead) {
           drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
         } else {
           if (rp.divineBuffed && !rp.dead) {
             drawDivineAura(pctx, remoteEnt.x + 16, remoteEnt.y + 22, timeSec);
           }
-          const isPalWep = rp.weaponId && isPaladinWeapon(ITEM_DEFS[rp.weaponId]);
+          const wDef = rp.weaponId ? ITEM_DEFS[rp.weaponId] : null;
+          const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef)));
           drawPlayerPixel(
             pctx,
             remoteEnt,
             {
               classObj: cls,
-              weaponId: isPalWep ? null : (rp.weaponId ?? cls.starterWeapon),
+              weaponId: isCustomWep ? null : (rp.weaponId ?? cls.starterWeapon),
               armorId: rp.armorId ?? cls.starterArmor,
               blocking: Boolean(rp.block),
               shielded: Boolean(rp.spawnProtected),
@@ -658,18 +695,19 @@ export function renderWorld(ctx, canvas, state, nowMs) {
             },
             timeSec
           );
-          if (isPalWep && !rp.dead) drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
+          if (isCustomWep && !rp.dead) drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
         }
       } else {
         const localEnt = { ...item.data, useAimAngle: state.touchMode && state.hasTouchAimed };
-        const localInvis = Boolean(state.invisible && !state.isDead && !state.isDying);
-        const isPalWep = state.equippedWeaponId && isPaladinWeapon(ITEM_DEFS[state.equippedWeaponId]);
+        const localInvis = Boolean((state.invisible || state.shadowStepped) && !state.isDead && !state.isDying);
+        const wDef = state.equippedWeaponId ? ITEM_DEFS[state.equippedWeaponId] : null;
+        const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef)));
         if (state.divineBuffed && !state.isDead && !state.isDying) {
           drawDivineAura(pctx, localEnt.x + 16, localEnt.y + 22, timeSec);
         }
         if (localInvis) {
           pctx.save();
-          pctx.globalAlpha = 0.25;
+          pctx.globalAlpha = state.shadowStepped ? 0.30 : 0.25;
           drawPlayerPixel(
             pctx,
             localEnt,
@@ -690,15 +728,15 @@ export function renderWorld(ctx, canvas, state, nowMs) {
           pctx.restore();
           drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
           const spY = Math.round(localEnt.y + 8 + Math.sin(timeSec * 6) * 4);
-          px(pctx, localEnt.x + 6, spY, 2, 2, '#ddd6fe');
-          px(pctx, localEnt.x + 24, spY + 6, 2, 2, '#a5f3fc');
+          px(pctx, localEnt.x + 6, spY, 2, 2, state.shadowStepped ? '#fb7185' : '#ddd6fe');
+          px(pctx, localEnt.x + 24, spY + 6, 2, 2, state.shadowStepped ? '#c084fc' : '#a5f3fc');
         } else {
           drawPlayerPixel(
             pctx,
             localEnt,
             {
               classObj: state.activeClass,
-              weaponId: isPalWep ? null : state.equippedWeaponId,
+              weaponId: isCustomWep ? null : state.equippedWeaponId,
               armorId: state.equippedArmorId,
               blocking: state.isBlockingNow,
               shielded: !state.isDying && !state.isDead && !state.inActiveDuel && state.isSpawnProtected,
@@ -710,7 +748,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
             },
             timeSec
           );
-          if (isPalWep && !state.isDead && !state.isDying) {
+          if (isCustomWep && !state.isDead && !state.isDying) {
             drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
           }
         }
@@ -728,7 +766,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
       pctx.strokeRect(Math.round(b.x - r), Math.round(b.y - r), r * 2, r * 2);
     }
 
-    // Draw shrinking red transparent Arena border over the fight so fighters & spectators see it clearly
     if (state.arenaBusy && state.arenaBorder) {
       drawArenaRedBorder(pctx, ARENA_ZONE, state.arenaBorder, timeSec);
     }
@@ -741,7 +778,6 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   ctx.fillRect(0, 0, cssW, cssH);
   ctx.drawImage(pixelCanvas, 0, 0, bufW, bufH, 0, 0, bufW * screenScale, bufH * screenScale);
 
-  // Screen-edge warning vignettes (Arena Red Border Burn > Poison > Divine Aegis > Invisibility)
   const inRedStorm = Boolean(
     state.isLoggedIn &&
       state.inActiveDuel &&
@@ -768,6 +804,13 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     const grad = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.28, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.7);
     grad.addColorStop(0, 'rgba(132, 204, 22, 0)');
     grad.addColorStop(1, `rgba(101, 163, 13, ${pulse.toFixed(3)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, cssW, cssH);
+  } else if (state.isLoggedIn && state.shadowStepped && !state.isDead && !state.isDying) {
+    const pulse = 0.22 + Math.sin(timeSec * 5.5) * 0.06;
+    const grad = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.30, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.72);
+    grad.addColorStop(0, 'rgba(244, 63, 94, 0)');
+    grad.addColorStop(1, `rgba(159, 18, 57, ${pulse.toFixed(3)})`);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, cssW, cssH);
   } else if (state.isLoggedIn && state.divineBuffed && !state.isDead && !state.isDying) {
@@ -896,7 +939,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     }
 
     for (const rp of state.remotePlayers.values()) {
-      if (!rp.dead && !rp.invisible) {
+      if (!rp.dead && !rp.invisible && !rp.shadowStepped) {
         const rx = (rp.renderX ?? rp.x) + state.player.w / 2;
         const ry = rp.renderY ?? rp.y;
         drawEntityOverlayUI(
@@ -938,8 +981,14 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     if (!state.isDying && !state.isDead) {
       const pxMid = state.player.x + state.player.w / 2;
       const pyTop = state.player.y;
-      const localTag = state.divineBuffed ? 'AEGIS +25%' : state.invisible ? 'INVISIBLE' : '';
-      const localTagColor = state.divineBuffed ? '#fef08a' : '#ddd6fe';
+      const localTag = state.shadowStepped
+        ? 'SHADOW STEP'
+        : state.divineBuffed
+          ? 'AEGIS +25%'
+          : state.invisible
+            ? 'INVISIBLE'
+            : '';
+      const localTagColor = state.shadowStepped ? '#fda4af' : state.divineBuffed ? '#fef08a' : '#ddd6fe';
       drawEntityOverlayUI(
         ctx,
         toScreenX(pxMid),
@@ -947,7 +996,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         state.player.hp,
         state.player.maxHp,
         state.username,
-        isSpectating ? '#38bdf8' : state.divineBuffed ? '#fef08a' : state.invisible ? '#ddd6fe' : '#ffffff',
+        isSpectating ? '#38bdf8' : state.shadowStepped ? '#fda4af' : state.divineBuffed ? '#fef08a' : state.invisible ? '#ddd6fe' : '#ffffff',
         '',
         Boolean(state.poisoned),
         localTag,
@@ -1052,7 +1101,7 @@ export function renderMinimap(mctx, mCanvas, state) {
   }
 
   for (const rp of state.remotePlayers.values()) {
-    if (!rp.dead && !rp.invisible) {
+    if (!rp.dead && !rp.invisible && !rp.shadowStepped) {
       mctx.fillStyle = rp.inDuel ? '#facc15' : '#38bdf8';
       mctx.fillRect(Math.round(((rp.renderX ?? rp.x) + 16) * sx) - 1, Math.round(((rp.renderY ?? rp.y) + 20) * sy) - 1, 3, 3);
     }
@@ -1065,7 +1114,7 @@ export function renderMinimap(mctx, mCanvas, state) {
   }
 
   if (state.isLoggedIn && !state.isDead) {
-    mctx.fillStyle = state.divineBuffed ? '#facc15' : state.invisible ? '#c4b5fd' : '#ffffff';
+    mctx.fillStyle = state.shadowStepped ? '#f43f5e' : state.divineBuffed ? '#facc15' : state.invisible ? '#c4b5fd' : '#ffffff';
     mctx.fillRect(Math.round((state.player.x + 16) * sx) - 2, Math.round((state.player.y + 20) * sy) - 2, 4, 4);
   }
 }

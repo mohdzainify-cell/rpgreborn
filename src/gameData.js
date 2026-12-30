@@ -39,6 +39,15 @@ export const PALADIN_UNLOCK_COINS = 1500;
 export const PALADIN_SKILL_COOLDOWN_SEC = 30;
 export const PALADIN_BUFF_DURATION_SEC = 6;
 export const PALADIN_BUFF_REDUCTION = 0.25;
+export const ASSASSIN_UNLOCK_LEVEL = 20;
+export const ASSASSIN_UNLOCK_COINS = 2500;
+export const ASSASSIN_SKILL_COOLDOWN_SEC = 18;
+export const ASSASSIN_STEALTH_DURATION_SEC = 5;
+export const ASSASSIN_STEALTH_SPEED_MULT = 1.30;
+export const ASSASSIN_BASE_EVASION = 0.15;
+export const ASSASSIN_STEALTH_EVASION_BONUS = 0.25;
+export const ASSASSIN_CRIT_MULT = 1.85;
+export const ASSASSIN_AMBUSH_CRIT_MULT = 2.0;
 
 export const VIEW_W = 960;
 export const VIEW_H = 540;
@@ -68,8 +77,8 @@ export const SHOPS = [
     name: 'Garrick\'s Forge Stall',
     keeperName: 'Garrick the Forgemaster',
     keeperKind: 'smith',
-    greeting: 'Welcome, traveler! I\'m Garrick. Forged steel, staffs, and holy blades on the rack—want to buy something?',
-    subtitle: 'Upgraded weapons, staffs & holy arms in increasing strength.',
+    greeting: 'Welcome, traveler! I\'m Garrick. Forged steel, staffs, holy blades, and twin daggers on the rack—want to buy something?',
+    subtitle: 'Upgraded weapons, staffs, holy arms & daggers in increasing strength.',
     x: 4170,
     y: 2295,
     w: 96,
@@ -104,8 +113,8 @@ export const SHOPS = [
     name: 'Thorne\'s Armoury Stall',
     keeperName: 'Thorne the Ironclad',
     keeperKind: 'armourer',
-    greeting: 'Step right up! I\'m Thorne. Plate, cloaks, harnesses, and holy armor built to last—want to buy something?',
-    subtitle: 'Class armor with unique defense, HP & speed perks.',
+    greeting: 'Step right up! I\'m Thorne. Plate, cloaks, harnesses, holy armor, and shadow shrouds—want to buy something?',
+    subtitle: 'Class armor with unique defense, HP, speed & evasion perks.',
     x: 4270,
     y: 2645,
     w: 96,
@@ -258,6 +267,7 @@ export const CLASSES = {
   wizard: { id: 'wizard', name: 'Wizard', shortName: 'Wizard', baseLevel: 5, speed: 188, starterWeapon: 'oak_staff', starterArmor: 'apprentice_robe', blockColor: 'rgba(192, 132, 252, 0.92)' },
   tamer: { id: 'tamer', name: 'Tamer', shortName: 'Tamer', baseLevel: 10, speed: 198, starterWeapon: 'basic_tamer_staff', starterArmor: 'beast_hide', blockColor: 'rgba(52, 211, 153, 0.92)' },
   paladin: { id: 'paladin', name: 'Paladin', shortName: 'Paladin', baseLevel: 15, speed: 204, starterWeapon: 'initiate_mace', starterArmor: 'paladin_mail', blockColor: 'rgba(250, 204, 21, 0.94)' },
+  assassin: { id: 'assassin', name: 'Assassin', shortName: 'Assassin', baseLevel: 20, speed: 252, starterWeapon: 'iron_daggers', starterArmor: 'shadow_garb', blockColor: 'rgba(244, 63, 94, 0.92)' },
 };
 
 export const ITEM_DEFS = {
@@ -291,12 +301,19 @@ export const ITEM_DEFS = {
   radiant_hammer: { id: 'radiant_hammer', name: 'Radiant Hammer', shortName: 'Hammer', type: 'weapon', classReq: 'paladin', element: 'holy', damage: 9.0, holyWaveDamage: 5.5, holyWaveRange: 215, damageType: 'physical', cooldown: 0.94, range: 58, price: 460, shop: 'weapon_shop', unlockLevel: 17, color: '#fbbf24', desc: 'Sunforged warhammer. 9.0 melee + 5.5 Holy Wave · 0.94s CD. (Unlocks at LVL 17)' },
   seraphim_greatsword: { id: 'seraphim_greatsword', name: 'Seraphim Greatsword', shortName: 'Seraph', type: 'weapon', classReq: 'paladin', element: 'holy', damage: 11.0, holyWaveDamage: 7.0, holyWaveRange: 235, damageType: 'physical', cooldown: 0.88, range: 62, price: 750, shop: 'weapon_shop', unlockLevel: 18, color: '#fef08a', desc: 'Apex holy greatsword. 11.0 melee + 7.0 Holy Wave · 0.88s CD. (Unlocks at LVL 18)' },
 
+  // Assassin Weapons — Rapid Dual Daggers + High Crit (LVL 20 starter, then LVL 21, 22, 23)
+  iron_daggers: { id: 'iron_daggers', name: 'Iron Daggers', shortName: 'Daggers', type: 'weapon', classReq: 'assassin', damage: 4.0, critChance: 0.22, damageType: 'physical', cooldown: 0.42, range: 44, color: '#cbd5e1', desc: 'Starter twin daggers. 4.0 dmg · 0.42s rapid CD · 22% Crit (1.85x).' },
+  venom_fangs: { id: 'venom_fangs', name: 'Venom Fangs', shortName: 'V.Fangs', type: 'weapon', classReq: 'assassin', damage: 5.0, critChance: 0.27, damageType: 'physical', cooldown: 0.39, range: 46, price: 320, shop: 'weapon_shop', unlockLevel: 21, color: '#4ade80', desc: 'Toxic twin blades. 5.0 dmg · 0.39s CD · 27% Crit (1.85x). (Unlocks at LVL 21)' },
+  nightblade_daggers: { id: 'nightblade_daggers', name: 'Nightblade Daggers', shortName: 'N.Blades', type: 'weapon', classReq: 'assassin', damage: 6.2, critChance: 0.32, damageType: 'physical', cooldown: 0.36, range: 48, price: 580, shop: 'weapon_shop', unlockLevel: 22, color: '#a855f7', desc: 'Shadow-forged twins. 6.2 dmg · 0.36s CD · 32% Crit (1.85x). (Unlocks at LVL 22)' },
+  eclipse_twins: { id: 'eclipse_twins', name: 'Eclipse Twins', shortName: 'Eclipse', type: 'weapon', classReq: 'assassin', damage: 7.5, critChance: 0.38, damageType: 'physical', cooldown: 0.32, range: 50, price: 920, shop: 'weapon_shop', unlockLevel: 23, color: '#f43f5e', desc: 'Apex assassin daggers. 7.5 dmg · 0.32s CD · 38% Crit (1.85x). (Unlocks at LVL 23)' },
+
   // Starter Armors (Free)
   swordsman_leather: { id: 'swordsman_leather', name: 'Leather Armor', shortName: 'Leather', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#38bdf8', desc: 'Starter Swordsman armor. 2% Phys reduction.' },
   archer_leather: { id: 'archer_leather', name: 'Ranger Leather', shortName: 'R.Leather', type: 'armor', classReq: 'archer', physicalReduction: 0.02, magicalReduction: 0.0, bonusHp: 0, speedMult: 1, color: '#4ade80', desc: 'Starter Archer armor. 2% Phys reduction.' },
   apprentice_robe: { id: 'apprentice_robe', name: 'Apprentice Robe', shortName: 'Robe', type: 'armor', classReq: 'wizard', physicalReduction: 0.0, magicalReduction: 0.05, bonusHp: 0, speedMult: 1, color: '#c084fc', desc: 'Starter Wizard robe. 5% Magic reduction.' },
   beast_hide: { id: 'beast_hide', name: 'Beast Hide', shortName: 'B.Hide', type: 'armor', classReq: 'tamer', physicalReduction: 0.06, magicalReduction: 0.05, bonusHp: 10, speedMult: 1, color: '#34d399', desc: 'Starter Tamer armor. 6% Phys · 5% Magic · +10 Max HP.' },
   paladin_mail: { id: 'paladin_mail', name: 'Paladin Mail', shortName: 'P.Mail', type: 'armor', classReq: 'paladin', physicalReduction: 0.14, magicalReduction: 0.14, bonusHp: 30, speedMult: 1, color: '#fde047', desc: 'Starter Paladin armor. 14% Phys · 14% Magic · +30 Max HP.' },
+  shadow_garb: { id: 'shadow_garb', name: 'Shadow Garb', shortName: 'S.Garb', type: 'armor', classReq: 'assassin', physicalReduction: 0.08, magicalReduction: 0.08, bonusHp: 0, speedMult: 1.05, evasionBonus: 0.0, color: '#f43f5e', desc: 'Starter Assassin garb. 8% Phys/Mag · +5% Speed · 15% total Evasion.' },
 
   // Swordsman Armors (LVL 2, 3, 4)
   chainmail_vest: { id: 'chainmail_vest', name: 'Chainmail Vest', shortName: 'Chainmail', type: 'armor', classReq: 'basic_swordsman', physicalReduction: 0.1, magicalReduction: 0.04, bonusHp: 0, speedMult: 1, price: 35, shop: 'armoury', unlockLevel: 2, color: '#94a3b8', desc: 'Swordsman Armoury. 10% Phys · 4% Magic. (Unlocks at LVL 2)' },
@@ -323,6 +340,11 @@ export const ITEM_DEFS = {
   crusader_aegis: { id: 'crusader_aegis', name: 'Crusader Aegis', shortName: 'Crusader', type: 'armor', classReq: 'paladin', physicalReduction: 0.29, magicalReduction: 0.27, bonusHp: 60, speedMult: 1, price: 140, shop: 'armoury', unlockLevel: 17, color: '#fbbf24', desc: 'Paladin Armoury. 29% Phys · 27% Magic · +60 Max HP. (Unlocks at LVL 17)' },
   seraph_plate: { id: 'seraph_plate', name: 'Seraph Plate', shortName: 'S.Plate', type: 'armor', classReq: 'paladin', physicalReduction: 0.36, magicalReduction: 0.34, bonusHp: 80, speedMult: 1, price: 240, shop: 'armoury', unlockLevel: 18, color: '#fef08a', desc: 'Paladin Armoury. 36% Phys · 34% Magic · +80 Max HP. (Unlocks at LVL 18)' },
 
+  // Assassin Armors (LVL 21, 22, 23)
+  nightstalker_wrap: { id: 'nightstalker_wrap', name: 'Nightstalker Wrap', shortName: 'N.Wrap', type: 'armor', classReq: 'assassin', physicalReduction: 0.12, magicalReduction: 0.12, bonusHp: 15, speedMult: 1.10, evasionBonus: 0.05, price: 110, shop: 'armoury', unlockLevel: 21, color: '#a855f7', desc: 'Assassin Armoury. 12% Phys/Mag · +15 HP · +10% SPD · 20% Evasion. (Unlocks at LVL 21)' },
+  phantom_shroud: { id: 'phantom_shroud', name: 'Phantom Shroud', shortName: 'P.Shroud', type: 'armor', classReq: 'assassin', physicalReduction: 0.16, magicalReduction: 0.16, bonusHp: 25, speedMult: 1.16, evasionBonus: 0.10, price: 190, shop: 'armoury', unlockLevel: 22, color: '#38bdf8', desc: 'Assassin Armoury. 16% Phys/Mag · +25 HP · +16% SPD · 25% Evasion. (Unlocks at LVL 22)' },
+  void_cloak: { id: 'void_cloak', name: 'Void Cloak', shortName: 'V.Cloak', type: 'armor', classReq: 'assassin', physicalReduction: 0.20, magicalReduction: 0.20, bonusHp: 40, speedMult: 1.22, evasionBonus: 0.15, price: 310, shop: 'armoury', unlockLevel: 23, color: '#f43f5e', desc: 'Assassin Armoury. 20% Phys/Mag · +40 HP · +22% SPD · 30% Evasion. (Unlocks at LVL 23)' },
+
   // Consumables (Gentle level progression: Health LVL 1, Speed LVL 3, Invisibility LVL 5)
   health_potion: { id: 'health_potion', name: 'Health Potion', shortName: 'Potion', type: 'consumable', effect: 'heal', classReq: null, price: 30, shop: 'potion_shop', maxStack: POTION_MAX_STACK, healAmount: 25, color: '#fb7185', desc: 'Restores 25 HP. Stacks up to 3 in inventory. Click to drink!' },
   speed_potion: { id: 'speed_potion', name: 'Speed Potion', shortName: 'SpdPot', type: 'consumable', effect: 'speed', classReq: null, price: 50, shop: 'potion_shop', unlockLevel: 3, maxStack: POTION_MAX_STACK, speedMult: SPEED_POTION_MULT, durationSec: SPEED_POTION_DURATION_SEC, color: '#38bdf8', desc: 'Grants +35% speed for 45s. Stacks up to 3. (Unlocks at LVL 3)' },
@@ -330,7 +352,7 @@ export const ITEM_DEFS = {
 };
 
 export const UNARMED_WEAPON = { id: 'unarmed', name: 'Fists', damage: 1, damageType: 'physical', cooldown: 1.0, range: 38, isUnarmed: true };
-export const NO_ARMOR = { id: 'none', name: 'No Armor', physicalReduction: 0, magicalReduction: 0, bonusHp: 0, speedMult: 1 };
+export const NO_ARMOR = { id: 'none', name: 'No Armor', physicalReduction: 0, magicalReduction: 0, bonusHp: 0, speedMult: 1, evasionBonus: 0 };
 
 export const MOB_VISUALS = {
   slime_E: { kind: 'slime', tier: 'E', label: '[E] Slime', maxHp: 25, xpReward: 10, coinDrop: 1, radius: 13, minSafeZoneDist: 40, bodyColor: '#4ade80', rimColor: '#166534', glossColor: '#dcfce7', minimapColor: '#4ade80' },
@@ -345,7 +367,6 @@ export const MOB_VISUALS = {
   witch_E: { kind: 'witch', tier: 'E', label: '[E] Witch', maxHp: 130, xpReward: 185, coinDrop: 26, radius: 16, minSafeZoneDist: 1340, bodyColor: '#4c1d95', rimColor: '#1e1b4b', glossColor: '#a3e635', minimapColor: '#a3e635' },
 };
 
-// Checks permanent level unlocks for weapons, armor, AND level-gated potions
 export function isGearUnlocked(itemId, playerLevel, unlockedGear = []) {
   const def = ITEM_DEFS[itemId];
   if (!def || !def.unlockLevel) return true;
@@ -365,9 +386,21 @@ export function isPaladinWeapon(w) {
     w && (w.id === 'initiate_mace' || w.id === 'consecrated_blade' || w.id === 'radiant_hammer' || w.id === 'seraphim_greatsword')
   );
 }
+export function isAssassinWeapon(w) {
+  return Boolean(
+    w && (w.id === 'iron_daggers' || w.id === 'venom_fangs' || w.id === 'nightblade_daggers' || w.id === 'eclipse_twins')
+  );
+}
 export function isMeleeWeapon(w) {
   return Boolean(
-    w && (w.isUnarmed || w.id === 'wooden_sword' || w.id === 'stone_sword' || w.id === 'iron_sword' || w.id === 'obsidian_blade' || isPaladinWeapon(w))
+    w &&
+      (w.isUnarmed ||
+        w.id === 'wooden_sword' ||
+        w.id === 'stone_sword' ||
+        w.id === 'iron_sword' ||
+        w.id === 'obsidian_blade' ||
+        isPaladinWeapon(w) ||
+        isAssassinWeapon(w))
   );
 }
 export function isBowWeapon(w) { return Boolean(w && (w.id === 'wooden_bow' || w.id === 'reinforced_bow' || w.id === 'shredder_bow' || w.id === 'viper_longbow')); }
@@ -397,6 +430,22 @@ export function getItemSvg(itemId, size = 28) {
   if (itemId === 'health_potion') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="13" y="4" width="6" height="4" rx="1" fill="#a16207"/><rect x="12" y="7.5" width="8" height="3" rx="1" fill="#cbd5e1"/><path d="M13 10.5 L19 10.5 L24 18 C25.5 22.5, 22.5 27.5, 16 27.5 C9.5 27.5, 6.5 22.5, 8 18 Z" fill="#991b1b" stroke="#fecaca" stroke-width="1.4"/><path d="M10 19.5 C12 21, 20 21, 22 19.5 C23 23, 20.5 26, 16 26 C11.5 26, 9 23, 10 19.5 Z" fill="#ef4444"/><circle cx="12.5" cy="18" r="2" fill="rgba(255,255,255,0.45)"/></svg>`;
   if (itemId === 'speed_potion') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="13" y="4" width="6" height="4" rx="1" fill="#0369a1"/><rect x="12" y="7.5" width="8" height="3" rx="1" fill="#e0f2fe"/><path d="M13 10.5 L19 10.5 L24 18 C25.5 22.5, 22.5 27.5, 16 27.5 C9.5 27.5, 6.5 22.5, 8 18 Z" fill="#075985" stroke="#bae6fd" stroke-width="1.4"/><path d="M10 19.5 C12 21, 20 21, 22 19.5 C23 23, 20.5 26, 16 26 C11.5 26, 9 23, 10 19.5 Z" fill="#38bdf8"/><polygon points="17,13 12,20 16,20 15,25 21,18 17,18" fill="#fef08a"/></svg>`;
   if (itemId === 'invisibility_potion') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="13" y="4" width="6" height="4" rx="1" fill="#6d28d9"/><rect x="12" y="7.5" width="8" height="3" rx="1" fill="#ede9fe"/><path d="M13 10.5 L19 10.5 L24 18 C25.5 22.5, 22.5 27.5, 16 27.5 C9.5 27.5, 6.5 22.5, 8 18 Z" fill="rgba(76,29,149,0.55)" stroke="#ddd6fe" stroke-width="1.4" stroke-dasharray="3 1.5"/><path d="M10 19.5 C12 21, 20 21, 22 19.5 C23 23, 20.5 26, 16 26 C11.5 26, 9 23, 10 19.5 Z" fill="rgba(196,181,253,0.75)"/><circle cx="13" cy="18" r="1.8" fill="#f5f3ff"/><circle cx="19" cy="21" r="1.4" fill="#a5f3fc"/></svg>`;
+  if (itemId === 'iron_daggers' || itemId === 'venom_fangs' || itemId === 'nightblade_daggers' || itemId === 'eclipse_twins') {
+    const bladeCol =
+      itemId === 'eclipse_twins' ? '#f43f5e'
+        : itemId === 'nightblade_daggers' ? '#a855f7'
+          : itemId === 'venom_fangs' ? '#4ade80'
+            : '#e2e8f0';
+    const edgeCol =
+      itemId === 'eclipse_twins' ? '#fecdd3'
+        : itemId === 'nightblade_daggers' ? '#e9d5ff'
+          : itemId === 'venom_fangs' ? '#dcfce7'
+            : '#ffffff';
+    return `<svg viewBox="0 0 32 32" width="${size}" height="${size}">` +
+      `<g transform="rotate(-38 16 16)"><polygon points="16,3 19,9 18,19 14,19 13,9" fill="${bladeCol}" stroke="${edgeCol}" stroke-width="1"/><rect x="11" y="19" width="10" height="3" rx="1" fill="#1e293b"/><rect x="14.5" y="22" width="3" height="6" rx="1" fill="#475569"/></g>` +
+      `<g transform="rotate(38 16 16)"><polygon points="16,3 19,9 18,19 14,19 13,9" fill="${bladeCol}" stroke="${edgeCol}" stroke-width="1"/><rect x="11" y="19" width="10" height="3" rx="1" fill="#1e293b"/><rect x="14.5" y="22" width="3" height="6" rx="1" fill="#475569"/></g>` +
+      `</svg>`;
+  }
   if (itemId === 'initiate_mace') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="14.5" y="12" width="3" height="16" rx="1" fill="#78350f" transform="rotate(30 16 16)"/><circle cx="16" cy="9" r="6" fill="#facc15" stroke="#fef9c3" stroke-width="1.4" transform="rotate(30 16 16)"/><circle cx="16" cy="9" r="2.5" fill="#ffffff" transform="rotate(30 16 16)"/></svg>`;
   if (itemId === 'consecrated_blade') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><polygon points="16,1 20,7 19,20 13,20 12,7" fill="#fef08a" stroke="#ca8a04" stroke-width="1.3" transform="rotate(35 16 16)"/><rect x="8.5" y="19" width="15" height="4" rx="1" fill="#facc15" transform="rotate(35 16 16)"/><rect x="14.5" y="23" width="3" height="6" rx="1" fill="#f8fafc" transform="rotate(35 16 16)"/></svg>`;
   if (itemId === 'radiant_hammer') return `<svg viewBox="0 0 32 32" width="${size}" height="${size}"><rect x="14.5" y="11" width="3" height="18" rx="1" fill="#78350f" transform="rotate(30 16 16)"/><rect x="7" y="4" width="18" height="9" rx="2" fill="#f59e0b" stroke="#fef08a" stroke-width="1.4" transform="rotate(30 16 16)"/><rect x="13" y="5" width="6" height="7" fill="#fef9c3" transform="rotate(30 16 16)"/></svg>`;
@@ -433,7 +482,6 @@ export function stripOldStarterGear(inventory, prevClassId) {
   return inventory.filter((it) => { if (it.starter) return false; if (!hadExp && prevCls) { if (!rW && it.itemId === prevCls.starterWeapon) { rW = true; return false; } if (!rA && it.itemId === prevCls.starterArmor) { rA = true; return false; } } return true; });
 }
 
-// Softer post-level-10 XP curve: levels 1-10 identical, levels 11+ scale linearly (+350/lvl)
 export function getXpToNext(level) {
   const lvl = Math.max(1, Math.min(999, Math.floor(Number(level) || 1)));
   if (lvl <= 10) return Math.round(100 * Math.pow(lvl, 1.5));

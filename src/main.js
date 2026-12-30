@@ -7,6 +7,15 @@ import {
   ARCHER_UNLOCK_LEVEL,
   ARENA_INNER,
   ARENA_ZONE,
+  ASSASSIN_AMBUSH_CRIT_MULT,
+  ASSASSIN_BASE_EVASION,
+  ASSASSIN_CRIT_MULT,
+  ASSASSIN_SKILL_COOLDOWN_SEC,
+  ASSASSIN_STEALTH_DURATION_SEC,
+  ASSASSIN_STEALTH_EVASION_BONUS,
+  ASSASSIN_STEALTH_SPEED_MULT,
+  ASSASSIN_UNLOCK_COINS,
+  ASSASSIN_UNLOCK_LEVEL,
   BLOCK_COOLDOWN_SEC,
   BLOCK_DURATION_SEC,
   CLASSES,
@@ -72,6 +81,7 @@ import {
   getXpToNext,
   getZoneInfo,
   hashPassword,
+  isAssassinWeapon,
   isBowWeapon,
   isGearUnlocked,
   isMeleeWeapon,
@@ -112,8 +122,10 @@ let archerUnlocked = Boolean(profile?.archerUnlocked);
 let wizardUnlocked = Boolean(profile?.wizardUnlocked);
 let tamerUnlocked = Boolean(profile?.tamerUnlocked);
 let paladinUnlocked = Boolean(profile?.paladinUnlocked);
+let assassinUnlocked = Boolean(profile?.assassinUnlocked);
 let unlockedWeapons = Array.isArray(profile?.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
 let activeClass = CLASSES[profile?.classId] || CLASSES.basic_swordsman;
+if (activeClass.id === 'assassin' && !assassinUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'paladin' && !paladinUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'tamer' && !tamerUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'wizard' && !wizardUnlocked) activeClass = CLASSES.basic_swordsman;
@@ -175,6 +187,8 @@ let speedBoostUntil = 0;
 let invisibleUntil = 0;
 let divineBuffUntil = 0;
 let paladinSkillReadyAt = 0;
+let shadowStepUntil = 0;
+let assassinSkillReadyAt = 0;
 let lastSafeBlockWarnAt = 0;
 
 // Poison DoT state (from Witch's poison flask)
@@ -244,6 +258,9 @@ app.innerHTML = `
       <button type="button" id="hud-paladin-skill-btn" class="hud-btn hud-paladin-btn cd-fill-btn hidden" data-state="ready" style="--cd-fill:100%;">
         <span class="cd-btn-label">Divine Aegis (R)</span>
       </button>
+      <button type="button" id="hud-assassin-skill-btn" class="hud-btn hud-assassin-btn cd-fill-btn hidden" data-state="ready" style="--cd-fill:100%;">
+        <span class="cd-btn-label">Shadow Step (R)</span>
+      </button>
       <div class="hud-row">
         <button type="button" id="open-class-btn" class="hud-btn">Class (C)</button>
         <button type="button" id="open-auth-btn" class="hud-btn">Account</button>
@@ -265,6 +282,7 @@ const combatBadgeEl = document.getElementById('combat-badge');
 const poisonBadgeEl = document.getElementById('poison-badge');
 const invisBadgeEl = document.getElementById('invis-badge');
 const divineBadgeEl = document.getElementById('divine-badge');
+const shadowBadgeEl = document.getElementById('shadow-badge');
 const duelLiveBannerEl = document.getElementById('duel-live-banner');
 const duelLiveTextEl = document.getElementById('duel-live-text');
 const duelForfeitBtn = document.getElementById('duel-forfeit-btn');
@@ -286,6 +304,7 @@ const levelTextEl = document.getElementById('level-text');
 const xpTextEl = document.getElementById('xp-text');
 const xpFillEl = document.getElementById('xp-fill');
 const hudPaladinSkillBtn = document.getElementById('hud-paladin-skill-btn');
+const hudAssassinSkillBtn = document.getElementById('hud-assassin-skill-btn');
 
 const authMenuEl = document.getElementById('auth-menu');
 const authTitleEl = document.getElementById('auth-title');
@@ -354,6 +373,8 @@ const tamerLockOverlayEl = document.getElementById('tamer-lock-overlay');
 const tamerReqTextEl = document.getElementById('tamer-req-text');
 const paladinLockOverlayEl = document.getElementById('paladin-lock-overlay');
 const paladinReqTextEl = document.getElementById('paladin-req-text');
+const assassinLockOverlayEl = document.getElementById('assassin-lock-overlay');
+const assassinReqTextEl = document.getElementById('assassin-req-text');
 const classMsgEl = document.getElementById('class-msg');
 const closeMenuBtn = document.getElementById('close-menu-btn');
 const openClassBtn = document.getElementById('open-class-btn');
@@ -362,6 +383,7 @@ const openAuthBtn = document.getElementById('open-auth-btn');
 const tabletControls = document.getElementById('tablet-controls');
 const btnBlock = document.getElementById('btn-block');
 const btnPaladinSkill = document.getElementById('btn-paladin-skill');
+const btnAssassinSkill = document.getElementById('btn-assassin-skill');
 
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
@@ -672,6 +694,38 @@ function getDivineRemainingSec() {
   return Math.max(0, Math.ceil((divineBuffUntil - Date.now()) / 1000));
 }
 
+function isShadowStepped() {
+  return isLoggedIn && !isDead && !isDying && activeClass.id === 'assassin' && Date.now() < shadowStepUntil;
+}
+
+function getShadowRemainingSec() {
+  return Math.max(0, Math.ceil((shadowStepUntil - Date.now()) / 1000));
+}
+
+function getAssassinEvasionChance() {
+  if (activeClass.id !== 'assassin') return 0;
+  const base = ASSASSIN_BASE_EVASION + (Number(getActiveArmor().evasionBonus) || 0);
+  const stealthBonus = isShadowStepped() ? ASSASSIN_STEALTH_EVASION_BONUS : 0;
+  return Math.min(0.65, base + stealthBonus);
+}
+
+function rollMeleeDamage(w, forceAmbush = false) {
+  let dmg = w.damage;
+  let isCrit = false;
+  let isAmbush = false;
+  if (activeClass.id === 'assassin' && isAssassinWeapon(w)) {
+    if (forceAmbush) {
+      dmg = Math.round(w.damage * ASSASSIN_AMBUSH_CRIT_MULT * 10) / 10;
+      isCrit = true;
+      isAmbush = true;
+    } else if (Math.random() < (w.critChance || 0.22)) {
+      dmg = Math.round(w.damage * ASSASSIN_CRIT_MULT * 10) / 10;
+      isCrit = true;
+    }
+  }
+  return { damage: dmg, isCrit, isAmbush };
+}
+
 function isPoisoned() {
   return Date.now() < poisonUntil;
 }
@@ -861,6 +915,8 @@ function clearTransientCombatState() {
   invisibleUntil = 0;
   divineBuffUntil = 0;
   paladinSkillReadyAt = 0;
+  shadowStepUntil = 0;
+  assassinSkillReadyAt = 0;
   poisonUntil = 0;
   poisonDps = 0;
   afkElapsedSec = 0;
@@ -927,11 +983,13 @@ function setPingDisplay(ms) {
 }
 
 function ensureInventoryShape(acct) {
+  const assOk = Boolean(acct.assassinUnlocked);
   const palOk = Boolean(acct.paladinUnlocked);
   const tamOk = Boolean(acct.tamerUnlocked);
   const wizOk = Boolean(acct.wizardUnlocked);
   const archOk = Boolean(acct.archerUnlocked);
   let clsId = CLASSES[acct.classId] ? acct.classId : 'basic_swordsman';
+  if (clsId === 'assassin' && !assOk) clsId = 'basic_swordsman';
   if (clsId === 'paladin' && !palOk) clsId = 'basic_swordsman';
   if (clsId === 'tamer' && !tamOk) clsId = 'basic_swordsman';
   if (clsId === 'wizard' && !wizOk) clsId = 'basic_swordsman';
@@ -957,6 +1015,7 @@ function ensureInventoryShape(acct) {
       wizardUnlocked: wizOk,
       tamerUnlocked: tamOk,
       paladinUnlocked: palOk,
+      assassinUnlocked: assOk,
       unlockedWeapons: [...unlockSet],
       pets: cleanPets,
       inventory: starter.inventory,
@@ -1004,6 +1063,7 @@ function ensureInventoryShape(acct) {
     wizardUnlocked: wizOk,
     tamerUnlocked: tamOk,
     paladinUnlocked: palOk,
+    assassinUnlocked: assOk,
     unlockedWeapons: [...unlockSet],
     pets: cleanPets,
     inventory: cleanInv,
@@ -1061,6 +1121,7 @@ function saveProgressToProfile() {
     wizardUnlocked,
     tamerUnlocked,
     paladinUnlocked,
+    assassinUnlocked,
     unlockedWeapons,
     pets: pets.map((p) => ({
       id: p.id,
@@ -1093,7 +1154,9 @@ function updateHpUI() {
     ? 'linear-gradient(90deg,#65a30d,#bef264)'
     : isDivineBuffed()
       ? 'linear-gradient(90deg,#ca8a04,#fef08a)'
-      : 'linear-gradient(90deg,#16a34a,#4ade80)';
+      : isShadowStepped()
+        ? 'linear-gradient(90deg,#be123c,#fda4af)'
+        : 'linear-gradient(90deg,#16a34a,#4ade80)';
 }
 
 function updateXpUI() {
@@ -1142,6 +1205,14 @@ function updateStatusBadgesUI() {
     divineBadgeEl?.classList.add('hidden');
   }
 
+  const sRem = getShadowRemainingSec();
+  if (sRem > 0 && isLoggedIn && !isDead && !isDying && activeClass.id === 'assassin') {
+    shadowBadgeEl?.classList.remove('hidden');
+    if (shadowBadgeEl) shadowBadgeEl.textContent = `SHADOW STEP (2x CRIT): ${sRem}s`;
+  } else {
+    shadowBadgeEl?.classList.add('hidden');
+  }
+
   updateServerButtonUI();
   updateDuelBannerUI();
   updateSpectatorUI();
@@ -1171,8 +1242,9 @@ function syncBlockButtonUI() {
     shieldLabelEl.style.color = '#94a3b8';
     setCdButtonState(btnBlock, 'cooldown', fillPct, `CD ${player.blockCooldownTimer.toFixed(1)}s`);
   } else {
-    shieldLabelEl.textContent = `Shield: ${pct}%${capTag}`;
-    shieldLabelEl.style.color = activeClass.id === 'paladin' ? '#facc15' : '#60a5fa';
+    const evaTag = activeClass.id === 'assassin' ? ` · ${Math.round(getAssassinEvasionChance() * 100)}% Eva` : '';
+    shieldLabelEl.textContent = `Shield: ${pct}%${capTag}${evaTag}`;
+    shieldLabelEl.style.color = activeClass.id === 'paladin' ? '#facc15' : activeClass.id === 'assassin' ? '#fb7185' : '#60a5fa';
     setCdButtonState(btnBlock, 'ready', 100, 'BLOCK');
   }
 }
@@ -1199,6 +1271,31 @@ function syncPaladinSkillUI() {
   } else {
     setCdButtonState(btnPaladinSkill, 'ready', 100, 'AEGIS');
     setCdButtonState(hudPaladinSkillBtn, 'ready', 100, 'Divine Aegis (R)');
+  }
+}
+
+// Assassin Shadow Step button: fills bottom-to-top over 18s CD
+function syncAssassinSkillUI() {
+  const isAss = activeClass.id === 'assassin';
+  const showMobile = isAss && touchMode && !isAnyMenuOpen() && !isSpectating;
+  btnAssassinSkill?.classList.toggle('hidden', !showMobile);
+  hudAssassinSkillBtn?.classList.toggle('hidden', !isAss || touchMode);
+  if (!isAss) return;
+
+  const now = Date.now();
+  const stealthRem = Math.max(0, (shadowStepUntil - now) / 1000);
+  const cdRem = Math.max(0, (assassinSkillReadyAt - now) / 1000);
+
+  if (stealthRem > 0) {
+    setCdButtonState(btnAssassinSkill, 'active', 100, `STL ${Math.ceil(stealthRem)}s`);
+    setCdButtonState(hudAssassinSkillBtn, 'active', 100, `Shadow Step (${Math.ceil(stealthRem)}s)`);
+  } else if (cdRem > 0) {
+    const fillPct = (1 - cdRem / ASSASSIN_SKILL_COOLDOWN_SEC) * 100;
+    setCdButtonState(btnAssassinSkill, 'cooldown', fillPct, `CD ${Math.ceil(cdRem)}s`);
+    setCdButtonState(hudAssassinSkillBtn, 'cooldown', fillPct, `Shadow Step (${Math.ceil(cdRem)}s)`);
+  } else {
+    setCdButtonState(btnAssassinSkill, 'ready', 100, 'STEALTH');
+    setCdButtonState(hudAssassinSkillBtn, 'ready', 100, 'Shadow Step (R)');
   }
 }
 
@@ -1466,12 +1563,13 @@ function syncClassModalUI() {
   closeMenuBtn.classList.toggle('hidden', isStarterPick);
   if (!isStarterPick) closeMenuBtn.textContent = classMenuFromLogin ? `Keep ${activeClass.name} (Play)` : 'Close';
   classModalDescEl.textContent = isStarterPick
-    ? 'Start as Basic Swordsman, or unlock Archer, Wizard, Tamer & Paladin forever!'
-    : 'Unlocked classes stay forever and keep your level & XP. Archer (LVL 2) · Wizard (LVL 5) · Tamer (LVL 10) · Paladin (LVL 15).';
+    ? 'Start as Basic Swordsman, or unlock Archer, Wizard, Tamer, Paladin & Assassin forever!'
+    : 'Unlocked classes stay forever and keep your level & XP. Archer (LVL 2) · Wizard (LVL 5) · Tamer (LVL 10) · Paladin (LVL 15) · Assassin (LVL 20).';
   syncLockOverlay(archerLockOverlayEl, archerReqTextEl, archerUnlocked, ARCHER_UNLOCK_LEVEL, ARCHER_UNLOCK_COINS, 'Archer');
   syncLockOverlay(wizardLockOverlayEl, wizardReqTextEl, wizardUnlocked, WIZARD_UNLOCK_LEVEL, WIZARD_UNLOCK_COINS, 'Wizard');
   syncLockOverlay(tamerLockOverlayEl, tamerReqTextEl, tamerUnlocked, TAMER_UNLOCK_LEVEL, TAMER_UNLOCK_COINS, 'Tamer');
   syncLockOverlay(paladinLockOverlayEl, paladinReqTextEl, paladinUnlocked, PALADIN_UNLOCK_LEVEL, PALADIN_UNLOCK_COINS, 'Paladin');
+  syncLockOverlay(assassinLockOverlayEl, assassinReqTextEl, assassinUnlocked, ASSASSIN_UNLOCK_LEVEL, ASSASSIN_UNLOCK_COINS, 'Assassin');
   document.querySelectorAll('.class-card').forEach((card) => {
     card.classList.toggle('selected', hasChosenClass && card.dataset.class === activeClass.id);
   });
@@ -1804,6 +1902,7 @@ function upsertRemotePlayer(id, rp) {
     webHp: Number(rp.webHp) || 0,
     speedBoosted: Boolean(rp.speedBoosted),
     invisible: Boolean(rp.invisible),
+    shadowStepped: Boolean(rp.shadowStepped),
     divineBuffed: Boolean(rp.divineBuffed),
     poisoned: Boolean(rp.poisoned),
     pets: nextClassId === 'tamer' && Array.isArray(rp.pets)
@@ -1876,7 +1975,7 @@ function publishProjectile(proj) {
   });
 }
 
-function publishHitToPlayer(rpId, rp, rawAmount, damageType, hitKind = 'projectile') {
+function publishHitToPlayer(rpId, rp, rawAmount, damageType, hitKind = 'projectile', isCrit = false, isAmbush = false) {
   if (isDead || isDying || isSpectating || !rpId || rpId === clientId || (hitKind === 'melee' && isBlockingNow())) return;
   if (inActiveDuel) {
     if (rpId !== duelOpponentId) return;
@@ -1891,11 +1990,11 @@ function publishHitToPlayer(rpId, rp, rawAmount, damageType, hitKind = 'projecti
   if (rp?.divineBuffed) estDmg *= 1 - PALADIN_BUFF_REDUCTION;
   const estBlockedPct = rp?.block ? getShieldReductionPct(rp.level || 1, rp.classId || '') : 0;
   if (estBlockedPct > 0) estDmg *= 1 - estBlockedPct / 100;
-  spawnHitPopups((rp?.renderX ?? rp?.x ?? player.x) + player.w / 2, (rp?.renderY ?? rp?.y ?? player.y) - 8, Math.max(0, Math.round(estDmg * 10) / 10), estBlockedPct, damageType, hitId);
-  sendWs({ type: 'hit', hitId, targetId: rpId, amount: rawAmount, damageType, hitKind });
+  spawnHitPopups((rp?.renderX ?? rp?.x ?? player.x) + player.w / 2, (rp?.renderY ?? rp?.y ?? player.y) - 8, Math.max(0, Math.round(estDmg * 10) / 10), estBlockedPct, damageType, hitId, isCrit, isAmbush);
+  sendWs({ type: 'hit', hitId, targetId: rpId, amount: rawAmount, damageType, hitKind, isCrit: Boolean(isCrit) });
 }
 
-function publishPetHit(ownerId, pet, rawAmount, damageType, hitKind = 'projectile') {
+function publishPetHit(ownerId, pet, rawAmount, damageType, hitKind = 'projectile', isCrit = false, isAmbush = false) {
   if (!ownerId || ownerId === clientId || !pet || isDead || isDying || isSpectating || (hitKind === 'melee' && isBlockingNow())) return;
   if (inActiveDuel) {
     if (ownerId !== duelOpponentId) return;
@@ -1906,18 +2005,22 @@ function publishPetHit(ownerId, pet, rawAmount, damageType, hitKind = 'projectil
   }
   const dmg = Math.max(0.5, Math.round(rawAmount * 10) / 10);
   pet.hurtTimer = 0.16;
-  spawnPopup(pet.renderX ?? pet.x, (pet.renderY ?? pet.y) - 22, `-${dmg}`, damageType === 'magical' ? '#c084fc' : '#facc15');
-  sendWs({ type: 'pet_hit', ownerId, petId: pet.id, amount: dmg, damageType, hitKind });
+  const txt = isAmbush ? `AMBUSH -${dmg}!` : isCrit ? `CRIT -${dmg}!` : `-${dmg}`;
+  const col = isCrit ? '#fb7185' : damageType === 'magical' ? '#c084fc' : '#facc15';
+  spawnPopup(pet.renderX ?? pet.x, (pet.renderY ?? pet.y) - 22, txt, col);
+  sendWs({ type: 'pet_hit', ownerId, petId: pet.id, amount: dmg, damageType, hitKind, isCrit: Boolean(isCrit) });
 }
 
-function publishMobHit(mob, rawAmount, damageType, hitKind = 'projectile') {
+function publishMobHit(mob, rawAmount, damageType, hitKind = 'projectile', isCrit = false, isAmbush = false) {
   if (inActiveDuel || isSpectating || !mob || !mob.alive || isDead || isDying || isSpawnProtected() || isPlayerInSafeZone() || (hitKind === 'melee' && isBlockingNow())) return;
   tagCombat();
   const hitId = `mh_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const dmg = Math.max(0, Math.round(rawAmount * 10) / 10);
   mob.hurtTimer = 0.16;
-  spawnPopup(mob.renderX ?? mob.x, (mob.renderY ?? mob.y) - 22, `-${dmg}`, damageType === 'magical' ? '#c084fc' : '#facc15');
-  sendWs({ type: 'mob_hit', hitId, mobId: mob.id, amount: dmg, damageType, hitKind });
+  const txt = isAmbush ? `AMBUSH -${dmg}!` : isCrit ? `CRIT -${dmg}!` : `-${dmg}`;
+  const col = isCrit ? '#fb7185' : damageType === 'magical' ? '#c084fc' : '#facc15';
+  spawnPopup(mob.renderX ?? mob.x, (mob.renderY ?? mob.y) - 22, txt, col);
+  sendWs({ type: 'mob_hit', hitId, mobId: mob.id, amount: dmg, damageType, hitKind, isCrit: Boolean(isCrit) });
 }
 
 function damageOwnWeb(rawAmount) {
@@ -1967,6 +2070,7 @@ function connectArenaSocket() {
       wizardUnlocked,
       tamerUnlocked,
       paladinUnlocked,
+      assassinUnlocked,
       unlockedWeapons,
       pets,
       level: player.level,
@@ -2001,9 +2105,9 @@ function connectArenaSocket() {
       }
       arenaBorder = msg.arenaBorder || null;
       mobs.clear();
-      if (msg.serverVersion !== 'v11.3' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v11.4' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v11.3!', '#f87171');
+        spawnPopup(player.x + player.w / 2, player.y - 52, 'DEPLOY SERVER v11.4!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
@@ -2091,6 +2195,7 @@ function connectArenaSocket() {
       updateHpUI();
       updateStatusBadgesUI();
       syncPaladinSkillUI();
+      syncAssassinSkillUI();
       refreshCursorState();
       publishPlayerState(true);
       spawnPopup(player.x + player.w / 2, player.y - 46, duelBetAmount > 0 ? `FIGHT! (${duelBetAmount * 2}c POT)` : 'DUEL START! FIGHT!', '#facc15');
@@ -2118,6 +2223,7 @@ function connectArenaSocket() {
       updateHpUI();
       updateStatusBadgesUI();
       syncPaladinSkillUI();
+      syncAssassinSkillUI();
       refreshCursorState();
       publishPlayerState(true);
       const bet = Math.max(0, Math.floor(Number(msg.betAmount) || 0));
@@ -2158,6 +2264,23 @@ function connectArenaSocket() {
       }
       return;
     }
+    if (msg.type === 'assassin_skill_used') {
+      if (!isDead && !isDying) {
+        shadowStepUntil = Number(msg.stealthUntil) || Date.now() + ASSASSIN_STEALTH_DURATION_SEC * 1000;
+        assassinSkillReadyAt = Number(msg.cooldownUntil) || Date.now() + ASSASSIN_SKILL_COOLDOWN_SEC * 1000;
+        updateHpUI();
+        updateStatusBadgesUI();
+        syncAssassinSkillUI();
+        spawnBurst(player.x + player.w / 2, player.y + 20, 44, '#f43f5e');
+        spawnPopup(
+          player.x + player.w / 2,
+          player.y - 48,
+          `SHADOW STEP! (${msg.durationSec || ASSASSIN_STEALTH_DURATION_SEC}s STEALTH · 2x CRIT)`,
+          '#fda4af'
+        );
+      }
+      return;
+    }
     if (msg.type === 'weapon_unlocked') {
       const names = (Array.isArray(msg.itemIds) ? msg.itemIds : [])
         .map((id) => ITEM_DEFS[id]?.name)
@@ -2176,6 +2299,7 @@ function connectArenaSocket() {
       if (typeof msg.wizardUnlocked === 'boolean') wizardUnlocked = msg.wizardUnlocked;
       if (typeof msg.tamerUnlocked === 'boolean') tamerUnlocked = msg.tamerUnlocked;
       if (typeof msg.paladinUnlocked === 'boolean') paladinUnlocked = msg.paladinUnlocked;
+      if (typeof msg.assassinUnlocked === 'boolean') assassinUnlocked = msg.assassinUnlocked;
       if (Array.isArray(msg.unlockedWeapons)) {
         const merged = new Set([...unlockedWeapons, ...msg.unlockedWeapons]);
         unlockedWeapons = [...merged].filter((id) => Boolean(ITEM_DEFS[id]));
@@ -2224,7 +2348,9 @@ function connectArenaSocket() {
         p.hurtTimer = 0.16;
       }
       if (msg.attackerId !== clientId) {
-        spawnPopup(p ? (p.renderX ?? p.x) : (Number(msg.x) || player.x), (p ? (p.renderY ?? p.y) : (Number(msg.y) || player.y)) - 22, `-${msg.amount}`, msg.damageType === 'magical' ? '#c084fc' : '#facc15');
+        const txt = msg.isCrit ? `CRIT -${msg.amount}!` : `-${msg.amount}`;
+        const col = msg.isCrit ? '#fb7185' : msg.damageType === 'magical' ? '#c084fc' : '#facc15';
+        spawnPopup(p ? (p.renderX ?? p.x) : (Number(msg.x) || player.x), (p ? (p.renderY ?? p.y) : (Number(msg.y) || player.y)) - 22, txt, col);
       }
       if (msg.ownerId === clientId && invMenuOpen) renderPetPanel();
       return;
@@ -2338,15 +2464,25 @@ function connectArenaSocket() {
       const openHitOk = Boolean(!inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone());
       if (msg.targetId === clientId && !isDead && !isDying && (duelHitOk || openHitOk)) {
         if (!duelHitOk) tagCombat();
-        const result = applyDamageToPlayer(Number(msg.amount) || 1, msg.damageType === 'magical' ? 'magical' : 'physical', String(msg.attackerId || ''), String(msg.attackerName || 'Opponent'));
-        sendWs({ type: 'hit_result', hitId: msg.hitId || '', attackerId: msg.attackerId, targetId: clientId, finalDamage: result.finalDamage, blockedPct: result.blockedPct, damageType: msg.damageType === 'magical' ? 'magical' : 'physical', x: Math.round(player.x + player.w / 2), y: Math.round(player.y - 8) });
+        const result = applyDamageToPlayer(Number(msg.amount) || 1, msg.damageType === 'magical' ? 'magical' : 'physical', String(msg.attackerId || ''), String(msg.attackerName || 'Opponent'), true, Boolean(msg.isCrit));
+        sendWs({ type: 'hit_result', hitId: msg.hitId || '', attackerId: msg.attackerId, targetId: clientId, finalDamage: result.finalDamage, blockedPct: result.blockedPct, dodged: Boolean(result.dodged), isCrit: Boolean(msg.isCrit), damageType: msg.damageType === 'magical' ? 'magical' : 'physical', x: Math.round(player.x + player.w / 2), y: Math.round(player.y - 8) });
         publishPlayerState(true);
       }
       return;
     }
     if (msg.type === 'hit_result') {
       const rp = remotePlayers.get(msg.targetId);
-      spawnHitPopups(rp ? (rp.renderX ?? rp.x) + player.w / 2 : Number(msg.x) || player.x, rp ? (rp.renderY ?? rp.y) - 8 : Number(msg.y) || player.y, Number(msg.finalDamage) || 0, Number(msg.blockedPct) || 0, msg.damageType, msg.hitId || '');
+      const pxPos = rp ? (rp.renderX ?? rp.x) + player.w / 2 : Number(msg.x) || player.x;
+      const pyPos = rp ? (rp.renderY ?? rp.y) - 8 : Number(msg.y) || player.y;
+      if (msg.dodged) {
+        if (msg.hitId) {
+          const bi = damagePopups.findIndex((p) => p.id === `blk:${msg.hitId}`);
+          if (bi !== -1) damagePopups.splice(bi, 1);
+        }
+        spawnPopup(pxPos, pyPos, 'DODGED!', '#fda4af', msg.hitId ? `dmg:${msg.hitId}` : '');
+      } else {
+        spawnHitPopups(pxPos, pyPos, Number(msg.finalDamage) || 0, Number(msg.blockedPct) || 0, msg.damageType, msg.hitId || '', Boolean(msg.isCrit), false);
+      }
       return;
     }
     if (msg.type === 'mobs_tick') {
@@ -2358,7 +2494,15 @@ function connectArenaSocket() {
     }
     if (msg.type === 'mob_damaged') {
       const m = mobs.get(msg.mobId);
-      if (m) { m.hp = Number(msg.hp) || 0; m.hurtTimer = 0.16; if (msg.attackerId !== clientId) spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 22, `-${msg.amount}`, msg.damageType === 'magical' ? '#c084fc' : '#facc15'); }
+      if (m) {
+        m.hp = Number(msg.hp) || 0;
+        m.hurtTimer = 0.16;
+        if (msg.attackerId !== clientId) {
+          const txt = msg.isCrit ? `CRIT -${msg.amount}!` : `-${msg.amount}`;
+          const col = msg.isCrit ? '#fb7185' : msg.damageType === 'magical' ? '#c084fc' : '#facc15';
+          spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 22, txt, col);
+        }
+      }
       return;
     }
     if (msg.type === 'mob_regen') { const m = mobs.get(msg.mobId); if (m && m.alive) { m.hp = Number(msg.hp) || m.hp; spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 24, `+${msg.amount || 1}`, '#4ade80'); } return; }
@@ -2370,7 +2514,7 @@ function connectArenaSocket() {
       }
       return;
     }
-    if (msg.type === 'mob_hit') { if (!isDead && !isDying && !inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone()) { tagCombat(); applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob')); publishPlayerState(true); } return; }
+    if (msg.type === 'mob_hit') { if (!isDead && !isDying && !inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone()) { tagCombat(); applyDamageToPlayer(Number(msg.amount) || 3, msg.damageType === 'magical' ? 'magical' : 'physical', `mob:${msg.mobId}`, String(msg.label || 'Mob'), true, false); publishPlayerState(true); } return; }
     if (msg.type === 'coin_spawn') { upsertCoin(msg.coin); return; }
     if (msg.type === 'coin_remove') { droppedCoins.delete(msg.coinId); return; }
     if (msg.type === 'coin_picked') {
@@ -2450,13 +2594,15 @@ function syncAuthStageUI() {
 function syncHudClassInfo() {
   const w = getActiveWeapon();
   classLabelEl.textContent = activeClass.name;
-  classLabelEl.style.color = activeClass.id === 'paladin' ? '#fde047' : '#38bdf8';
+  classLabelEl.style.color = activeClass.id === 'paladin' ? '#fde047' : activeClass.id === 'assassin' ? '#fb7185' : '#38bdf8';
   weaponLabelEl.textContent = w.isUnarmed
     ? 'Fists (1 dmg · Equip a weapon!)'
     : isPaladinWeapon(w)
       ? `${w.name} (${w.damage}+${w.holyWaveDamage} holy · ${w.cooldown}s CD)`
-      : `${w.name} (${w.damage} ${w.damageType === 'magical' ? 'magic' : 'dmg'} · ${w.cooldown}s CD)`;
-  syncClassModalUI(); syncBlockButtonUI(); syncPaladinSkillUI(); refreshCursorState();
+      : isAssassinWeapon(w)
+        ? `${w.name} (${w.damage} dmg · ${Math.round((w.critChance || 0.22) * 100)}% crit · ${w.cooldown}s CD)`
+        : `${w.name} (${w.damage} ${w.damageType === 'magical' ? 'magic' : 'dmg'} · ${w.cooldown}s CD)`;
+  syncClassModalUI(); syncBlockButtonUI(); syncPaladinSkillUI(); syncAssassinSkillUI(); refreshCursorState();
 }
 
 function refreshCursorState() {
@@ -2465,6 +2611,7 @@ function refreshCursorState() {
   document.body.classList.toggle('playing-ranged', !lockedUI && !touchMode && !isMeleeWeapon(w));
   tabletControls.classList.toggle('hidden', !touchMode || lockedUI);
   syncPaladinSkillUI();
+  syncAssassinSkillUI();
   renderHotbarUI(); renderQuestTrackerUI();
   if (lockedUI) {
     input.up = false; input.down = false; input.left = false; input.right = false; input.attack = false;
@@ -2584,7 +2731,7 @@ function decodeJwtPayload(token) {
 function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   clearTransientCombatState();
   const acct = ensureInventoryShape(rawAcct);
-  profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked); paladinUnlocked = Boolean(acct.paladinUnlocked);
+  profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked); paladinUnlocked = Boolean(acct.paladinUnlocked); assassinUnlocked = Boolean(acct.assassinUnlocked);
   unlockedWeapons = Array.isArray(acct.unlockedWeapons) ? [...acct.unlockedWeapons] : [];
   pets = mergePetsList([], acct.pets);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman; hasChosenClass = Boolean(acct.hasChosenClass);
@@ -2619,7 +2766,7 @@ function handleGoogleCredentialResponse(response) {
       passwordHash: existing?.passwordHash || '', passwordSalt: existing?.passwordSalt || '',
       credentialsReady: Boolean(existing?.passwordHash && existing?.username),
       classId: existing?.classId || 'basic_swordsman', hasChosenClass: Boolean(existing?.hasChosenClass),
-      archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked), tamerUnlocked: Boolean(existing?.tamerUnlocked), paladinUnlocked: Boolean(existing?.paladinUnlocked),
+      archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked), tamerUnlocked: Boolean(existing?.tamerUnlocked), paladinUnlocked: Boolean(existing?.paladinUnlocked), assassinUnlocked: Boolean(existing?.assassinUnlocked),
       unlockedWeapons: Array.isArray(existing?.unlockedWeapons) ? existing.unlockedWeapons : [],
       pets: Array.isArray(existing?.pets) ? existing.pets.slice(0, MAX_PETS) : [],
       level: existing?.level || 1, xp: existing?.xp || 0, xpToNext: getXpToNext(existing?.level || 1), coins: ceilCoins(existing?.coins),
@@ -2690,7 +2837,7 @@ credentialsSubmitBtn.addEventListener('click', async () => {
   const starter = createStarterInventory('basic_swordsman');
   enterArenaAfterAuth({
     ...pendingGoogleAccount, username: cleanedName, passwordSalt: salt, passwordHash: await hashPassword(password, salt),
-    credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, paladinUnlocked: false,
+    credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, paladinUnlocked: false, assassinUnlocked: false,
     unlockedWeapons: [], pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
     hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(),
   });
@@ -2718,9 +2865,11 @@ document.querySelectorAll('.class-card').forEach((card) => {
     if (id === 'wizard' && !wizardUnlocked) { if (player.level < WIZARD_UNLOCK_LEVEL || player.coins < WIZARD_UNLOCK_COINS) { setClassMsg(`Wizard requires LVL ${WIZARD_UNLOCK_LEVEL} and ${WIZARD_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - WIZARD_UNLOCK_COINS); wizardUnlocked = true; }
     if (id === 'tamer' && !tamerUnlocked) { if (player.level < TAMER_UNLOCK_LEVEL || player.coins < TAMER_UNLOCK_COINS) { setClassMsg(`Tamer requires LVL ${TAMER_UNLOCK_LEVEL} and ${TAMER_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - TAMER_UNLOCK_COINS); tamerUnlocked = true; }
     if (id === 'paladin' && !paladinUnlocked) { if (player.level < PALADIN_UNLOCK_LEVEL || player.coins < PALADIN_UNLOCK_COINS) { setClassMsg(`Paladin requires LVL ${PALADIN_UNLOCK_LEVEL} and ${PALADIN_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - PALADIN_UNLOCK_COINS); paladinUnlocked = true; }
+    if (id === 'assassin' && !assassinUnlocked) { if (player.level < ASSASSIN_UNLOCK_LEVEL || player.coins < ASSASSIN_UNLOCK_COINS) { setClassMsg(`Assassin requires LVL ${ASSASSIN_UNLOCK_LEVEL} and ${ASSASSIN_UNLOCK_COINS} coins to unlock.`, true); return; } player.coins = ceilCoins(player.coins - ASSASSIN_UNLOCK_COINS); assassinUnlocked = true; }
     const prevClassId = activeClass.id, isClassChange = id !== prevClassId;
     activeClass = CLASSES[id]; hasChosenClass = true; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0;
     if (prevClassId === 'paladin' && id !== 'paladin') divineBuffUntil = 0;
+    if (prevClassId === 'assassin' && id !== 'assassin') shadowStepUntil = 0;
     if (isClassChange || isInitialPick || player.inventory.length === 0) swapStarterGearLocally(prevClassId, id);
     syncMaxHpFromArmor(false); player.hp = player.maxHp;
     sendWs({ type: 'change_class', classId: id, initialPick: isInitialPick });
@@ -2747,7 +2896,7 @@ interactPromptEl.addEventListener('click', () => { if (isAnyMenuOpen() || inActi
 
 respawnBtn.addEventListener('click', () => {
   if (!isLoggedIn || !isDead) return;
-  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; paladinSkillReadyAt = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; deathMenuEl.classList.add('hidden');
+  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; paladinSkillReadyAt = 0; shadowStepUntil = 0; assassinSkillReadyAt = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; deathMenuEl.classList.add('hidden');
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y; player.vx = 0; player.vy = 0; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; player.blockTimer = 0; player.blockCooldownTimer = 0;
   input.block = false; input.attack = false; aimStickPulled = false; lastAttackerId = ''; lastAttackerName = ''; lastAttackerAt = 0;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
@@ -2781,7 +2930,18 @@ function triggerPaladinSkill() {
   sendWs({ type: 'paladin_skill' });
 }
 
+function triggerAssassinSkill() {
+  if (isAnyMenuOpen() || isSpectating || wsKicked || isDead || isDying || activeClass.id !== 'assassin') return;
+  if (Date.now() < assassinSkillReadyAt) {
+    const rem = Math.max(1, Math.ceil((assassinSkillReadyAt - Date.now()) / 1000));
+    spawnPopup(player.x + player.w / 2, player.y - 40, `STEALTH CD: ${rem}s`, '#94a3b8');
+    return;
+  }
+  sendWs({ type: 'assassin_skill' });
+}
+
 hudPaladinSkillBtn?.addEventListener('click', triggerPaladinSkill);
+hudAssassinSkillBtn?.addEventListener('click', triggerAssassinSkill);
 
 // --- Dual-Stick Touch Controls ---
 function setupTouchJoystick(el, knobEl, onMove, onEnd) {
@@ -2816,6 +2976,7 @@ setupTouchJoystick(document.getElementById('aim-joystick'), document.getElementB
 });
 if (btnBlock) { btnBlock.addEventListener('touchstart', (e) => { e.preventDefault(); triggerBlock(); }, { passive: false }); btnBlock.addEventListener('mousedown', (e) => { e.preventDefault(); triggerBlock(); }); }
 if (btnPaladinSkill) { btnPaladinSkill.addEventListener('touchstart', (e) => { e.preventDefault(); triggerPaladinSkill(); }, { passive: false }); btnPaladinSkill.addEventListener('mousedown', (e) => { e.preventDefault(); triggerPaladinSkill(); }); }
+if (btnAssassinSkill) { btnAssassinSkill.addEventListener('touchstart', (e) => { e.preventDefault(); triggerAssassinSkill(); }, { passive: false }); btnAssassinSkill.addEventListener('mousedown', (e) => { e.preventDefault(); triggerAssassinSkill(); }); }
 
 // --- Popups & Damage ---
 function spawnPopup(x, y, text, color, id = '') {
@@ -2823,8 +2984,10 @@ function spawnPopup(x, y, text, color, id = '') {
   let ay = y; for (let p = 0; p < 8; p += 1) { if (!damagePopups.some((d) => Math.abs(d.x - x) < 68 && Math.abs(d.y - ay) < 18)) break; ay -= 18; }
   const pop = { id, x, y: ay, text, color, life: 1.0, maxLife: 1.0 }; damagePopups.push(pop); return pop;
 }
-function spawnHitPopups(x, y, finalDamage, blockedPct, damageType, hitId = '') {
-  const dp = spawnPopup(x, y, `-${finalDamage}`, damageType === 'magical' ? '#c084fc' : blockedPct > 0 ? '#fb7185' : '#facc15', hitId ? `dmg:${hitId}` : '');
+function spawnHitPopups(x, y, finalDamage, blockedPct, damageType, hitId = '', isCrit = false, isAmbush = false) {
+  const txt = isAmbush ? `AMBUSH -${finalDamage}!` : isCrit ? `CRIT -${finalDamage}!` : `-${finalDamage}`;
+  const col = isCrit ? '#fb7185' : damageType === 'magical' ? '#c084fc' : blockedPct > 0 ? '#fb7185' : '#facc15';
+  const dp = spawnPopup(x, y, txt, col, hitId ? `dmg:${hitId}` : '');
   const bi = hitId ? `blk:${hitId}` : '';
   if (blockedPct > 0) spawnPopup(x, dp.y - 19, `BLOCKED ${blockedPct}%`, '#60a5fa', bi);
   else if (bi) { const i = damagePopups.findIndex((p) => p.id === bi); if (i !== -1) damagePopups.splice(i, 1); }
@@ -2844,7 +3007,7 @@ function startPlayerDeath(killerId, killerName) {
     keptInventory.push(entry);
   }
   const keptIds = new Set(keptInventory.map((i) => i.uid));
-  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
+  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; shadowStepUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; closeSubMenus(); selectedInvKey = null;
   player.hp = 0; player.vx = 0; player.vy = 0; player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false; aimStickPulled = false;
   player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
   player.inventory = keptInventory; player.equipped = { weapon: keptIds.has(player.equipped.weapon) ? player.equipped.weapon : null, armor: keptIds.has(player.equipped.armor) ? player.equipped.armor : null }; player.hotbar = player.hotbar.map((uid) => (uid && keptIds.has(uid) ? uid : null));
@@ -2853,10 +3016,17 @@ function startPlayerDeath(killerId, killerName) {
   sendWs({ type: 'died', killerId: isPlayerKill ? killerId : '', victimName: profile?.username || 'Player' }); publishPlayerState(true); refreshCursorState(); updateLobbyStatus();
 }
 
-function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = '', attackerName = '') {
-  if (isDead || isDying || isSpectating) return { finalDamage: 0, blockedPct: 0, died: false };
-  if (!inActiveDuel && isPlayerInSafeZone()) return { finalDamage: 0, blockedPct: 0, died: false };
-  if (!inActiveDuel && isSpawnProtected()) { spawnPopup(player.x + player.w / 2, player.y - 34, 'SHIELDED', '#38bdf8'); return { finalDamage: 0, blockedPct: 0, died: false }; }
+function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = '', attackerName = '', canDodge = true, isCrit = false) {
+  if (isDead || isDying || isSpectating) return { finalDamage: 0, blockedPct: 0, dodged: false, died: false };
+  if (!inActiveDuel && isPlayerInSafeZone()) return { finalDamage: 0, blockedPct: 0, dodged: false, died: false };
+  if (!inActiveDuel && isSpawnProtected()) { spawnPopup(player.x + player.w / 2, player.y - 34, 'SHIELDED', '#38bdf8'); return { finalDamage: 0, blockedPct: 0, dodged: false, died: false }; }
+
+  // Assassin Evasion roll (15% base + up to 15% from Assassin armor + 25% during Shadow Step)
+  if (canDodge && activeClass.id === 'assassin' && Math.random() < getAssassinEvasionChance()) {
+    spawnPopup(player.x + player.w / 2, player.y - 36, 'DODGED!', '#fda4af');
+    return { finalDamage: 0, blockedPct: 0, dodged: true, died: false };
+  }
+
   const armor = getActiveArmor();
   let finalDamage = rawAmount * (1 - (damageType === 'magical' ? armor.magicalReduction || 0 : armor.physicalReduction || 0));
   if (isDivineBuffed()) finalDamage *= 1 - PALADIN_BUFF_REDUCTION;
@@ -2866,19 +3036,19 @@ function applyDamageToPlayer(rawAmount, damageType = 'physical', attackerId = ''
   player.hp = Math.max(0, Math.round((player.hp - finalDamage) * 10) / 10);
   player.hurtFlashTimer = 0.16;
   if (attackerId) { lastAttackerId = attackerId; lastAttackerName = attackerName || 'Opponent'; lastAttackerAt = Date.now(); }
-  updateHpUI(); spawnHitPopups(player.x + player.w / 2, player.y - 36, finalDamage, blockedPct, damageType);
+  updateHpUI(); spawnHitPopups(player.x + player.w / 2, player.y - 36, finalDamage, blockedPct, damageType, '', isCrit, false);
   if (player.hp <= 0) {
     if (inActiveDuel) {
       if (!duelDefeatSent) {
         duelDefeatSent = true;
         sendWs({ type: 'duel_defeat' });
       }
-      return { finalDamage, blockedPct, died: true };
+      return { finalDamage, blockedPct, dodged: false, died: true };
     }
     startPlayerDeath(attackerId || lastAttackerId, attackerName || lastAttackerName);
-    return { finalDamage, blockedPct, died: true };
+    return { finalDamage, blockedPct, dodged: false, died: true };
   }
-  return { finalDamage, blockedPct, died: false };
+  return { finalDamage, blockedPct, dodged: false, died: false };
 }
 
 // --- Keyboard, Mouse & Responsive Mobile Viewport ---
@@ -2909,7 +3079,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { setClassMenuOpen(!classMenuOpen, false); return; }
   if (!authOpen && !classMenuOpen && !storeMenuOpen && !questMenuOpen && !serverMenuOpen && !duelModal.isOpen() && isLoggedIn && !isDead && !isDying && hasChosenClass && /^Digit[1-5]$/.test(e.code)) { activateHotbarSlot(Number(e.code.slice(5)) - 1); return; }
   if (isAnyMenuOpen()) return;
-  if (e.code === 'KeyR' && activeClass.id === 'paladin') { triggerPaladinSkill(); return; }
+  if (e.code === 'KeyR') {
+    if (activeClass.id === 'paladin') { triggerPaladinSkill(); return; }
+    if (activeClass.id === 'assassin') { triggerAssassinSkill(); return; }
+  }
   if (keyMap[e.code]) input[keyMap[e.code]] = true;
   if (e.code === 'Space') { e.preventDefault(); input.attack = true; }
   if (e.code === 'KeyH') showHitboxes = !showHitboxes;
@@ -3119,7 +3292,7 @@ function update(dt) {
     poisonTickAccum += dt;
     if (poisonTickAccum >= 1) {
       poisonTickAccum -= 1;
-      applyDamageToPlayer(poisonDps, 'magical', 'mob:witch', '[E] Witch Poison');
+      applyDamageToPlayer(poisonDps, 'magical', 'mob:witch', '[E] Witch Poison', false, false);
       publishPlayerState(true);
     }
   } else if (poisonUntil > 0 && Date.now() >= poisonUntil) {
@@ -3133,6 +3306,10 @@ function update(dt) {
   }
   if (divineBuffUntil > 0 && Date.now() >= divineBuffUntil) {
     divineBuffUntil = 0;
+    updateHpUI();
+  }
+  if (shadowStepUntil > 0 && Date.now() >= shadowStepUntil) {
+    shadowStepUntil = 0;
     updateHpUI();
   }
 
@@ -3153,6 +3330,7 @@ function update(dt) {
 
   updateStatusBadgesUI();
   syncPaladinSkillUI();
+  syncAssassinSkillUI();
   questCountdownTimer += dt;
   if (questCountdownTimer >= 1) {
     questCountdownTimer = 0;
@@ -3229,6 +3407,7 @@ function update(dt) {
   else if (isBlockingNow()) { cdLabelEl.textContent = 'Attack Locked (Shield)'; cdLabelEl.style.color = '#60a5fa'; }
   else if (player.cooldownTimer > 0) { cdLabelEl.textContent = `Cooldown: ${player.cooldownTimer.toFixed(1)}s`; cdLabelEl.style.color = '#fb7185'; }
   else if (isBowWeapon(w) && player.chargeSec > 0) { const maxC = w.maxChargeSec || 2.5; cdLabelEl.textContent = player.chargeSec >= maxC ? 'MAX CHARGE (+20%)' : `Charging: ${player.chargeSec.toFixed(1)}s (+${Math.round(player.chargeSec * 8)}%)`; cdLabelEl.style.color = player.chargeSec >= maxC ? '#f87171' : player.chargeSec / maxC >= 0.42 ? '#facc15' : '#4ade80'; }
+  else if (isShadowStepped()) { cdLabelEl.textContent = `SHADOW STEP (2x CRIT): ${getShadowRemainingSec()}s`; cdLabelEl.style.color = '#fda4af'; }
   else if (isDivineBuffed()) { cdLabelEl.textContent = `AEGIS +25% DEF: ${getDivineRemainingSec()}s`; cdLabelEl.style.color = '#fef08a'; }
   else if (isInvisible()) { cdLabelEl.textContent = `INVISIBLE: ${getInvisRemainingSec()}s`; cdLabelEl.style.color = '#c4b5fd'; }
   else if (isSpeedBoosted()) { cdLabelEl.textContent = `SPEED +35%: ${Math.ceil((speedBoostUntil - Date.now()) / 1000)}s`; cdLabelEl.style.color = '#38bdf8'; }
@@ -3238,7 +3417,7 @@ function update(dt) {
   if (canAttack) {
     if (isMeleeWeapon(w)) {
       if (input.attack && player.swingTimer <= 0 && player.cooldownTimer <= 0) {
-        player.swingTimer = 0.2;
+        player.swingTimer = isAssassinWeapon(w) ? 0.14 : 0.2;
         player.cooldownTimer = w.cooldown;
         player.hitAppliedThisSwing = false;
         if (isPaladinWeapon(w) && player.webHp <= 0) fireHolyWave(w);
@@ -3249,26 +3428,47 @@ function update(dt) {
           if (player.webHp > 0) { damageOwnWeb(w.damage); player.hitAppliedThisSwing = true; }
           else {
             const atkBox = getAttackBox(); let didHit = false;
-            if (!inActiveDuel && rectsOverlap(atkBox, getHurtbox(dummy))) { didHit = true; dummy.hurtTimer = 0.14; spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, `-${w.damage}`, '#facc15'); }
+            const wasAmbush = isShadowStepped();
+            const strike = rollMeleeDamage(w, wasAmbush);
+            if (!inActiveDuel && rectsOverlap(atkBox, getHurtbox(dummy))) {
+              didHit = true;
+              dummy.hurtTimer = 0.14;
+              const txt = strike.isAmbush ? `AMBUSH -${strike.damage}!` : strike.isCrit ? `CRIT -${strike.damage}!` : `-${strike.damage}`;
+              spawnPopup(dummy.x + dummy.w / 2, dummy.y - 6, txt, strike.isCrit ? '#fb7185' : '#facc15');
+            }
             for (const [rpId, rp] of remotePlayers.entries()) {
               if (inActiveDuel && rpId !== duelOpponentId) continue;
               if (!inActiveDuel && rp.inDuel) continue;
               if ((inActiveDuel || !rp.spawnProtected) && !rp.dead && rectsOverlap(atkBox, { x: (rp.renderX ?? rp.x) + 4, y: (rp.renderY ?? rp.y) + 2, w: 24, h: 36 })) {
-                didHit = true; publishHitToPlayer(rpId, rp, w.damage, w.damageType, 'melee');
+                didHit = true; publishHitToPlayer(rpId, rp, strike.damage, w.damageType, 'melee', strike.isCrit, strike.isAmbush);
               }
               if (rp.classId === 'tamer') {
                 for (const rpet of rp.pets || []) {
                   const pr = (MOB_VISUALS[rpet.typeKey] || MOB_VISUALS.slime_E).radius;
                   if (rectsOverlap(atkBox, { x: (rpet.renderX ?? rpet.x) - pr, y: (rpet.renderY ?? rpet.y) - pr, w: pr * 2, h: pr * 2 })) {
-                    didHit = true; publishPetHit(rpId, rpet, w.damage, w.damageType, 'melee');
+                    didHit = true; publishPetHit(rpId, rpet, strike.damage, w.damageType, 'melee', strike.isCrit, strike.isAmbush);
                   }
                 }
               }
             }
             if (!inActiveDuel) {
-              for (const m of mobs.values()) { if (!m.alive) continue; const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius; if (rectsOverlap(atkBox, { x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 })) { didHit = true; publishMobHit(m, w.damage, w.damageType, 'melee'); } }
+              for (const m of mobs.values()) {
+                if (!m.alive) continue;
+                const r = (MOB_VISUALS[m.typeKey] || MOB_VISUALS.slime_E).radius;
+                if (rectsOverlap(atkBox, { x: (m.renderX ?? m.x) - r, y: (m.renderY ?? m.y) - r, w: r * 2, h: r * 2 })) {
+                  didHit = true; publishMobHit(m, strike.damage, w.damageType, 'melee', strike.isCrit, strike.isAmbush);
+                }
+              }
             }
-            if (didHit) player.hitAppliedThisSwing = true;
+            if (didHit) {
+              player.hitAppliedThisSwing = true;
+              if (wasAmbush) {
+                shadowStepUntil = 0;
+                updateHpUI();
+                updateStatusBadgesUI();
+                syncAssassinSkillUI();
+              }
+            }
           }
         }
         player.swingTimer = Math.max(0, player.swingTimer - dt);
@@ -3286,7 +3486,8 @@ function update(dt) {
 
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0), dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
   const armorSpeedMult = Number(getActiveArmor().speedMult) || 1;
-  const moveSpeed = (isBlockingNow() ? activeClass.speed * 0.55 : activeClass.speed) * armorSpeedMult * (isSpeedBoosted() ? SPEED_POTION_MULT : 1);
+  const speedMult = (isSpeedBoosted() ? SPEED_POTION_MULT : 1) * (isShadowStepped() ? ASSASSIN_STEALTH_SPEED_MULT : 1);
+  const moveSpeed = (isBlockingNow() ? activeClass.speed * 0.55 : activeClass.speed) * armorSpeedMult * speedMult;
   const solids = getSolidBoxes();
   player.vx = 0; player.vy = 0;
   if (player.webHp <= 0 && (dx !== 0 || dy !== 0)) {
@@ -3303,7 +3504,7 @@ function update(dt) {
     };
     const nextX = player.x + dirX * moveSpeed * dt; if (canOccupy(nextX, player.y)) { player.x = nextX; player.vx = dirX * moveSpeed; }
     const nextY = player.y + dirY * moveSpeed * dt; if (canOccupy(player.x, nextY)) { player.y = nextY; player.vy = dirY * moveSpeed; }
-    player.walkPhase += (isSpeedBoosted() ? 16 : 12) * dt;
+    player.walkPhase += (speedMult > 1 ? 16 : 12) * dt;
   } else player.walkPhase = 0;
 
   mpSendTimer += dt; mpHeartbeatTimer += dt;
@@ -3318,8 +3519,8 @@ function render(nowMs, dt) {
     isLoggedIn, player, dummy, mobs, pets, remotePlayers, droppedCoins, droppedItems, projectiles, spellBursts, damagePopups,
     nearShop, nearQuestMaster, hasActiveQuest: Boolean(activeQuest), questReady: isActiveQuestReady(),
     activeClass, activeWeapon, equippedWeaponId: eqW ? eqW.itemId : null, equippedArmorId: eqA ? eqA.itemId : null,
-    isBlockingNow: isBlockingNow(), isSpawnProtected: isSpawnProtected(), speedBoosted: isSpeedBoosted(),
-    invisible: isInvisible(), divineBuffed: isDivineBuffed(), poisoned: isPoisoned(), drinkAnim,
+    isBlockingNow: isBlockingNow(), isSpawnProtected: isSpawnProtected(), speedBoosted: isSpeedBoosted() || isShadowStepped(),
+    invisible: isInvisible(), shadowStepped: isShadowStepped(), divineBuffed: isDivineBuffed(), poisoned: isPoisoned(), drinkAnim,
     inSafeZone: isPlayerInSafeZone(), inAfkZone: inAfk,
     afkProgress: Math.min(1, afkElapsedSec / AFK_COIN_INTERVAL_SEC),
     afkRemainingSec: Math.max(0, AFK_COIN_INTERVAL_SEC - afkElapsedSec),
@@ -3351,6 +3552,7 @@ if (profile) {
   wizardUnlocked = Boolean(profile.wizardUnlocked);
   tamerUnlocked = Boolean(profile.tamerUnlocked);
   paladinUnlocked = Boolean(profile.paladinUnlocked);
+  assassinUnlocked = Boolean(profile.assassinUnlocked);
   unlockedWeapons = Array.isArray(profile.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
   pets = mergePetsList([], profile.pets);
   activeClass = CLASSES[profile.classId] || CLASSES.basic_swordsman;
