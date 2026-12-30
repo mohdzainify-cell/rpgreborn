@@ -554,10 +554,20 @@ const tradeUI = createTradeUIController({
   onModalChange: () => refreshCursorState(),
 });
 
+function applyAdminGateBypass(wb) {
+  if (!adminPanel.isBypassGates() || !wb) return;
+  for (const r of Object.values(wb.regions || {})) {
+    r.gateOpen = true;
+    for (const o of r.objectives || []) o.completed = true;
+  }
+  if (wb.altar) wb.altar.throneOpen = true;
+}
+
 const adminPanel = createAdminPanelController({
   onGodModeChange: (enabled) => {
     if (enabled) {
       poisonUntil = 0;
+      player.webHp = 0;
       player.hp = player.maxHp;
       updateHpUI();
       updateStatusBadgesUI();
@@ -568,6 +578,39 @@ const adminPanel = createAdminPanelController({
       enabled ? 'ADMIN: NO DAMAGE ON' : 'ADMIN: DAMAGE ON',
       enabled ? '#4ade80' : '#f87171'
     );
+  },
+  onBypassGatesChange: (enabled) => {
+    if (enabled) applyAdminGateBypass(worldBosses);
+    updateBiomeTrackerUI();
+    spawnPopup(
+      player.x + 16,
+      player.y - 44,
+      enabled ? 'ADMIN: ALL GATES & OBJECTIVES CLEARED' : 'ADMIN: GATES RESTORED',
+      enabled ? '#38bdf8' : '#fbbf24'
+    );
+  },
+  onAddCoins: (amount) => {
+    player.coins = ceilCoins(player.coins + amount);
+    saveProgressToProfile();
+    updateCoinsUI();
+    syncProfileToServer();
+    publishPlayerState(true);
+    spawnPopup(player.x + 16, player.y - 44, `ADMIN: +${amount} COINS`, '#fbbf24');
+  },
+  onSetLevel: (level) => {
+    const nextLvl = Math.max(1, Math.min(999, Math.floor(Number(level) || 1)));
+    player.level = nextLvl;
+    player.xp = 0;
+    player.xpToNext = getXpToNext(nextLvl);
+    syncLocalUnlockedGear();
+    saveProgressToProfile();
+    updateXpUI();
+    syncHudClassInfo();
+    if (storeMenuOpen) shopScene.syncState();
+    if (classMenuOpen) syncClassModalUI();
+    syncProfileToServer();
+    publishPlayerState(true);
+    spawnPopup(player.x + 16, player.y - 44, `ADMIN: SET TO LVL ${nextLvl}`, '#4ade80');
   },
 });
 
@@ -762,11 +805,12 @@ function updateBiomeTrackerUI() {
   const rs = worldBosses.regions?.[regId];
   const objs = rs?.objectives || reg.objectives;
   const done = objs.filter((o) => o.completed).length;
+  const gateIsOpen = Boolean(rs?.gateOpen || adminPanel.isBypassGates());
   biomeTrackerEl.classList.remove('hidden');
   biomeTrackerEl.style.borderColor = reg.themeColor;
   biomeTrackerEl.innerHTML =
     `<strong style="color:${reg.accentColor};">${reg.name}</strong> · Threat ${rs?.threatLevel || 1}/5<br/>` +
-    `Objectives: <strong>${done}/${objs.length}</strong> · ${rs?.gateOpen ? '<span style="color:#4ade80;">GUARDIAN GATE OPEN!</span>' : 'Gate Locked'}<br/>` +
+    `Objectives: <strong>${done}/${objs.length}</strong> · ${gateIsOpen ? '<span style="color:#4ade80;">GUARDIAN GATE OPEN!</span>' : 'Gate Locked'}<br/>` +
     `<span style="color:#94a3b8;">Hazard: ${reg.hazardLabel}</span>`;
 }
 
@@ -946,6 +990,29 @@ function saveProgressToProfile() {
     activeQuest, completedQuests, completedDayUTC,
   };
   persistAccount(profile);
+}
+
+function syncProfileToServer() {
+  sendWs({
+    type: 'sync_profile',
+    classId: activeClass.id,
+    archerUnlocked,
+    wizardUnlocked,
+    tamerUnlocked,
+    paladinUnlocked,
+    assassinUnlocked,
+    unlockedWeapons,
+    pets,
+    level: player.level,
+    xp: player.xp,
+    coins: ceilCoins(player.coins),
+    inventory: player.inventory,
+    equipped: player.equipped,
+    hotbar: player.hotbar,
+    activeQuest,
+    completedQuests,
+    completedDayUTC,
+  });
 }
 
 // --- HUD, Pet Panel (Summon / Call Back / Untame), Inventory, Quests & Server UI ---
@@ -1521,13 +1588,7 @@ function connectArenaSocket() {
   socket.onopen = () => {
     if (ws !== socket) return;
     wsConnected = true; mpLastError = ''; lastPublishedSig = ''; syncLocalQuestSlot();
-    sendWs({
-      type: 'sync_profile', classId: activeClass.id,
-      archerUnlocked, wizardUnlocked, tamerUnlocked, paladinUnlocked, assassinUnlocked, unlockedWeapons, pets,
-      level: player.level, xp: player.xp, coins: ceilCoins(player.coins),
-      inventory: player.inventory, equipped: player.equipped, hotbar: player.hotbar,
-      activeQuest, completedQuests, completedDayUTC,
-    });
+    syncProfileToServer();
     publishPlayerState(true); updateLobbyStatus();
     wsPingTimer = setInterval(() => { lastPingSentAt = performance.now(); sendWs({ type: 'ping', t: Date.now() }); }, 2000);
   };
@@ -1547,7 +1608,10 @@ function connectArenaSocket() {
       if (msg.roomId) selectedServerId = msg.roomId;
       if (Array.isArray(msg.availableQuests) && msg.availableQuests.length > 0) availableQuests = msg.availableQuests;
       arenaBorder = msg.arenaBorder || null;
-      if (msg.worldBosses) worldBosses = msg.worldBosses;
+      if (msg.worldBosses) {
+        worldBosses = msg.worldBosses;
+        applyAdminGateBypass(worldBosses);
+      }
       if (Array.isArray(msg.stalls)) tradeUI.updateStalls(msg.stalls);
       mobs.clear();
       if (msg.serverVersion !== 'v12.0' || !Array.isArray(msg.mobs)) {
@@ -1565,6 +1629,7 @@ function connectArenaSocket() {
 
     if (msg.type === 'world_boss_tick') {
       worldBosses = { regions: msg.regions || {}, guardians: msg.guardians || [], altar: msg.altar || worldBosses.altar, hazards: msg.hazards || [] };
+      applyAdminGateBypass(worldBosses);
       return;
     }
     if (msg.type === 'guardian_damaged') {
@@ -1586,6 +1651,7 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'gate_blocked') {
+      if (adminPanel.isBypassGates()) return;
       if (Number.isFinite(Number(msg.x))) { player.x = Number(msg.x); player.y = Number(msg.y); player.vx = 0; player.vy = 0; }
       spawnPopup(player.x + 16, player.y - 44, msg.reason || 'GATE LOCKED!', '#f87171');
       return;
@@ -2387,6 +2453,7 @@ function getAttackBox() { const cx = player.x + 16, cy = player.y + 20, r = getA
 function getShotAngle() { return touchMode && hasTouchAimed ? touchAimAngle : player.aimAngle; }
 
 function isBlockedByClientGate(cx, cy) {
+  if (adminPanel.isBypassGates()) return '';
   const rStates = worldBosses.regions || {};
   for (const reg of Object.values(REGIONS)) {
     const rs = rStates[reg.id];
