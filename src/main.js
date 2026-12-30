@@ -1319,6 +1319,24 @@ function renderPetPanel() {
   petCountLabelEl.textContent = isTamer
     ? `${pets.length} / ${MAX_PETS}`
     : `${pets.length} / ${MAX_PETS} · STORED (Equip Tamer to deploy)`;
+
+  const sig = `${isTamer ? 1 : 0}|${inActiveDuel ? 1 : 0}|${pets.map((p) => p.id).join(',')}`;
+
+  // Update HP in place if the pet list hasn't changed so 100ms ticks don't cancel Untame clicks
+  if (petListEl.dataset.sig === sig) {
+    for (const pet of pets) {
+      const row = petListEl.querySelector(`[data-pet-row="${pet.id}"]`);
+      if (!row) continue;
+      const hpText = row.querySelector('.pet-hp-text');
+      const hpBar = row.querySelector('.pet-hp-bar');
+      const pct = Math.max(0, Math.min(100, (pet.hp / Math.max(1, pet.maxHp)) * 100));
+      if (hpText) hpText.textContent = `${Math.round(pet.hp)} / ${pet.maxHp} HP`;
+      if (hpBar) hpBar.style.width = `${pct}%`;
+    }
+    return;
+  }
+
+  petListEl.dataset.sig = sig;
   petListEl.innerHTML = '';
 
   if (pets.length === 0) {
@@ -1329,6 +1347,43 @@ function renderPetPanel() {
     petListEl.appendChild(empty);
     return;
   }
+
+  for (const pet of pets) {
+    const cfg = MOB_VISUALS[pet.typeKey] || MOB_VISUALS.slime_E;
+    const xpVal = pet.xpValue ?? cfg.xpReward ?? 10;
+    const row = document.createElement('div');
+    row.dataset.petRow = pet.id;
+    row.style.cssText = `display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:6px; opacity:${isTamer ? 1 : 0.72};`;
+    const pct = Math.max(0, Math.min(100, (pet.hp / Math.max(1, pet.maxHp)) * 100));
+
+    const info = document.createElement('div');
+    info.style.flex = '1';
+    info.innerHTML =
+      `<div style="display:flex; justify-content:space-between; font-size:11px; color:${isTamer ? '#6ee7b7' : '#94a3b8'}; font-weight:700; margin-bottom:3px;">` +
+      `<span>${pet.label} <span style="color:#facc15; font-weight:600;">(${xpVal} XP)</span>${isTamer ? '' : ' <span style="color:#38bdf8;">[STORED]</span>'}</span>` +
+      `<span class="pet-hp-text" style="color:#e2e8f0;">${Math.round(pet.hp)} / ${pet.maxHp} HP</span>` +
+      `</div>` +
+      `<div style="width:100%; height:5px; background:#1e293b; border-radius:2px; overflow:hidden;">` +
+      `<div class="pet-hp-bar" style="width:${pct}%; height:100%; background:${isTamer ? '#34d399' : '#64748b'};"></div>` +
+      `</div>`;
+
+    const untameBtn = document.createElement('button');
+    untameBtn.type = 'button';
+    untameBtn.className = 'inv-action-btn drop';
+    untameBtn.style.padding = '4px 8px';
+    untameBtn.disabled = inActiveDuel;
+    untameBtn.textContent = 'Untame';
+    untameBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      sendInventoryAction({ type: 'untame_pet', petId: pet.id });
+    });
+
+    row.appendChild(info);
+    row.appendChild(untameBtn);
+    petListEl.appendChild(row);
+  }
+}
+
 
   for (const pet of pets) {
     const cfg = MOB_VISUALS[pet.typeKey] || MOB_VISUALS.slime_E;
@@ -1360,7 +1415,7 @@ function renderPetPanel() {
     row.appendChild(untameBtn);
     petListEl.appendChild(row);
   }
-}
+
 
 function activateHotbarSlot(slotIdx) {
   if (!isLoggedIn || isDead || isDying || authOpen || duelModal.isOpen() || isSpectating || !hasChosenClass) return;
