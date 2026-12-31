@@ -1,4 +1,4 @@
-const ADMIN_EMAIL = 'mohdzainify@gmail.com';
+const ADMIN_EMAIL = 'viberfire1234@gmail.com';
 
 export function isAdminAccount(profile) {
   const email = String(profile?.email || '').trim().toLowerCase();
@@ -85,7 +85,7 @@ export function createAdminPanelController({
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:9px; padding-bottom:7px; border-bottom:1px solid #334155;">
         <div>
           <div style="font-size:13px; font-weight:800; color:#fef08a;">⚙ Admin Console <span style="font-size:10px; color:#38bdf8;">v13.0</span></div>
-          <div style="font-size:10px; color:#94a3b8;">mohdzainify@gmail.com · Server Synced</div>
+          <div style="font-size:10px; color:#94a3b8;">viberfire1234@gmail.com · Server Synced</div>
         </div>
         <button
           type="button"
