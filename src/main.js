@@ -128,6 +128,15 @@ const ARENA_WS_URL = (
 const SERVER_SWITCH_COOLDOWN_MS = 10000;
 const SERVER_SWITCH_CD_KEY = 'pj0_server_switch_cd_v1';
 
+// Linear biome progression requirements (Tier 1 -> Tier 5)
+const BIOME_REQ_GUARDIAN = {
+  shattered_highlands: null,
+  venomwood: { id: 'guardian_stone_golem', label: 'Corrupted Stone Golem (Shattered Highlands)' },
+  hollow_mire: { id: 'guardian_venomfang', label: 'Venomfang Spider (Venomwood)' },
+  frozen_kingdom: { id: 'guardian_marsh_witch', label: 'Marsh Witch (Hollow Mire)' },
+  ashen_wastes: { id: 'guardian_forgotten_knight', label: 'Forgotten Knight (Frozen Kingdom)' },
+};
+
 // --- Session & UI State ---
 let profile = loadAuthenticatedProfile();
 let pendingGoogleAccount = profile ? { ...profile } : null;
@@ -137,6 +146,9 @@ let tamerUnlocked = Boolean(profile?.tamerUnlocked);
 let paladinUnlocked = Boolean(profile?.paladinUnlocked);
 let assassinUnlocked = Boolean(profile?.assassinUnlocked);
 let unlockedWeapons = Array.isArray(profile?.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
+let defeatedGuardians = new Set(Array.isArray(profile?.defeatedGuardians) ? profile.defeatedGuardians : []);
+let adminAutoBypass = false;
+
 let activeClass = CLASSES[profile?.classId] || CLASSES.basic_swordsman;
 if (activeClass.id === 'assassin' && !assassinUnlocked) activeClass = CLASSES.basic_swordsman;
 if (activeClass.id === 'paladin' && !paladinUnlocked) activeClass = CLASSES.basic_swordsman;
@@ -151,12 +163,13 @@ let activeQuest = null;
 let completedQuests = [];
 let pets = Array.isArray(profile?.pets) ? profile.pets.slice(0, MAX_PETS) : [];
 
-// World Bosses, Lost Regions, Ancient Seal & Hazards State
+// World Bosses, Lost Regions, Ancient Seal, Hazards & Telegraphs State
 let worldBosses = {
   regions: {},
   guardians: [],
   altar: { socketedGems: [], throneOpen: false, portalOpen: false },
   hazards: [],
+  telegraphs: [],
 };
 
 // Multi-server state
@@ -459,7 +472,7 @@ const touchMode =
   window.matchMedia('(pointer: coarse)').matches &&
   (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
 
-// --- Controllers (Shop, Duel, Social Hub, Trade/Marketplace, Admin Panel) ---
+// --- Controllers (Shop, Duel, Social Hub, Trade/Marketplace, Admin Panel v13) ---
 const shopScene = createShopSceneController({
   modalEl: document.getElementById('store-menu'),
   canvas: document.getElementById('shop-scene-canvas'),
@@ -554,13 +567,26 @@ const tradeUI = createTradeUIController({
   onModalChange: () => refreshCursorState(),
 });
 
+function isAdminBypassActive() {
+  return adminPanel.isAdmin() && (adminPanel.isBypassGates() || adminAutoBypass);
+}
+
 function applyAdminGateBypass(wb) {
-  if (!adminPanel.isBypassGates() || !wb) return;
+  if (!isAdminBypassActive() || !wb) return;
   for (const r of Object.values(wb.regions || {})) {
     r.gateOpen = true;
     for (const o of r.objectives || []) o.completed = true;
   }
   if (wb.altar) wb.altar.throneOpen = true;
+}
+
+function sendAdminCmd(cmd, payload = {}) {
+  if (!adminPanel.isAdmin()) return false;
+  if (!wsConnected || !ws || ws.readyState !== WebSocket.OPEN) {
+    spawnPopup(player.x + 16, player.y - 44, 'ADMIN: NOT CONNECTED', '#f87171');
+    return false;
+  }
+  return sendWs({ type: 'admin_cmd', cmd, ...payload });
 }
 
 const adminPanel = createAdminPanelController({
@@ -572,6 +598,7 @@ const adminPanel = createAdminPanelController({
       updateHpUI();
       updateStatusBadgesUI();
     }
+    sendAdminCmd('god_mode', { enabled });
     spawnPopup(
       player.x + 16,
       player.y - 44,
@@ -580,37 +607,42 @@ const adminPanel = createAdminPanelController({
     );
   },
   onBypassGatesChange: (enabled) => {
+    adminAutoBypass = enabled;
     if (enabled) applyAdminGateBypass(worldBosses);
+    sendAdminCmd('bypass_gates', { enabled });
     updateBiomeTrackerUI();
     spawnPopup(
       player.x + 16,
       player.y - 44,
-      enabled ? 'ADMIN: ALL GATES & OBJECTIVES CLEARED' : 'ADMIN: GATES RESTORED',
+      enabled ? 'ADMIN: ALL GATES & ORDER BYPASSED' : 'ADMIN: GATES RESTORED',
       enabled ? '#38bdf8' : '#fbbf24'
     );
   },
   onAddCoins: (amount) => {
-    player.coins = ceilCoins(player.coins + amount);
-    saveProgressToProfile();
-    updateCoinsUI();
-    syncProfileToServer();
-    publishPlayerState(true);
-    spawnPopup(player.x + 16, player.y - 44, `ADMIN: +${amount} COINS`, '#fbbf24');
+    sendAdminCmd('add_coins', { amount });
   },
   onSetLevel: (level) => {
     const nextLvl = Math.max(1, Math.min(999, Math.floor(Number(level) || 1)));
-    player.level = nextLvl;
-    player.xp = 0;
-    player.xpToNext = getXpToNext(nextLvl);
-    syncLocalUnlockedGear();
-    saveProgressToProfile();
-    updateXpUI();
-    syncHudClassInfo();
-    if (storeMenuOpen) shopScene.syncState();
-    if (classMenuOpen) syncClassModalUI();
-    syncProfileToServer();
-    publishPlayerState(true);
-    spawnPopup(player.x + 16, player.y - 44, `ADMIN: SET TO LVL ${nextLvl}`, '#4ade80');
+    sendAdminCmd('set_level', { level: nextLvl });
+  },
+  onSummonGuardian: (guardianId) => {
+    if (sendAdminCmd('summon_guardian', { guardianId })) {
+      spawnPopup(player.x + 16, player.y - 44, 'SUMMONING GUARDIAN (10s)...', '#fda4af');
+    }
+  },
+  onUnlockAllBiomes: () => {
+    adminAutoBypass = true;
+    if (sendAdminCmd('unlock_all_biomes')) {
+      applyAdminGateBypass(worldBosses);
+      updateBiomeTrackerUI();
+    }
+  },
+  onTeleport: (targetId) => {
+    if (targetId !== 'safe_town') {
+      adminAutoBypass = true;
+      sendAdminCmd('bypass_gates', { enabled: true });
+    }
+    sendAdminCmd('teleport', { targetId });
   },
 });
 
@@ -792,9 +824,12 @@ function updateBiomeTrackerUI() {
     const king = (worldBosses.guardians || []).find((g) => g.id === 'primordial_king');
     biomeTrackerEl.classList.remove('hidden');
     biomeTrackerEl.style.borderColor = '#f43f5e';
-    biomeTrackerEl.innerHTML =
-      `<strong style="color:#fda4af;">THE HOLLOW THRONE</strong><br/>` +
-      (king?.alive ? `The Primordial King · Phase ${king.phase} (${king.hp}/${king.maxHp} HP)` : 'Portal to The Forgotten Continent is OPEN!');
+    const statusLine = !king?.alive
+      ? 'Portal to The Forgotten Continent is OPEN!'
+      : king.state === 'entering'
+        ? `AWAKENING — ARENA LOCKS IN ${king.lockCountdown || 0}s!`
+        : `The Primordial King · Phase ${king.phase} (${king.hp}/${king.maxHp} HP)${king.arenaLocked ? ' · LOCKED' : ''}`;
+    biomeTrackerEl.innerHTML = `<strong style="color:#fda4af;">THE HOLLOW THRONE</strong><br/>${statusLine}`;
     return;
   }
   if (!regId || !REGIONS[regId]) {
@@ -805,13 +840,19 @@ function updateBiomeTrackerUI() {
   const rs = worldBosses.regions?.[regId];
   const objs = rs?.objectives || reg.objectives;
   const done = objs.filter((o) => o.completed).length;
-  const gateIsOpen = Boolean(rs?.gateOpen || adminPanel.isBypassGates());
+  const gateIsOpen = Boolean(rs?.gateOpen || isAdminBypassActive());
+  const guardian = (worldBosses.guardians || []).find((g) => g.regionId === regId);
+  const bossNote = guardian?.state === 'entering'
+    ? `<br/><span style="color:#facc15; font-weight:800;">⚔ ${guardian.name} Awakening (${guardian.lockCountdown}s to join!)</span>`
+    : guardian?.arenaLocked
+      ? `<br/><span style="color:#f87171; font-weight:800;">🔒 ${guardian.name} Arena Sealed (${guardian.hp}/${guardian.maxHp} HP)</span>`
+      : '';
   biomeTrackerEl.classList.remove('hidden');
   biomeTrackerEl.style.borderColor = reg.themeColor;
   biomeTrackerEl.innerHTML =
     `<strong style="color:${reg.accentColor};">${reg.name}</strong> · Threat ${rs?.threatLevel || 1}/5<br/>` +
     `Objectives: <strong>${done}/${objs.length}</strong> · ${gateIsOpen ? '<span style="color:#4ade80;">GUARDIAN GATE OPEN!</span>' : 'Gate Locked'}<br/>` +
-    `<span style="color:#94a3b8;">Hazard: ${reg.hazardLabel}</span>`;
+    `<span style="color:#94a3b8;">Hazard: ${reg.hazardLabel}</span>${bossNote}`;
 }
 
 function tagCombat() {
@@ -935,10 +976,11 @@ function ensureInventoryShape(acct) {
   const lvl = Math.max(1, Math.floor(Number(acct.level) || 1));
   const unlockSet = new Set((Array.isArray(acct.unlockedWeapons) ? acct.unlockedWeapons : []).filter((id) => Boolean(ITEM_DEFS[id])));
   for (const [id, def] of Object.entries(ITEM_DEFS)) if (def.unlockLevel && lvl >= def.unlockLevel) unlockSet.add(id);
+  const defGuards = Array.isArray(acct.defeatedGuardians) ? [...new Set(acct.defeatedGuardians)] : [];
 
   if (!Array.isArray(acct.inventory)) {
     const starter = createStarterInventory(clsId);
-    return { ...acct, classId: clsId, archerUnlocked: archOk, wizardUnlocked: wizOk, tamerUnlocked: tamOk, paladinUnlocked: palOk, assassinUnlocked: assOk, unlockedWeapons: [...unlockSet], pets: cleanPets, inventory: starter.inventory, equipped: starter.equipped, hotbar: Array(HOTBAR_SLOTS).fill(null), coins: ceilCoins(acct.coins), ...qClean };
+    return { ...acct, classId: clsId, archerUnlocked: archOk, wizardUnlocked: wizOk, tamerUnlocked: tamOk, paladinUnlocked: palOk, assassinUnlocked: assOk, unlockedWeapons: [...unlockSet], defeatedGuardians: defGuards, pets: cleanPets, inventory: starter.inventory, equipped: starter.equipped, hotbar: Array(HOTBAR_SLOTS).fill(null), coins: ceilCoins(acct.coins), ...qClean };
   }
   const cleanInv = acct.inventory
     .filter((it) => it && typeof it.uid === 'string' && ITEM_DEFS[it.itemId])
@@ -953,7 +995,7 @@ function ensureInventoryShape(acct) {
   };
   const hotbar = Array(HOTBAR_SLOTS).fill(null);
   if (Array.isArray(acct.hotbar)) for (let i = 0; i < HOTBAR_SLOTS; i += 1) if (typeof acct.hotbar[i] === 'string' && invIds.has(acct.hotbar[i])) hotbar[i] = acct.hotbar[i];
-  return { ...acct, classId: clsId, archerUnlocked: archOk, wizardUnlocked: wizOk, tamerUnlocked: tamOk, paladinUnlocked: palOk, assassinUnlocked: assOk, unlockedWeapons: [...unlockSet], pets: cleanPets, inventory: cleanInv, equipped: { weapon: validEq(rawEq.weapon, 'weapon'), armor: validEq(rawEq.armor, 'armor') }, hotbar, coins: ceilCoins(acct.coins), ...qClean };
+  return { ...acct, classId: clsId, archerUnlocked: archOk, wizardUnlocked: wizOk, tamerUnlocked: tamOk, paladinUnlocked: palOk, assassinUnlocked: assOk, unlockedWeapons: [...unlockSet], defeatedGuardians: defGuards, pets: cleanPets, inventory: cleanInv, equipped: { weapon: validEq(rawEq.weapon, 'weapon'), armor: validEq(rawEq.armor, 'armor') }, hotbar, coins: ceilCoins(acct.coins), ...qClean };
 }
 
 function swapStarterGearLocally(prevClassId, nextClassId) {
@@ -984,6 +1026,7 @@ function saveProgressToProfile() {
   profile = {
     ...profile, classId: activeClass.id, hasChosenClass,
     archerUnlocked, wizardUnlocked, tamerUnlocked, paladinUnlocked, assassinUnlocked, unlockedWeapons,
+    defeatedGuardians: [...defeatedGuardians],
     pets: pets.map((p) => ({ id: p.id, typeKey: p.typeKey, label: p.label, xpValue: p.xpValue, hp: p.hp, maxHp: p.maxHp, summoned: p.summoned !== false })),
     level: player.level, xp: player.xp, xpToNext: player.xpToNext, coins: ceilCoins(player.coins),
     inventory: player.inventory, equipped: player.equipped, hotbar: player.hotbar,
@@ -995,6 +1038,8 @@ function saveProgressToProfile() {
 function syncProfileToServer() {
   sendWs({
     type: 'sync_profile',
+    email: profile?.email || '',
+    defeatedGuardians: [...defeatedGuardians],
     classId: activeClass.id,
     archerUnlocked,
     wizardUnlocked,
@@ -1015,7 +1060,7 @@ function syncProfileToServer() {
   });
 }
 
-// --- HUD, Pet Panel (Summon / Call Back / Untame), Inventory, Quests & Server UI ---
+// --- HUD, Pet Panel, Inventory, Quests & Server UI ---
 function updateHpUI() {
   const displayHp = Number.isInteger(player.hp) ? player.hp : player.hp.toFixed(1);
   hpTextEl.textContent = `${displayHp} / ${player.maxHp}`;
@@ -1450,7 +1495,7 @@ function updateLobbyStatus() {
   if (!ARENA_WS_URL) { mpStatusEl.textContent = 'Missing WS URL'; mpStatusEl.style.color = '#fca5a5'; return; }
   if (wsKicked) { mpStatusEl.textContent = 'Signed in elsewhere'; mpStatusEl.style.color = '#fca5a5'; return; }
   if (!wsConnected) { mpStatusEl.textContent = mpLastError ? `World · ${mpLastError}` : 'Connecting...'; mpStatusEl.style.color = '#fde68a'; return; }
-  if (serverOutdated) { mpStatusEl.textContent = 'OLD SERVER · Run wrangler deploy'; mpStatusEl.style.color = '#fca5a5'; return; }
+  if (serverOutdated) { mpStatusEl.textContent = 'OLD SERVER · Deploy v13.0'; mpStatusEl.style.color = '#fca5a5'; return; }
   pruneStaleRemotePlayers();
   mpStatusEl.textContent = `${currentServerName} · ${remotePlayers.size + 1}/40 online`;
   mpStatusEl.style.color = '#e2e8f0';
@@ -1556,7 +1601,9 @@ function publishGuardianHit(g, rawAmount, damageType, isCrit = false, isAmbush =
   if (inActiveDuel || isSpectating || !g || !g.alive || g.sealed || isDead || isDying || isBlockingNow()) return;
   tagCombat();
   const dmg = Math.max(1, Math.round(rawAmount * 10) / 10);
-  spawnPopup(g.x, g.y - 46, isAmbush ? `AMBUSH -${dmg}!` : isCrit ? `CRIT -${dmg}!` : `-${dmg}`, isCrit ? '#fb7185' : '#facc15');
+  if (g.state !== 'entering') {
+    spawnPopup(g.x, g.y - 46, isAmbush ? `AMBUSH -${dmg}!` : isCrit ? `CRIT -${dmg}!` : `-${dmg}`, isCrit ? '#fb7185' : '#facc15');
+  }
   sendWs({ type: 'guardian_hit', guardianId: g.id, amount: dmg, damageType, isCrit: Boolean(isCrit) });
 }
 
@@ -1589,6 +1636,8 @@ function connectArenaSocket() {
     if (ws !== socket) return;
     wsConnected = true; mpLastError = ''; lastPublishedSig = ''; syncLocalQuestSlot();
     syncProfileToServer();
+    if (adminPanel.isGodMode()) sendAdminCmd('god_mode', { enabled: true });
+    if (isAdminBypassActive()) sendAdminCmd('bypass_gates', { enabled: true });
     publishPlayerState(true); updateLobbyStatus();
     wsPingTimer = setInterval(() => { lastPingSentAt = performance.now(); sendWs({ type: 'ping', t: Date.now() }); }, 2000);
   };
@@ -1609,14 +1658,20 @@ function connectArenaSocket() {
       if (Array.isArray(msg.availableQuests) && msg.availableQuests.length > 0) availableQuests = msg.availableQuests;
       arenaBorder = msg.arenaBorder || null;
       if (msg.worldBosses) {
-        worldBosses = msg.worldBosses;
+        worldBosses = {
+          regions: msg.worldBosses.regions || {},
+          guardians: msg.worldBosses.guardians || [],
+          altar: msg.worldBosses.altar || worldBosses.altar,
+          hazards: msg.worldBosses.hazards || [],
+          telegraphs: msg.worldBosses.telegraphs || [],
+        };
         applyAdminGateBypass(worldBosses);
       }
       if (Array.isArray(msg.stalls)) tradeUI.updateStalls(msg.stalls);
       mobs.clear();
-      if (msg.serverVersion !== 'v12.0' || !Array.isArray(msg.mobs)) {
+      if (msg.serverVersion !== 'v13.0' || !Array.isArray(msg.mobs)) {
         serverOutdated = true;
-        spawnPopup(player.x + 16, player.y - 52, 'DEPLOY SERVER v12.0!', '#f87171');
+        spawnPopup(player.x + 16, player.y - 52, 'DEPLOY SERVER v13.0!', '#f87171');
       } else {
         serverOutdated = false;
         for (const m of msg.mobs) upsertMob(m);
@@ -1628,7 +1683,13 @@ function connectArenaSocket() {
     }
 
     if (msg.type === 'world_boss_tick') {
-      worldBosses = { regions: msg.regions || {}, guardians: msg.guardians || [], altar: msg.altar || worldBosses.altar, hazards: msg.hazards || [] };
+      worldBosses = {
+        regions: msg.regions || {},
+        guardians: msg.guardians || [],
+        altar: msg.altar || worldBosses.altar,
+        hazards: msg.hazards || [],
+        telegraphs: msg.telegraphs || [],
+      };
       applyAdminGateBypass(worldBosses);
       return;
     }
@@ -1641,6 +1702,10 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'guardian_reward') {
+      if (msg.guardianId) {
+        defeatedGuardians.add(msg.guardianId);
+        saveProgressToProfile();
+      }
       const lootList = (msg.items || []).map((id) => ITEM_DEFS[id]?.name || id).join(', ');
       socialUI.pushToast(`<strong>🏆 ${msg.guardianName} Defeated!</strong><br/>+${msg.coins}c · +${msg.xp} XP · Loot: ${lootList}${msg.title ? `<br/>Title Unlocked: «${msg.title}»` : ''}`, '#facc15', 10000);
       return;
@@ -1651,8 +1716,8 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'gate_blocked') {
-      if (adminPanel.isBypassGates()) return;
-      if (Number.isFinite(Number(msg.x))) { player.x = Number(msg.x); player.y = Number(msg.y); player.vx = 0; player.vy = 0; }
+      if (isAdminBypassActive()) return;
+      if (Number.isFinite(Number(msg.x))) { player.x = Number(msg.x); player.y = Number(msg.y); player.vx = 0; player.vy = 0; iceVx = 0; iceVy = 0; }
       spawnPopup(player.x + 16, player.y - 44, msg.reason || 'GATE LOCKED!', '#f87171');
       return;
     }
@@ -1661,9 +1726,16 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'teleport_to') {
-      player.x = Number(msg.x) || SPAWN_POS.x; player.y = Number(msg.y) || SPAWN_POS.y; player.vx = 0; player.vy = 0;
+      player.x = Number(msg.x) || SPAWN_POS.x;
+      player.y = Number(msg.y) || SPAWN_POS.y;
+      player.vx = 0;
+      player.vy = 0;
+      iceVx = 0;
+      iceVy = 0;
+      player.webHp = 0;
       spawnPopup(player.x + 16, player.y - 44, msg.message || 'TELEPORTED!', '#38bdf8');
-      publishPlayerState(true); return;
+      publishPlayerState(true);
+      return;
     }
     if (msg.type === 'pet_status') {
       setInvMsg(msg.message || '');
@@ -1751,6 +1823,9 @@ function connectArenaSocket() {
       if (typeof msg.paladinUnlocked === 'boolean') paladinUnlocked = msg.paladinUnlocked;
       if (typeof msg.assassinUnlocked === 'boolean') assassinUnlocked = msg.assassinUnlocked;
       if (Array.isArray(msg.unlockedWeapons)) unlockedWeapons = [...new Set([...unlockedWeapons, ...msg.unlockedWeapons])].filter((id) => Boolean(ITEM_DEFS[id]));
+      if (Array.isArray(msg.defeatedGuardians)) {
+        for (const gid of msg.defeatedGuardians) defeatedGuardians.add(gid);
+      }
       if (Array.isArray(msg.pets)) pets = mergePetsList(pets, msg.pets);
       if (Number.isFinite(Number(msg.level))) {
         player.level = Math.max(1, Math.floor(Number(msg.level))); player.xpToNext = getXpToNext(player.level);
@@ -2045,6 +2120,8 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   const acct = ensureInventoryShape(rawAcct);
   profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked); paladinUnlocked = Boolean(acct.paladinUnlocked); assassinUnlocked = Boolean(acct.assassinUnlocked);
   unlockedWeapons = Array.isArray(acct.unlockedWeapons) ? [...acct.unlockedWeapons] : [];
+  defeatedGuardians = new Set(Array.isArray(acct.defeatedGuardians) ? acct.defeatedGuardians : []);
+  adminAutoBypass = false;
   pets = mergePetsList([], acct.pets);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman; hasChosenClass = Boolean(acct.hasChosenClass);
   activeQuest = acct.activeQuest; completedQuests = acct.completedQuests; completedDayUTC = acct.completedDayUTC;
@@ -2079,6 +2156,7 @@ function handleGoogleCredentialResponse(response) {
       classId: existing?.classId || 'basic_swordsman', hasChosenClass: Boolean(existing?.hasChosenClass),
       archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked), tamerUnlocked: Boolean(existing?.tamerUnlocked), paladinUnlocked: Boolean(existing?.paladinUnlocked), assassinUnlocked: Boolean(existing?.assassinUnlocked),
       unlockedWeapons: Array.isArray(existing?.unlockedWeapons) ? existing.unlockedWeapons : [],
+      defeatedGuardians: Array.isArray(existing?.defeatedGuardians) ? existing.defeatedGuardians : [],
       pets: Array.isArray(existing?.pets) ? existing.pets.slice(0, MAX_PETS) : [],
       level: existing?.level || 1, xp: existing?.xp || 0, xpToNext: getXpToNext(existing?.level || 1), coins: ceilCoins(existing?.coins),
       inventory: Array.isArray(existing?.inventory) ? existing.inventory : starter.inventory,
@@ -2149,15 +2227,15 @@ credentialsSubmitBtn.addEventListener('click', async () => {
   enterArenaAfterAuth({
     ...pendingGoogleAccount, username: cleanedName, passwordSalt: salt, passwordHash: await hashPassword(password, salt),
     credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, paladinUnlocked: false, assassinUnlocked: false,
-    unlockedWeapons: [], pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
+    unlockedWeapons: [], defeatedGuardians: [], pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
     hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(),
   });
 });
 
 switchAccountBtn.addEventListener('click', () => {
   disconnectArenaSocket(); window.google?.accounts?.id?.disableAutoSelect?.(); clearTransientCombatState();
-  wsKicked = false; serverOutdated = false; isLoggedIn = false; isDying = false; isDead = false; isSpectating = false;
-  activeQuest = null; completedQuests = []; pets = []; unlockedWeapons = []; closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
+  wsKicked = false; serverOutdated = false; isLoggedIn = false; isDying = false; isDead = false; isSpectating = false; adminAutoBypass = false;
+  activeQuest = null; completedQuests = []; pets = []; unlockedWeapons = []; defeatedGuardians = new Set(); closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
   profile = null; pendingGoogleAccount = null; freshGoogleVerified = false; resetPasswordMode = false; needGoogleReverifyForReset = false;
   adminPanel.syncProfile(null, false);
   remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); localStorage.removeItem(ACTIVE_SESSION_KEY);
@@ -2235,11 +2313,13 @@ function triggerBlock() {
 }
 function triggerPaladinSkill() {
   if (isAnyMenuOpen() || isSpectating || wsKicked || isDead || isDying || activeClass.id !== 'paladin') return;
+  if (!wsConnected) { spawnPopup(player.x + 16, player.y - 40, 'OFFLINE — RECONNECTING', '#f87171'); return; }
   if (Date.now() < paladinSkillReadyAt) { spawnPopup(player.x + 16, player.y - 40, `AEGIS CD: ${Math.max(1, Math.ceil((paladinSkillReadyAt - Date.now()) / 1000))}s`, '#94a3b8'); return; }
   sendWs({ type: 'paladin_skill' });
 }
 function triggerAssassinSkill() {
   if (isAnyMenuOpen() || isSpectating || wsKicked || isDead || isDying || activeClass.id !== 'assassin') return;
+  if (!wsConnected) { spawnPopup(player.x + 16, player.y - 40, 'OFFLINE — RECONNECTING', '#f87171'); return; }
   if (Date.now() < assassinSkillReadyAt) { spawnPopup(player.x + 16, player.y - 40, `STEALTH CD: ${Math.max(1, Math.ceil((assassinSkillReadyAt - Date.now()) / 1000))}s`, '#94a3b8'); return; }
   sendWs({ type: 'assassin_skill' });
 }
@@ -2388,7 +2468,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { setClassMenuOpen(!classMenuOpen, false); return; }
   if (!isAnyMenuOpen() && /^Digit[1-5]$/.test(e.code)) { activateHotbarSlot(Number(e.code.slice(5)) - 1); return; }
   if (isAnyMenuOpen()) return;
-  if (e.code === 'KeyR') { if (activeClass.id === 'paladin') { triggerPaladinSkill(); return; } if (activeClass.id === 'assassin') { triggerAssassinSkill(); return; } }
+  if (e.code === 'KeyR') {
+    if (activeClass.id === 'paladin') { triggerPaladinSkill(); return; }
+    if (activeClass.id === 'assassin') { triggerAssassinSkill(); return; }
+  }
   if (keyMap[e.code]) input[keyMap[e.code]] = true;
   if (e.code === 'Space') { e.preventDefault(); input.attack = true; }
   if (e.code === 'KeyH') showHitboxes = !showHitboxes;
@@ -2435,7 +2518,7 @@ window.addEventListener('resize', resizeCanvas);
 window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
 window.visualViewport?.addEventListener('resize', resizeCanvas);
 
-// --- Obstacles (including Centered Fountain Hitbox), Anti-Skip Gates & Projectiles ---
+// --- Obstacles (including Fountain Hitbox), Biome Order, Arena Lockdown & Projectiles ---
 function getObstacleBoxes() {
   const list = [
     FOUNTAIN_HITBOX,
@@ -2452,8 +2535,31 @@ function getSolidBoxes() { return [...getObstacleBoxes(), getHitbox(dummy)]; }
 function getAttackBox() { const cx = player.x + 16, cy = player.y + 20, r = getActiveWeapon().range, angle = getSwordsmanAngle({ facing: player.facing, aimAngle: player.aimAngle, useAimAngle: touchMode && hasTouchAimed }); return { x: cx + Math.cos(angle) * (r * 0.52) - 24, y: cy + Math.sin(angle) * (r * 0.52) - 24, w: 48, h: 48 }; }
 function getShotAngle() { return touchMode && hasTouchAimed ? touchAimAngle : player.aimAngle; }
 
-function isBlockedByClientGate(cx, cy) {
-  if (adminPanel.isBypassGates()) return '';
+function isBlockedByClientGate(cx, cy, prevCx, prevCy) {
+  if (isAdminBypassActive()) return '';
+
+  // 1. Linear Biome Progression Check (Highlands -> Venomwood -> Hollow Mire -> Frozen Kingdom -> Ashen Wastes)
+  for (const reg of Object.values(REGIONS)) {
+    if (reg.bounds.some((b) => rectContains(b, cx, cy, 0))) {
+      const req = BIOME_REQ_GUARDIAN[reg.id];
+      if (req && !defeatedGuardians.has(req.id)) {
+        return `Locked! Defeat ${req.label} first!`;
+      }
+    }
+  }
+
+  // 2. Active Boss Arena Lockdown Walls (after 10s grace countdown finishes)
+  for (const g of worldBosses.guardians || []) {
+    if (!g.alive || !g.arenaLocked) continue;
+    const ar = g.id === 'primordial_king' ? HOLLOW_THRONE.arena : REGIONS[g.regionId]?.arena;
+    if (!ar) continue;
+    const wasInside = rectContains(ar, prevCx, prevCy, -6);
+    const nowInside = rectContains(ar, cx, cy, -6);
+    if (wasInside && !nowInside) return `LOCKED IN BATTLE with ${g.name}! Defeat the Guardian to break the seal!`;
+    if (!wasInside && nowInside) return `${g.name}'s Arena is SEALED IN COMBAT!`;
+  }
+
+  // 3. Regional Objective Gates
   const rStates = worldBosses.regions || {};
   for (const reg of Object.values(REGIONS)) {
     const rs = rStates[reg.id];
@@ -2466,6 +2572,8 @@ function isBlockedByClientGate(cx, cy) {
       }
     }
   }
+
+  // 4. Hollow Throne Ancient Seal Gate
   if (!worldBosses.altar?.throneOpen) {
     if (rectContains(HOLLOW_THRONE.gate, cx, cy, 12) || rectContains(HOLLOW_THRONE.arena, cx, cy, 14)) return 'Socket all 5 Guardian Gems at the Ancient Seal Altar!';
   }
@@ -2789,12 +2897,14 @@ function update(dt) {
   player.vx = 0; player.vy = 0;
   if (player.webHp <= 0 && (iceVx !== 0 || iceVy !== 0)) {
     const combatLocked = isInCombat();
+    const prevCx = player.x + 16;
+    const prevCy = player.y + 20;
     const canOccupy = (nx, ny) => {
       if (inActiveDuel) return nx >= ARENA_INNER.minX && nx <= ARENA_INNER.maxX && ny >= ARENA_INNER.minY && ny <= ARENA_INNER.maxY;
       const box = getHitbox({ ...player, x: nx, y: ny });
       if (box.x < WORLD_BORDER.x + 2 || box.x + box.w > WORLD_BORDER.x + WORLD_BORDER.w - 2 || box.y < WORLD_BORDER.y + 2 || box.y + box.h > WORLD_BORDER.y + WORLD_BORDER.h - 2) return false;
       if (!isPointInWalkableLand(nx + 16, ny + 20)) return false;
-      const gateMsg = isBlockedByClientGate(nx + 16, ny + 20);
+      const gateMsg = isBlockedByClientGate(nx + 16, ny + 20, prevCx, prevCy);
       if (gateMsg) {
         if (Date.now() - lastGateWarnAt > 1500) { lastGateWarnAt = Date.now(); spawnPopup(player.x + 16, player.y - 42, gateMsg, '#f87171'); }
         return false;
@@ -2846,6 +2956,7 @@ if (profile) {
   archerUnlocked = Boolean(profile.archerUnlocked); wizardUnlocked = Boolean(profile.wizardUnlocked);
   tamerUnlocked = Boolean(profile.tamerUnlocked); paladinUnlocked = Boolean(profile.paladinUnlocked); assassinUnlocked = Boolean(profile.assassinUnlocked);
   unlockedWeapons = Array.isArray(profile.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
+  defeatedGuardians = new Set(Array.isArray(profile.defeatedGuardians) ? profile.defeatedGuardians : []);
   pets = mergePetsList([], profile.pets);
   activeClass = CLASSES[profile.classId] || CLASSES.basic_swordsman;
   player.level = Math.max(1, Math.floor(Number(profile.level) || 1));
