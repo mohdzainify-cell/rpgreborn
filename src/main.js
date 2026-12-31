@@ -206,6 +206,8 @@ let questMenuOpen = false;
 let nearShop = null;
 let nearQuestMaster = false;
 let nearAltar = false;
+let safeHealAccum = 0;
+let lastServerSafeHealAt = 0;
 let nearStall = null;
 let nearBench = null;
 let inFountainCircle = false;
@@ -2106,7 +2108,7 @@ function connectArenaSocket() {
     if (msg.type === 'inv_error') { setInvMsg(msg.message || 'Inventory action failed.', true); return; }
     if (msg.type === 'class_error') { setClassMsg(msg.message || 'Cannot switch class.', true); return; }
     if (msg.type === 'store_result') { shopScene.setMessage(msg.message || (msg.ok ? 'Purchased!' : 'Purchase failed.'), !msg.ok); if (msg.ok && storeMenuOpen) shopScene.syncState(); return; }
-    if (msg.type === 'safe_heal') { if (!isDead && !isDying && !inActiveDuel) { player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp); updateHpUI(); spawnPopup(player.x + 16, player.y - 36, `+${msg.amount || 10} HP`, '#4ade80'); } return; }
+    if (msg.type === 'safe_heal') { lastServerSafeHealAt = Date.now(); if (!isDead && !isDying && !inActiveDuel) { player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp); updateHpUI(); spawnPopup(player.x + 16, player.y - 36, `+${msg.amount || 10} HP`, '#4ade80'); } return; }
     if (msg.type === 'potion_used') { if (!isDead && !isDying) { player.hp = Math.min(player.maxHp, Number(msg.hp) || player.hp); updateHpUI(); drinkAnim.timer = 0.8; drinkAnim.kind = 'heal'; spawnPopup(player.x + 16, player.y - 38, `POTION +${msg.amount || 25} HP`, '#fb7185'); } return; }
     if (msg.type === 'speed_boost') { if (!isDead && !isDying) { speedBoostUntil = Number(msg.until) || Date.now() + SPEED_POTION_DURATION_SEC * 1000; drinkAnim.timer = 0.8; drinkAnim.kind = 'speed'; spawnPopup(player.x + 16, player.y - 42, `SPEED +35% (${msg.durationSec || SPEED_POTION_DURATION_SEC}s)`, '#38bdf8'); } return; }
     if (msg.type === 'invis_boost') { if (!isDead && !isDying) { invisibleUntil = Number(msg.until) || Date.now() + INVIS_POTION_DURATION_SEC * 1000; drinkAnim.timer = 0.8; drinkAnim.kind = 'invisibility'; updateStatusBadgesUI(); spawnPopup(player.x + 16, player.y - 44, `INVISIBLE (${msg.durationSec || INVIS_POTION_DURATION_SEC}s)`, '#c4b5fd'); } return; }
@@ -2861,6 +2863,20 @@ function update(dt) {
   syncBlockButtonUI();
 
   const shieldedNow = isSpawnProtected(), inSafeZone = isPlayerInSafeZone();
+    if (isLoggedIn && !isDead && !isDying && !inActiveDuel && inSafeZone && player.hp < player.maxHp) {
+    safeHealAccum += dt;
+    if (safeHealAccum >= 1.5 && Date.now() - lastServerSafeHealAt > 2500) {
+      safeHealAccum = 0;
+      const healAmt = Math.min(10, player.maxHp - player.hp);
+      player.hp = Math.min(player.maxHp, player.hp + healAmt);
+      updateHpUI();
+      spawnPopup(player.x + 16, player.y - 36, `+${Math.ceil(healAmt)} HP`, '#4ade80');
+      publishPlayerState(true);
+    }
+  } else {
+    safeHealAccum = 0;
+  }
+  
   if (wasSpawnProtected && !shieldedNow) { wasSpawnProtected = false; publishPlayerState(true); updateLobbyStatus(); }
   player.aimAngle = touchMode && (touchAimActive || hasTouchAimed) ? touchAimAngle : Math.atan2(mouseWorldY - (player.y + 20), mouseWorldX - (player.x + 16));
 

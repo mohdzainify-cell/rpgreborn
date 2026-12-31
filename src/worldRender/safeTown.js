@@ -202,7 +202,6 @@ const SAFE_TOWN_PROPS = [
 export function getSafeTownColliders() {
   return [
     FOUNTAIN_BASIN_COLLIDER,
-    { x: BLACKSMITH_SHOP.x, y: BLACKSMITH_SHOP.y, w: BLACKSMITH_SHOP.w, h: BLACKSMITH_SHOP.h },
     ...SAFE_TOWN_PROPS.map((p) => p.collider),
   ];
 }
@@ -222,7 +221,7 @@ export function getSafeTownYProps(
     if (p.x + 80 < minX || p.x - 80 > maxX || p.y + 80 < minY || p.y - 80 > maxY) continue;
     out.push({ kind: 'town_prop', sortY: p.sortY, data: p });
   }
-  if (
+    if (
     BLACKSMITH_SHOP.x + BLACKSMITH_SHOP.w >= minX - 40 &&
     BLACKSMITH_SHOP.x <= maxX + 40 &&
     BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h >= minY - 40 &&
@@ -234,7 +233,7 @@ export function getSafeTownYProps(
       data: { ...BLACKSMITH_SHOP, kind: 'blacksmith_shop' },
     });
   }
-  return out;
+
 }
 
 function ensurePlazaCobbleCanvas() {
