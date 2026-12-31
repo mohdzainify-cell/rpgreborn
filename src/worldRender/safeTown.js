@@ -20,7 +20,6 @@ export { FOUNTAIN_MOSAIC_RADIUS };
 const CX = PLAZA_FOUNTAIN.x; // 7358
 const CY = PLAZA_FOUNTAIN.y; // 5012
 
-// Symmetrical expanded cobblestone plaza centered on (CX, CY) with room for all shops, mats & props
 const PLAZA = {
   x: Math.round(CX - 392),
   y: Math.round(CY - 304),
@@ -33,32 +32,29 @@ const PY0 = PLAZA.y;
 const PX1 = PLAZA.x + PLAZA.w;
 const PY1 = PLAZA.y + PLAZA.h;
 
-// 4th decorative shop (SW) & Blacksmith Shop (SE, Level 5+ gate) mirrored symmetrically across CX
-export const DECOR_SHOP = {
-  id: 'decor_shop',
-  name: 'Curios',
-  x: CX - 348,
-  y: CY + 168,
-  w: 116,
-  h: 72,
+// Symmetrical 2.5D shop pairs mirrored around CX:
+// Weapons <-> Armoury, and Potions <-> Blacksmith (Curios removed)
+export const SAFE_TOWN_SHOP_PAIRS = {
+  weapons: { id: 'weapons', label: 'WEAPONS', x: CX - 260, y: CY - 196, w: 120, h: 72 },
+  armoury: { id: 'armoury', label: 'ARMOURY', x: CX + 140, y: CY - 196, w: 120, h: 72 },
+  potions: { id: 'potions', label: 'POTIONS', x: CX - 260, y: CY + 168, w: 120, h: 72 },
+  blacksmith: {
+    id: 'blacksmith',
+    label: 'BLACKSMITH',
+    x: CX + 140,
+    y: CY + 168,
+    w: 120,
+    h: 72,
+    minLevel: 5,
+  },
 };
 
-export const BLACKSMITH_SHOP = {
-  id: 'blacksmith_shop',
-  name: 'Blacksmith',
-  x: CX + 232, // exact mirror of (CX - 348) with width 116
-  y: CY + 168,
-  w: 116,
-  h: 72,
-  minLevel: 5,
-};
+export const BLACKSMITH_SHOP = SAFE_TOWN_SHOP_PAIRS.blacksmith;
 
 let lastRenderState = null;
 let plazaCobbleCache = null;
 
-// --- Safe Town Props (Solid Hitboxes, Clear of Shop Mats & Symmetrical) ---
 const SAFE_TOWN_PROPS = [
-  // Top 2 Large Park Benches — Facing DOWN (toward camera)
   {
     id: 'bench_nw',
     kind: 'bench',
@@ -89,8 +85,6 @@ const SAFE_TOWN_PROPS = [
     ],
     exitPos: { x: CX + 208, y: CY - 56 },
   },
-
-  // Bottom 2 Large Park Benches — Facing UP (shifted clear of shop buy mats)
   {
     id: 'bench_sw',
     kind: 'bench',
@@ -110,19 +104,17 @@ const SAFE_TOWN_PROPS = [
     id: 'bench_se',
     kind: 'bench',
     facing: 'up',
-    x: CX + 228,
+    x: CX + 200,
     y: CY + 114,
     sortY: CY + 124,
-    collider: { x: CX + 186, y: CY + 118, w: 84, h: 9 },
-    seatHitbox: { x: CX + 174, y: CY + 82, w: 108, h: 66 },
+    collider: { x: CX + 158, y: CY + 118, w: 84, h: 9 },
+    seatHitbox: { x: CX + 146, y: CY + 82, w: 108, h: 66 },
     seats: [
-      { x: CX + 208, y: CY + 104, facing: 'up' },
-      { x: CX + 248, y: CY + 104, facing: 'up' },
+      { x: CX + 180, y: CY + 104, facing: 'up' },
+      { x: CX + 220, y: CY + 104, facing: 'up' },
     ],
-    exitPos: { x: CX + 228, y: CY + 74 },
+    exitPos: { x: CX + 200, y: CY + 74 },
   },
-
-  // 8 Symmetrical Streetlamps (4 Plaza Corners + 4 Mid-Edge Gateways)
   ...[
     [PX0 + 28, PY0 + 28],
     [PX1 - 28, PY0 + 28],
@@ -140,8 +132,6 @@ const SAFE_TOWN_PROPS = [
     sortY: ly + 8,
     collider: { x: lx - 8, y: ly - 4, w: 16, h: 14 },
   })),
-
-  // 4 Stone Flower Planters (symmetrical outer corners, away from buy mats)
   ...[
     [PX0 + 76, PY0 + 28],
     [PX1 - 76, PY0 + 28],
@@ -155,8 +145,6 @@ const SAFE_TOWN_PROPS = [
     sortY: fy + 14,
     collider: { x: fx - 22, y: fy - 12, w: 44, h: 26 },
   })),
-
-  // 4 Trimmed Hedges along North & South plaza curbs
   ...[
     [CX - 280, PY0 + 22],
     [CX + 280, PY0 + 22],
@@ -170,8 +158,6 @@ const SAFE_TOWN_PROPS = [
     sortY: hy + 10,
     collider: { x: hx - 30, y: hy - 10, w: 60, h: 20 },
   })),
-
-  // 2 Merchant Supply Crate & Barrel Clusters (symmetrical East/West edges)
   {
     id: 'crates_e',
     kind: 'crates',
@@ -188,8 +174,6 @@ const SAFE_TOWN_PROPS = [
     sortY: CY - 146,
     collider: { x: PX0 + 22, y: CY - 174, w: 44, h: 28 },
   },
-
-  // Town Notice Board (NW plaza)
   {
     id: 'notice_board',
     kind: 'notice_board',
@@ -203,8 +187,6 @@ const SAFE_TOWN_PROPS = [
 export function getSafeTownColliders() {
   return [
     FOUNTAIN_BASIN_COLLIDER,
-    { x: DECOR_SHOP.x, y: DECOR_SHOP.y, w: DECOR_SHOP.w, h: DECOR_SHOP.h },
-    { x: BLACKSMITH_SHOP.x, y: BLACKSMITH_SHOP.y, w: BLACKSMITH_SHOP.w, h: BLACKSMITH_SHOP.h },
     ...SAFE_TOWN_PROPS.map((p) => p.collider),
   ];
 }
@@ -224,22 +206,6 @@ export function getSafeTownYProps(
     if (p.x + 80 < minX || p.x - 80 > maxX || p.y + 80 < minY || p.y - 80 > maxY) continue;
     out.push({ kind: 'town_prop', sortY: p.sortY, data: p });
   }
-  if (
-    DECOR_SHOP.x + DECOR_SHOP.w >= minX &&
-    DECOR_SHOP.x <= maxX &&
-    DECOR_SHOP.y + DECOR_SHOP.h >= minY &&
-    DECOR_SHOP.y <= maxY
-  ) {
-    out.push({ kind: 'town_prop', sortY: DECOR_SHOP.y + DECOR_SHOP.h, data: { ...DECOR_SHOP, kind: 'decor_shop' } });
-  }
-  if (
-    BLACKSMITH_SHOP.x + BLACKSMITH_SHOP.w >= minX &&
-    BLACKSMITH_SHOP.x <= maxX &&
-    BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h >= minY &&
-    BLACKSMITH_SHOP.y <= maxY
-  ) {
-    out.push({ kind: 'town_prop', sortY: BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h, data: { ...BLACKSMITH_SHOP, kind: 'blacksmith_shop' } });
-  }
   return out;
 }
 
@@ -252,20 +218,10 @@ function ensurePlazaCobbleCanvas() {
   off.height = size;
   const c = off.getContext('2d');
 
-  // ~1% mortar bed using Corporate Gray (#6E6F71)
   c.fillStyle = '#6E6F71';
   c.fillRect(0, 0, size, size);
 
-  const palette = [
-    '#808080', // Pure Gray
-    '#676765', // Simple Gray
-    '#6E6F71', // Corporate Gray
-    '#808080',
-    '#676765',
-    '#767675',
-    '#6B6B6B',
-  ];
-
+  const palette = ['#808080', '#676765', '#6E6F71', '#808080', '#676765', '#767675', '#6B6B6B'];
   const rows = 12;
   const cols = 12;
   const cellW = size / cols;
@@ -277,7 +233,6 @@ function ensurePlazaCobbleCanvas() {
       const h1 = hash2D(col * 1.73 + r * 0.31, r * 2.19);
       const h2 = hash2D(col * 3.11, r * 5.07 + col * 0.13);
       const h3 = hash2D(r * 7.41, col * 2.83);
-
       const baseCol = palette[Math.floor(h1 * palette.length) % palette.length];
       const rx = cellW * (0.54 + h2 * 0.08);
       const ry = cellH * (0.50 + h3 * 0.07);
@@ -292,22 +247,18 @@ function ensurePlazaCobbleCanvas() {
           c.save();
           c.translate(cx, cy);
           c.rotate(rot);
-
           c.fillStyle = '#6E6F71';
           c.beginPath();
           c.ellipse(0, 0.4, rx + 0.35, ry + 0.35, 0, 0, Math.PI * 2);
           c.fill();
-
           c.fillStyle = baseCol;
           c.beginPath();
           c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
           c.fill();
-
           c.fillStyle = 'rgba(128, 128, 128, 0.35)';
           c.beginPath();
           c.ellipse(-rx * 0.22, -ry * 0.26, rx * 0.56, ry * 0.34, 0, 0, Math.PI * 2);
           c.fill();
-
           c.restore();
         }
       }
@@ -321,67 +272,11 @@ function ensurePlazaCobbleCanvas() {
 function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
   const ar = ARENA_ZONE;
   if (ar.x + ar.w < minX - 24 || ar.x > maxX + 24 || ar.y + ar.h < minY - 24 || ar.y > maxY + 24) return;
-
   px(c, ar.x - 8, ar.y - 8, ar.w + 16, ar.h + 16, 'rgba(0, 0, 0, 0.36)');
   px(c, ar.x - 4, ar.y - 4, ar.w + 8, ar.h + 8, '#1e293b');
   px(c, ar.x, ar.y, ar.w, ar.h, '#475569');
-  px(c, ar.x + 4, ar.y + 4, ar.w - 8, ar.h - 8, '#64748b');
-
   px(c, ar.x + 14, ar.y + 14, ar.w - 28, ar.h - 28, '#29170a');
-  px(c, ar.x + 18, ar.y + 18, ar.w - 36, ar.h - 36, '#78350f');
-
-  const sx0 = ar.x + 22;
-  const sy0 = ar.y + 22;
-  const sw = ar.w - 44;
-  const sh = ar.h - 44;
-  px(c, sx0, sy0, sw, sh, '#c89b5e');
-  px(c, sx0 + 4, sy0 + 4, sw - 8, sh - 8, '#d4a96a');
-
-  const tx0 = Math.max(sx0, Math.floor(minX / 48) * 48);
-  const ty0 = Math.max(sy0, Math.floor(minY / 48) * 48);
-  const tx1 = Math.min(sx0 + sw, Math.ceil(maxX / 48) * 48);
-  const ty1 = Math.min(sy0 + sh, Math.ceil(maxY / 48) * 48);
-  for (let ty = ty0; ty < ty1; ty += 48) {
-    for (let tx = tx0; tx < tx1; tx += 48) {
-      const h = hash2D(tx * 0.13, ty * 0.17);
-      if (h > 0.55) px(c, tx + 6, ty + 8, 22, 10, '#c29252');
-      else if (h < 0.28) px(c, tx + 14, ty + 20, 14, 6, '#dfb97e');
-    }
-  }
-
-  const acx = ar.x + ar.w / 2;
-  const acy = ar.y + ar.h / 2;
-  c.save();
-  c.strokeStyle = 'rgba(120, 53, 15, 0.55)';
-  c.lineWidth = 4;
-  c.beginPath();
-  c.arc(acx, acy, 128, 0, Math.PI * 2);
-  c.stroke();
-
-  c.strokeStyle = 'rgba(254, 240, 138, 0.5)';
-  c.lineWidth = 2;
-  c.beginPath();
-  c.arc(acx, acy, 118, 0, Math.PI * 2);
-  c.stroke();
-  c.beginPath();
-  c.moveTo(acx, sy0 + 8);
-  c.lineTo(acx, sy0 + sh - 8);
-  c.stroke();
-
-  c.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-  c.beginPath();
-  c.arc(ar.x + 116, acy, 26, 0, Math.PI * 2);
-  c.stroke();
-  c.strokeStyle = 'rgba(244, 63, 94, 0.55)';
-  c.beginPath();
-  c.arc(ar.x + ar.w - 116, acy, 26, 0, Math.PI * 2);
-  c.stroke();
-  c.restore();
-
-  px(c, ar.x + ar.w - 22, acy - 44, 26, 88, '#334155');
-  px(c, ar.x + ar.w - 18, acy - 36, 18, 72, '#92400e');
-  px(c, ar.x + ar.w - 14, acy - 36, 10, 72, '#78350f');
-
+  px(c, ar.x + 22, ar.y + 22, ar.w - 44, ar.h - 44, '#c89b5e');
   const braziers = [
     [ar.x + 12, ar.y + 12],
     [ar.x + ar.w - 12, ar.y + 12],
@@ -389,10 +284,7 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
     [ar.x + ar.w - 12, ar.y + ar.h - 12],
   ];
   for (const [bx, by] of braziers) {
-    px(c, bx - 9, by - 9, 18, 18, '#1e293b');
-    px(c, bx - 6, by - 6, 12, 12, '#475569');
-    px(c, bx - 4, by - 5, 8, 8, '#f97316');
-    px(c, bx - 2, by - 4, 4, 5, Math.sin(timeSec * 11 + bx) > 0 ? '#fef08a' : '#ffffff');
+    px(c, bx - 6, by - 6, 12, 12, '#f97316');
     drawScatteredLight(c, bx, by - 2, 54, '#f97316', { intensity: 0.34, flicker: 0.08, timeSec, motes: 2 });
   }
 }
@@ -400,61 +292,17 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
 function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
   const af = AFK_ZONE;
   if (af.x + af.w < minX - 20 || af.x > maxX + 20 || af.y + af.h < minY - 20 || af.y > maxY + 20) return;
-
   const active = Boolean(state.inAfkZone);
-
-  px(c, af.x - 8, af.y - 6, af.w + 16, af.h + 16, 'rgba(0, 0, 0, 0.38)');
   px(c, af.x - 5, af.y - 5, af.w + 10, af.h + 10, '#78350f');
-  px(c, af.x - 3, af.y - 3, af.w + 6, af.h + 6, '#ca8a04');
   px(c, af.x, af.y, af.w, af.h, active ? '#92400e' : '#57422a');
-
-  const step = 20;
-  for (let py = af.y + 4; py < af.y + af.h - 4; py += step) {
-    for (let pxPos = af.x + 4; pxPos < af.x + af.w - 4; pxPos += step) {
-      const tw = Math.min(step - 2, af.x + af.w - 4 - pxPos);
-      const th = Math.min(step - 2, af.y + af.h - 4 - py);
-      if (tw <= 0 || th <= 0) continue;
-      const alt = ((Math.floor((pxPos - af.x) / step) + Math.floor((py - af.y) / step)) % 2) === 0;
-      const col = active ? (alt ? '#d97706' : '#b45309') : (alt ? '#8c7252' : '#735b3f');
-      px(c, pxPos, py, tw, th, col);
-      px(c, pxPos, py, tw, 2, 'rgba(254, 243, 199, 0.22)');
-    }
-  }
-
   const cx = Math.round(af.x + af.w / 2);
   const cy = Math.round(af.y + af.h / 2);
   c.save();
-  c.fillStyle = '#78350f';
-  c.beginPath();
-  c.arc(cx, cy, 17, 0, Math.PI * 2);
-  c.fill();
   c.fillStyle = active ? '#facc15' : '#eab308';
   c.beginPath();
   c.arc(cx, cy, 14, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = '#fef08a';
-  c.fillRect(cx - 2, cy - 8, 4, 16);
-  c.fillRect(cx - 5, cy - 5, 10, 3);
-  c.fillRect(cx - 5, cy + 2, 10, 3);
   c.restore();
-
-  for (const [gx, gy] of [
-    [af.x + 2, af.y + 2],
-    [af.x + af.w - 10, af.y + 2],
-    [af.x + 2, af.y + af.h - 10],
-    [af.x + af.w - 10, af.y + af.h - 10],
-  ]) {
-    px(c, gx, gy, 8, 8, '#451a03');
-    px(c, gx + 1, gy + 1, 6, 6, '#facc15');
-    px(c, gx + 2, gy + 2, 3, 3, Math.sin(timeSec * 5 + gx) > 0 ? '#ffffff' : '#fef08a');
-  }
-
-  c.save();
-  c.strokeStyle = active ? '#fef08a' : '#facc15';
-  c.lineWidth = 2.5;
-  c.strokeRect(af.x + 1, af.y + 1, af.w - 2, af.h - 2);
-  c.restore();
-
   if (active) {
     const fillW = Math.round((af.w - 16) * Math.max(0, Math.min(1, state.afkProgress || 0)));
     px(c, af.x + 8, af.y + af.h - 14, af.w - 16, 7, '#0f172a');
@@ -467,28 +315,14 @@ function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
   const roadX = 7000;
   const roadY = 5000;
   const gateHalf = 66;
-
   const drawWallH = (x0, x1, y) => {
     if (x1 < minX || x0 > maxX || y + 16 < minY || y - 16 > maxY || x1 <= x0) return;
-    px(c, x0, y - 4, x1 - x0, 10, '#1e293b');
     px(c, x0, y - 2, x1 - x0, 6, '#64748b');
-    px(c, x0, y - 2, x1 - x0, 2, '#94a3b8');
-    for (let x = x0; x <= x1; x += 48) {
-      px(c, x - 4, y - 7, 8, 14, '#334155');
-      px(c, x - 3, y - 6, 6, 4, '#cbd5e1');
-    }
   };
-
   const drawWallV = (x, y0, y1) => {
     if (x + 16 < minX || x - 16 > maxX || y1 < minY || y0 > maxY || y1 <= y0) return;
-    px(c, x - 4, y0, 10, y1 - y0, '#1e293b');
     px(c, x - 2, y0, 6, y1 - y0, '#64748b');
-    for (let y = y0; y <= y1; y += 48) {
-      px(c, x - 5, y - 4, 10, 8, '#334155');
-      px(c, x - 4, y - 3, 8, 3, '#cbd5e1');
-    }
   };
-
   drawWallH(sz.x, roadX - gateHalf, sz.y);
   drawWallH(roadX + gateHalf, sz.x + sz.w, sz.y);
   drawWallH(sz.x, roadX - gateHalf, sz.y + sz.h);
@@ -497,12 +331,6 @@ function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
   drawWallV(sz.x, roadY + gateHalf, sz.y + sz.h);
   drawWallV(sz.x + sz.w, sz.y, roadY - gateHalf);
   drawWallV(sz.x + sz.w, roadY + gateHalf, sz.y + sz.h);
-
-  c.save();
-  c.strokeStyle = 'rgba(74, 222, 128, 0.24)';
-  c.lineWidth = 2;
-  c.strokeRect(sz.x + 2, sz.y + 2, sz.w - 4, sz.h - 4);
-  c.restore();
 }
 
 export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybeTime) {
@@ -520,18 +348,9 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
 
   const sz = SAFE_ZONE;
   if (sz.x + sz.w < minX - 40 || sz.x > maxX + 40 || sz.y + sz.h < minY - 40 || sz.y > maxY + 40) return;
-
   drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
 
-  // World-locked river-cobble plaza (cached offscreen so it never shifts on camera movement)
   if (PLAZA.x + PLAZA.w >= minX - 16 && PLAZA.x <= maxX + 16 && PLAZA.y + PLAZA.h >= minY - 16 && PLAZA.y <= maxY + 16) {
-    px(c, PLAZA.x - 16, CY - 40, 18, 80, '#6E6F71');
-    px(c, PLAZA.x - 14, CY - 36, 16, 72, '#808080');
-
-    px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.30)');
-    px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#6E6F71');
-    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#676765');
-
     const cobbleCanvas = ensurePlazaCobbleCanvas();
     const drawX0 = Math.max(PLAZA.x, Math.floor(minX));
     const drawY0 = Math.max(PLAZA.y, Math.floor(minY));
@@ -560,22 +379,9 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
 
   drawFountainMosaicPlaza(c, minX, minY, maxX, maxY);
 
-  if (state.inFountainCircle) {
-    c.save();
-    c.strokeStyle = `rgba(250, 204, 21, ${(0.38 + Math.sin(timeSec * 4) * 0.16).toFixed(3)})`;
-    c.lineWidth = 2.5;
-    c.setLineDash([8, 6]);
-    c.beginPath();
-    c.arc(CX, CY, FOUNTAIN_MOSAIC_RADIUS + 4, 0, Math.PI * 2);
-    c.stroke();
-    c.restore();
-  }
-
   const db = DUEL_BOX;
   if (db.x + db.w >= minX && db.x <= maxX && db.y + db.h >= minY && db.y <= maxY) {
-    px(c, db.x - 4, db.y - 4, db.w + 8, db.h + 8, '#0f172a');
     px(c, db.x, db.y, db.w, db.h, state.inDuelBox ? '#14532d' : '#1e293b');
-    px(c, db.x + 6, db.y + 6, db.w - 12, db.h - 12, state.inDuelBox ? '#166534' : '#263449');
     c.strokeStyle = state.arenaBusy ? '#38bdf8' : '#facc15';
     c.lineWidth = 2;
     c.strokeRect(db.x + 2, db.y + 2, db.w - 4, db.h - 4);
@@ -587,37 +393,52 @@ export function drawSafeTownFountain(c, arg1, arg2) {
   let state = lastRenderState;
   if (typeof arg1 === 'number') {
     timeSec = arg1;
-    if (arg2 && typeof arg2 === 'object') {
-      state = arg2;
-      lastRenderState = arg2;
-    }
+    if (arg2 && typeof arg2 === 'object') { state = arg2; lastRenderState = arg2; }
   } else if (arg1 && typeof arg1 === 'object') {
-    state = arg1;
-    lastRenderState = arg1;
+    state = arg1; lastRenderState = arg1;
     if (typeof arg2 === 'number') timeSec = arg2;
   }
-
   drawGrandWaterFountain(c, timeSec, state?.fountain);
-  if (state?.tossedCoins?.length) {
-    drawTossedCoinsArc(c, state.tossedCoins, timeSec * 1000);
-  }
+  if (state?.tossedCoins?.length) drawTossedCoinsArc(c, state.tossedCoins, timeSec * 1000);
+}
 
-  if (state?.inFountainCircle && !state?.inActiveDuel) {
-    const total = Number(state.fountain?.totalCoins || 0);
+export function drawBlacksmith25DShop(c, shop = BLACKSMITH_SHOP, isNear = false, timeSec = 0) {
+  const x = Math.round(shop.x);
+  const y = Math.round(shop.y);
+  const w = shop.w || 120;
+  const h = shop.h || 72;
+  const lvl = Number(lastRenderState?.player?.level || 1);
+  const unlocked = lvl >= (shop.minLevel || 5);
+
+  // Ground shadow + 2.5D depth walls
+  px(c, x - 6, y + h - 4, w + 12, 14, 'rgba(0,0,0,0.42)');
+  px(c, x, y + 20, w, h - 20, '#2a1810');
+  px(c, x + 4, y + 24, w - 8, h - 26, '#4a2c1d');
+  // Pitched 2.5D roof with ember stripes
+  px(c, x - 8, y - 4, w + 16, 28, '#0f172a');
+  px(c, x - 6, y - 2, w + 12, 24, '#9a3412');
+  for (let sx = x + 4; sx < x + w - 10; sx += 24) {
+    px(c, sx, y - 2, 12, 24, '#f97316');
+  }
+  // Counter, glowing forge hearth & anvil
+  px(c, x + 10, y + h - 26, w - 20, 24, '#3b2416');
+  px(c, x + Math.round(w / 2 - 14), y + 26, 28, 18, Math.sin(timeSec * 8) > 0 ? '#fb923c' : '#ea580c');
+  px(c, x + Math.round(w / 2 - 10), y + h - 22, 20, 10, '#64748b');
+
+  if (isNear) {
     c.save();
-    c.font = 'bold 11px monospace';
-    c.textAlign = 'center';
-    const label = `⛲ WISHING FOUNTAIN · ${total.toLocaleString()}c LIFETIME`;
-    const w = c.measureText(label).width + 16;
-    c.fillStyle = 'rgba(9, 15, 29, 0.86)';
-    c.fillRect(Math.round(CX - w / 2), Math.round(CY - 108), w, 20);
-    c.strokeStyle = '#f59e0b';
-    c.lineWidth = 1.2;
-    c.strokeRect(Math.round(CX - w / 2), Math.round(CY - 108), w, 20);
-    c.fillStyle = '#fef08a';
-    c.fillText(label, CX, Math.round(CY - 94));
+    c.strokeStyle = unlocked ? '#fdba74' : '#fca5a5';
+    c.lineWidth = 2;
+    c.strokeRect(x - 4, y - 6, w + 8, h + 12);
     c.restore();
   }
+
+  c.save();
+  c.font = 'bold 10px monospace';
+  c.textAlign = 'center';
+  c.fillStyle = unlocked ? '#fed7aa' : '#fca5a5';
+  c.fillText(unlocked ? 'BLACKSMITH [E]' : 'BLACKSMITH (LV.5)', x + w / 2, y - 10);
+  c.restore();
 }
 
 export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
@@ -625,67 +446,9 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
   const x = Math.round(prop.x);
   const y = Math.round(prop.y);
 
-  if (prop.kind === 'decor_shop') {
-    px(c, x - 4, y + prop.h - 4, prop.w + 8, 10, 'rgba(0, 0, 0, 0.35)');
-    px(c, x, y + 18, prop.w, prop.h - 18, '#3b2416');
-    px(c, x + 4, y + 22, prop.w - 8, prop.h - 24, '#78350f');
-    px(c, x - 6, y, prop.w + 12, 24, '#0f172a');
-    px(c, x - 4, y + 2, prop.w + 8, 20, '#0f766e');
-    for (let sx = x + 6; sx < x + prop.w - 10; sx += 24) {
-      px(c, sx, y + 2, 12, 20, '#5eead4');
-    }
-    px(c, x + Math.round(prop.w / 2 - 12), y + prop.h - 26, 24, 26, '#29170a');
-    px(c, x + 14, y + 32, 16, 14, '#fef08a');
-    px(c, x + prop.w - 30, y + 32, 16, 14, '#fef08a');
-    c.save();
-    c.font = 'bold 10px monospace';
-    c.textAlign = 'center';
-    c.fillStyle = '#99f6e4';
-    c.fillText(prop.name || 'Curios', x + prop.w / 2, y - 6);
-    c.restore();
-    return;
-  }
-
-  if (prop.kind === 'blacksmith_shop') {
-    const playerLvl = Number(lastRenderState?.player?.level || 1);
-    const unlocked = playerLvl >= (prop.minLevel || 5);
-
-    px(c, x - 4, y + prop.h - 4, prop.w + 8, 10, 'rgba(0, 0, 0, 0.38)');
-    px(c, x, y + 18, prop.w, prop.h - 18, '#1e293b');
-    px(c, x + 4, y + 22, prop.w - 8, prop.h - 24, '#334155');
-    // Forge roof (dark iron + ember trim)
-    px(c, x - 6, y, prop.w + 12, 24, '#0f172a');
-    px(c, x - 4, y + 2, prop.w + 8, 20, '#9a3412');
-    for (let sx = x + 6; sx < x + prop.w - 10; sx += 24) {
-      px(c, sx, y + 2, 12, 20, '#f97316');
-    }
-    // Glowing forge hearth + anvil silhouette
-    px(c, x + Math.round(prop.w / 2 - 14), y + prop.h - 26, 28, 26, '#1c1008');
-    px(c, x + Math.round(prop.w / 2 - 10), y + prop.h - 22, 20, 14, Math.sin(timeSec * 8) > 0 ? '#f97316' : '#fb923c');
-    px(c, x + 14, y + 32, 16, 14, '#fde047');
-    px(c, x + prop.w - 30, y + 32, 16, 14, '#fde047');
-
-    // Warm forge glow
-    drawScatteredLight(c, x + prop.w / 2, y + prop.h - 12, 52, '#f97316', {
-      intensity: 0.34,
-      flicker: 0.08,
-      timeSec,
-      motes: 2,
-    });
-
-    c.save();
-    c.font = 'bold 10px monospace';
-    c.textAlign = 'center';
-    c.fillStyle = unlocked ? '#fdba74' : '#fca5a5';
-    c.fillText(unlocked ? '⚒ Blacksmith [E]' : '🔒 Blacksmith (Lv.5)', x + prop.w / 2, y - 6);
-    c.restore();
-    return;
-  }
-
   if (prop.kind === 'bench') {
     const isNear = activeBenchId === prop.id;
     const facingDown = prop.facing === 'down';
-
     if (isNear) {
       c.save();
       c.strokeStyle = 'rgba(250, 204, 21, 0.72)';
@@ -694,126 +457,28 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
       c.strokeRect(prop.seatHitbox.x, prop.seatHitbox.y, prop.seatHitbox.w, prop.seatHitbox.h);
       c.restore();
     }
-
     if (facingDown) {
-      px(c, x - 44, y + 11, 88, 9, 'rgba(0, 0, 0, 0.34)');
-      px(c, x - 43, y - 22, 86, 15, '#1c1008');
-      px(c, x - 41, y - 21, 82, 5, '#b45309');
-      px(c, x - 41, y - 21, 82, 1, '#fbbf24');
-      px(c, x - 41, y - 14, 82, 5, '#92400e');
-      px(c, x - 41, y - 14, 82, 1, '#d97706');
-      for (const sx of [x - 35, x - 12, x + 12, x + 35]) {
-        px(c, sx - 1, y - 22, 3, 15, '#334155');
-        px(c, sx, y - 21, 1, 13, '#94a3b8');
-      }
-      px(c, x - 44, y - 7, 88, 16, '#29170a');
-      px(c, x - 42, y - 6, 84, 5, '#d97706');
-      px(c, x - 42, y - 6, 84, 1, '#fde68a');
-      px(c, x - 42, y, 84, 5, '#b45309');
-      px(c, x - 42, y, 84, 1, '#f59e0b');
-      px(c, x - 42, y + 5, 84, 3, '#78350f');
-      for (const lx of [x - 39, x - 4, x + 31]) {
-        px(c, lx, y + 8, 8, 8, '#1e293b');
-        px(c, lx + 1, y + 8, 6, 6, '#64748b');
-        px(c, lx + 1, y + 8, 6, 2, '#cbd5e1');
-      }
-      px(c, x - 45, y - 11, 5, 19, '#1e293b');
-      px(c, x - 44, y - 10, 3, 15, '#94a3b8');
-      px(c, x + 40, y - 11, 5, 19, '#1e293b');
-      px(c, x + 41, y - 10, 3, 15, '#94a3b8');
+      px(c, x - 44, y + 11, 88, 9, 'rgba(0,0,0,0.34)');
+      px(c, x - 42, y - 21, 84, 15, '#92400e');
+      px(c, x - 42, y - 6, 84, 15, '#b45309');
     } else {
-      px(c, x - 44, y + 11, 88, 10, 'rgba(0, 0, 0, 0.32)');
-      for (const lx of [x - 40, x - 4, x + 32]) {
-        px(c, lx, y + 4, 8, 12, '#334155');
-        px(c, lx + 1, y + 4, 6, 10, '#64748b');
-        px(c, lx + 1, y + 4, 6, 2, '#94a3b8');
-      }
-      const seatTop = y - 10;
-      px(c, x - 43, seatTop - 1, 86, 17, '#29170a');
-      px(c, x - 41, seatTop, 82, 4, '#92400e');
-      px(c, x - 41, seatTop, 82, 1, '#d97706');
-      px(c, x - 41, seatTop + 5, 82, 4, '#78350f');
-      px(c, x - 41, seatTop + 5, 82, 1, '#b45309');
-      px(c, x - 41, seatTop + 10, 82, 4, '#6b2f0c');
-      const backY = y + 5;
-      px(c, x - 43, backY, 86, 13, '#1c1008');
-      px(c, x - 41, backY + 1, 82, 4, '#b45309');
-      px(c, x - 41, backY + 1, 82, 1, '#f59e0b');
-      px(c, x - 41, backY + 7, 82, 4, '#92400e');
-      for (const sx of [x - 34, x - 12, x + 12, x + 34]) {
-        px(c, sx - 1, backY, 3, 13, '#334155');
-        px(c, sx, backY + 1, 1, 11, '#94a3b8');
-      }
-      px(c, x - 44, seatTop - 4, 5, 18, '#1e293b');
-      px(c, x - 43, seatTop - 3, 3, 14, '#64748b');
-      px(c, x + 39, seatTop - 4, 5, 18, '#1e293b');
-      px(c, x + 40, seatTop - 3, 3, 14, '#64748b');
+      px(c, x - 44, y + 11, 88, 10, 'rgba(0,0,0,0.32)');
+      px(c, x - 42, y - 10, 84, 15, '#78350f');
+      px(c, x - 42, y + 5, 84, 13, '#92400e');
     }
   } else if (prop.kind === 'lamp') {
-    px(c, x - 10, y + 6, 20, 7, 'rgba(0, 0, 0, 0.35)');
-    px(c, x - 7, y - 2, 14, 11, '#1e293b');
-    px(c, x - 5, y - 1, 10, 8, '#475569');
-    px(c, x - 5, y - 1, 10, 2, '#94a3b8');
-    px(c, x - 3, y - 40, 6, 40, '#0f172a');
-    px(c, x - 2, y - 39, 3, 38, '#334155');
-    px(c, x - 1, y - 38, 1, 36, '#64748b');
-    px(c, x - 8, y - 44, 16, 4, '#0f172a');
-    px(c, x - 6, y - 47, 12, 4, '#334155');
-    px(c, x - 2, y - 50, 4, 4, '#64748b');
-    px(c, x - 6, y - 41, 12, 11, '#0f172a');
+    px(c, x - 3, y - 40, 6, 40, '#1e293b');
     px(c, x - 4, y - 40, 8, 9, '#f59e0b');
-    px(c, x - 2, y - 38, 4, 5, Math.sin(timeSec * 8 + x) > 0 ? '#ffffff' : '#fef08a');
-
-    drawLanternLight(c, x, y - 36, y + 4, '#f59e0b', {
-      intensity: 0.44,
-      spread: 64,
-      timeSec,
-    });
+    drawLanternLight(c, x, y - 36, y + 4, '#f59e0b', { intensity: 0.44, spread: 64, timeSec });
   } else if (prop.kind === 'planter') {
-    px(c, x - 24, y + 9, 48, 8, 'rgba(0, 0, 0, 0.34)');
-    px(c, x - 22, y - 10, 44, 24, '#1e293b');
     px(c, x - 20, y - 8, 40, 20, '#64748b');
-    px(c, x - 20, y - 8, 40, 3, '#cbd5e1');
-    px(c, x - 17, y - 4, 34, 12, '#3b2416');
-    const sw = Math.round(Math.sin(timeSec * 2.5 + x) * 1);
-    px(c, x - 15, y - 10, 30, 12, '#15803d');
     px(c, x - 12, y - 13, 24, 9, '#22c55e');
-    px(c, x - 10 + sw, y - 12, 4, 4, '#f43f5e');
-    px(c, x - 1 + sw, y - 15, 5, 4, '#facc15');
-    px(c, x + 8 + sw, y - 11, 4, 4, '#c084fc');
-    px(c, x - 4 + sw, y - 7, 4, 3, '#38bdf8');
   } else if (prop.kind === 'hedge') {
-    px(c, x - 32, y + 7, 64, 7, 'rgba(0, 0, 0, 0.32)');
-    px(c, x - 30, y - 12, 60, 22, '#052e16');
-    px(c, x - 28, y - 10, 56, 18, '#14532d');
-    px(c, x - 26, y - 10, 52, 8, '#166534');
-    px(c, x - 22, y - 9, 44, 4, '#22c55e');
-    px(c, x - 16, y - 6, 3, 3, '#fef9c3');
-    px(c, x + 2, y - 8, 3, 3, '#f472b6');
-    px(c, x + 18, y - 5, 3, 3, '#fef9c3');
+    px(c, x - 28, y - 10, 56, 18, '#166534');
   } else if (prop.kind === 'crates') {
-    px(c, x - 24, y + 10, 48, 8, 'rgba(0, 0, 0, 0.35)');
-    px(c, x - 22, y - 14, 24, 24, '#29170a');
     px(c, x - 20, y - 12, 20, 20, '#92400e');
-    px(c, x - 20, y - 12, 20, 3, '#d97706');
-    px(c, x - 19, y - 3, 18, 2, '#451a03');
-    px(c, x + 3, y - 10, 18, 22, '#1c1008');
     px(c, x + 5, y - 8, 14, 18, '#78350f');
-    px(c, x + 5, y - 4, 14, 2, '#64748b');
-    px(c, x + 5, y + 4, 14, 2, '#64748b');
-    px(c, x + 7, y - 7, 10, 3, '#b45309');
   } else if (prop.kind === 'notice_board') {
-    px(c, x - 24, y + 8, 48, 7, 'rgba(0, 0, 0, 0.35)');
-    px(c, x - 20, y - 24, 5, 34, '#451a03');
-    px(c, x + 15, y - 24, 5, 34, '#451a03');
-    px(c, x - 24, y - 32, 48, 6, '#5c2d0e');
-    px(c, x - 22, y - 31, 44, 2, '#92400e');
-    px(c, x - 20, y - 26, 40, 22, '#3b2416');
-    px(c, x - 18, y - 24, 36, 18, '#784e27');
-    px(c, x - 14, y - 21, 9, 11, '#fef3c7');
-    px(c, x - 11, y - 22, 3, 2, '#ef4444');
-    px(c, x - 2, y - 20, 10, 12, '#fde68a');
-    px(c, x + 2, y - 21, 3, 2, '#38bdf8');
-    px(c, x + 10, y - 19, 7, 9, '#f1f5f9');
+    px(c, x - 20, y - 26, 40, 22, '#784e27');
   }
 }

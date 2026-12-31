@@ -3060,16 +3060,46 @@ function loop(nowMs) {
 requestAnimationFrame(loop);
 
 // blacksmith-key-hook
+const __blacksmithCtrl = createBlacksmithController({
+  getState: () => ({
+    player: typeof player !== 'undefined' ? player : null,
+    inventory: typeof inventory !== 'undefined' ? inventory : (typeof player !== 'undefined' ? player.inventory : []),
+    coins: typeof coins !== 'undefined' ? coins : (typeof player !== 'undefined' ? player.coins : 0),
+    setCoins: (v) => {
+      if (typeof coins !== 'undefined') { try { coins = v; } catch {} }
+      if (typeof player !== 'undefined' && player) player.coins = v;
+    },
+  }),
+  sendWs: (msg) => {
+    try {
+      if (typeof ws !== 'undefined' && ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
+      else if (typeof sendWs === 'function') sendWs(msg);
+    } catch {}
+  },
+  onPopup: (x, y, text, color) => {
+    if (typeof damagePopups !== 'undefined' && Array.isArray(damagePopups)) {
+      damagePopups.push({ x, y, text, color, life: 1.4, maxLife: 1.4 });
+    }
+  },
+});
+
+window.__rpgBlacksmith = __blacksmithCtrl;
+window.__drawBlacksmith25DShop = drawBlacksmith25DShop;
+
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && blacksmith.isOpen()) {
-    blacksmith.close();
+  if (e.key === 'Escape' && __blacksmithCtrl.isOpen()) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    __blacksmithCtrl.close();
     return;
   }
-  if ((e.key === 'e' || e.key === 'E') && !blacksmith.isOpen() && typeof player !== 'undefined') {
-    const bsCx = BLACKSMITH_SHOP.x + BLACKSMITH_SHOP.w / 2;
-    const bsCy = BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h / 2;
-    if (Math.hypot(player.x + 16 - bsCx, player.y + 20 - bsCy) <= 96) {
-      blacksmith.open();
+  if ((e.key === 'e' || e.key === 'E') && typeof player !== 'undefined' && player) {
+    const cx = BLACKSMITH_SHOP.x + BLACKSMITH_SHOP.w / 2;
+    const cy = BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h / 2;
+    if (Math.hypot((player.x || 0) + 16 - cx, (player.y || 0) + 20 - cy) <= 105) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      __blacksmithCtrl.open();
     }
   }
-});
+}, true);
