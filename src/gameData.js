@@ -124,53 +124,11 @@ const shiftObj = (o) => ({
 });
 
 export const SHOPS = [
-  {
-    id: 'weapon_shop', name: "Garrick's Forge Stall", keeperName: 'Garrick the Forgemaster', keeperKind: 'smith',
-    greeting: "Welcome, traveler! I'm Garrick. Forged steel, staffs, holy blades, and twin daggers on the rack—want to buy something?",
-    subtitle: 'Upgraded weapons, staffs, holy arms & daggers in increasing strength.',
-    x: 4170, y: 2295, w: 96, h: 68, doorX: 4218, doorY: 2376, interactRadius: 76, roofColor: '#1d4ed8', roofTrim: '#93c5fd', signText: 'WEAPONS',
-  },
-  {
-    id: 'potion_shop', name: "Mirella's Apothecary", keeperName: 'Mirella the Apothecary', keeperKind: 'alchemist',
-    greeting: "Ah, a customer! I'm Mirella. Health, Speed (LVL 3), and Invisibility (LVL 5) brews—want to buy something?",
-    subtitle: 'Health, Speed & Invisibility potions (stacks up to 3 in bag).',
-    x: 4370, y: 2295, w: 96, h: 68, doorX: 4418, doorY: 2376, interactRadius: 76, roofColor: '#be123c', roofTrim: '#fda4af', signText: 'POTIONS',
-  },
-  {
-    id: 'armoury', name: "Thorne's Armoury Stall", keeperName: 'Thorne the Ironclad', keeperKind: 'armourer',
-    greeting: "Step right up! I'm Thorne. Plate, cloaks, harnesses, holy armor, and shadow shrouds—want to buy something?",
-    subtitle: 'Class armor with unique defense, HP, speed & evasion perks.',
-    x: 4270, y: 2645, w: 96, h: 64, doorX: 4318, doorY: 2721, interactRadius: 76, roofColor: '#475569', roofTrim: '#e2e8f0', signText: 'ARMOURY',
-  },
-].map(shiftObj);
-
-export const QUEST_MASTER = shiftObj({
-  id: 'quest_master', name: 'Elder Aldric', x: 3860, y: 2645, w: 84, h: 42, standX: 3902, standY: 2699, interactRadius: 84, signText: 'QUESTS',
-});
-
-export const QUEST_DEFS = {
-  slime_e_patrol: { id: 'slime_e_patrol', tier: 'early', title: 'Slime Patrol', targetType: 'slime_E', targetLabel: '[E] Slimes', targetCount: 4, coinReward: 15, xpReward: 45, desc: 'Defeat 4 E-Tier Slimes outside the town gates.' },
-  slime_e_sweep: { id: 'slime_e_sweep', tier: 'early', title: 'Outskirts Sweep', targetType: 'slime_E', targetLabel: '[E] Slimes', targetCount: 7, coinReward: 25, xpReward: 75, desc: 'Clear out 7 E-Tier Slimes roaming the outskirts.' },
-  slime_d_threat: { id: 'slime_d_threat', tier: 'early', title: 'Azure Menace', targetType: 'slime_D', targetLabel: '[D] Slimes', targetCount: 3, coinReward: 30, xpReward: 110, desc: 'Hunt down 3 tougher D-Tier Blue Slimes in the mid wilds.' },
-  spider_e_web: { id: 'spider_e_web', tier: 'early', title: 'Web Breaker', targetType: 'spider_E', targetLabel: '[E] Spiders', targetCount: 3, coinReward: 38, xpReward: 145, desc: 'Defeat 3 E-Tier Spiders lurking in the deep wilds.' },
-  slime_c_purge: { id: 'slime_c_purge', tier: 'mid', title: 'Amethyst Purge', targetType: 'slime_C', targetLabel: '[C] Slimes', targetCount: 3, coinReward: 60, xpReward: 240, desc: 'Shatter 3 C-Tier Purple Slimes in the Stone Ruins.' },
-  spider_d_fang: { id: 'spider_d_fang', tier: 'mid', title: 'Crimson Fangs', targetType: 'spider_D', targetLabel: '[D] Spiders', targetCount: 3, coinReward: 75, xpReward: 290, desc: 'Eliminate 3 D-Tier Spiders stalking the Stone Ruins.' },
-  golem_e_stone: { id: 'golem_e_stone', tier: 'mid', title: 'Stone Breaker', targetType: 'golem_E', targetLabel: '[E] Stone Golems', targetCount: 2, coinReward: 85, xpReward: 320, desc: 'Defeat 2 E-Tier Stone Golems guarding the ruins.' },
-  golem_e_quake: { id: 'golem_e_quake', tier: 'mid', title: 'Ruin Wardens', targetType: 'golem_E', targetLabel: '[E] Stone Golems', targetCount: 4, coinReward: 140, xpReward: 510, desc: 'Topple 4 E-Tier Stone Golems across the ruined ring.' },
-  slime_b_monarch: { id: 'slime_b_monarch', tier: 'late', title: 'Golden Crown Hunt', targetType: 'slime_B', targetLabel: '[B] Slimes', targetCount: 2, coinReward: 135, xpReward: 480, desc: 'Defeat 2 crowned B-Tier Slimes inside the Cursed Marsh.' },
-  spider_c_shadow: { id: 'spider_c_shadow', tier: 'late', title: 'Frostweaver Cull', targetType: 'spider_C', targetLabel: '[C] Spiders', targetCount: 2, coinReward: 150, xpReward: 530, desc: 'Slay 2 lethal C-Tier Spiders in the outer marsh.' },
-  golem_d_titan: { id: 'golem_d_titan', tier: 'late', title: 'Titan Shatterer', targetType: 'golem_D', targetLabel: '[D] Stone Golems', targetCount: 2, coinReward: 185, xpReward: 660, desc: 'Bring down 2 towering D-Tier Stone Golems near the outer borders.' },
-  witch_e_coven: { id: 'witch_e_coven', tier: 'late', title: 'Coven Breaker', targetType: 'witch_E', targetLabel: '[E] Witches', targetCount: 2, coinReward: 170, xpReward: 600, desc: 'Eliminate 2 E-Tier Witches brewing poison in the Cursed Marsh.' },
-  witch_e_brew: { id: 'witch_e_brew', tier: 'late', title: 'Bitter Brew', targetType: 'witch_E', targetLabel: '[E] Witches', targetCount: 3, coinReward: 245, xpReward: 860, desc: 'Hunt down 3 E-Tier Witches and dodge their poison flasks.' },
-};
-
-export function getQuestSlot(nowMs = Date.now()) { return String(Math.floor(nowMs / QUEST_REFRESH_MS)); }
-function seededRand(seed) {
-  let s = (Number(seed) ^ 0x9e3779b9) >>> 0;
-  return () => { s = (Math.imul(s ^ (s >>> 15), 0x85ebca6b) + 0xc2b2ae35) >>> 0; return (s >>> 0) / 4294967296; };
-}
-function shuffleWithRng(arr, rng) {
-  const c = [...arr];
+  { id: 'weapon_shop', name: 'Weapons', x: 7098, y: 4766, w: 120, h: 72, signText: 'WEAPONS', roofTrim: '#1d4ed8' },
+  { id: 'armoury',     name: 'Armoury', x: 7498, y: 4766, w: 120, h: 72, signText: 'ARMOURY', roofTrim: '#334155' },
+  { id: 'potion_shop', name: 'Potions', x: 7098, y: 5178, w: 120, h: 72, signText: 'POTIONS', roofTrim: '#be123c' },
+  { id: 'blacksmith',  name: 'Blacksmith', x: 7498, y: 5178, w: 120, h: 72, signText: 'BLACKSMITH [E]', roofTrim: '#c2410c', minLevel: 5 },
+];
   for (let i = c.length - 1; i > 0; i -= 1) { const j = Math.floor(rng() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
   return c;
 }
