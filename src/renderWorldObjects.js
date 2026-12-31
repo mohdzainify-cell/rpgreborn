@@ -601,7 +601,6 @@ export function draw25DShop(c, shop, isNear, timeSec) {
   const { x, y, w, h } = shop;
   const isWeapons = shop.id === 'weapon_shop';
   const isArmoury = shop.id === 'armoury';
-  const isBlacksmith = shop.id === 'blacksmith';
 
   px(c, x - 4, y + 18, w + 16, h - 2, 'rgba(2, 6, 23, 0.44)');
   px(c, shop.doorX - 24, y + h + 2, 48, 14, isNear ? '#4ade80' : '#4a2e14');
@@ -704,8 +703,8 @@ export function draw25DShop(c, shop, isNear, timeSec) {
   px(c, x + w - 7, y + 6, 6, h - 6, '#3b2416');
   px(c, x + w - 6, y + 6, 3, h - 6, '#78350f');
 
-  const stripeA = isBlacksmith ? '#c2410c' : (isWeapons ? '#1d4ed8' : '#334155');
-  const stripeB = isBlacksmith ? '#1e293b' : (isWeapons ? '#dbeafe' : '#cbd5e1');
+  const stripeA = isWeapons ? '#1d4ed8' : isArmoury ? '#334155' : '#be123c';
+  const stripeB = isWeapons ? '#dbeafe' : isArmoury ? '#cbd5e1' : '#ffe4e6';
   const roofTop = isWeapons ? '#1e3a8a' : isArmoury ? '#1e293b' : '#881337';
 
   px(c, x - 6, y - 16, w + 12, 26, '#27170e');
