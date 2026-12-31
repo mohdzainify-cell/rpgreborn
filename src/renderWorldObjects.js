@@ -1,3 +1,4 @@
+import { drawModular25DShop } from './shops/index.js';
 import { ITEM_DEFS, WORLD_BORDER, WORLD_H, WORLD_W } from './gameData.js';
 
 export function hash2D(x, y) {
@@ -598,6 +599,7 @@ export function drawPixelShopkeeper(c, x, y, type, timeSec) {
 }
 
 export function draw25DShop(c, shop, isNear, timeSec) {
+  if (drawModular25DShop(c, shop, isNear, timeSec)) return;
   const { x, y, w, h } = shop;
   const isWeapons = shop.id === 'weapon_shop';
   const isArmoury = shop.id === 'armoury';

@@ -1,0 +1,18 @@
+export const WEAPONS_CONFIG = {
+  id: 'weapon_shop',
+  name: "Garrick's Forge Stall",
+  keeperName: 'Garrick the Forgemaster',
+  keeperKind: 'smith',
+  greeting: "Welcome, traveler! I'm Garrick. Forged steel, staffs, holy blades, and twin daggers on the rack—want to buy something?",
+  subtitle: 'Upgraded weapons, staffs, holy arms & daggers in increasing strength.',
+  x: 3940,
+  y: 2284,
+  w: 96,
+  h: 68,
+  doorX: 3988,
+  doorY: 2365,
+  interactRadius: 76,
+  roofColor: '#1d4ed8',
+  roofTrim: '#93c5fd',
+  signText: 'WEAPONS',
+};

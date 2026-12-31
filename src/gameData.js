@@ -144,11 +144,12 @@ export const SHOPS = [
   },
   {
     id: 'blacksmith', name: "Vulcan's Anvil", keeperName: 'Vulcan the Master Smith', keeperKind: 'smith',
-    greeting: "Heat's up! Upgrade gear, repair durability, temper stats, or imbue effects.",
+    greeting: "Heat's up! Upgrade gear, repair durability, temper stats, or imbue special effects.",
     subtitle: 'Unlocks at Level 5 — upgrades, repairs, stat boosts & special effects.',
     x: 4280, y: 2672, w: 96, h: 68, doorX: 4328, doorY: 2753, interactRadius: 76, roofColor: '#c2410c', roofTrim: '#fdba74', signText: 'BLACKSMITH', minLevel: 5,
   },
 ].map(shiftObj);
+
 
 export const QUEST_MASTER = shiftObj({
   id: 'quest_master', name: 'Elder Aldric', x: 3810, y: 2645, w: 84, h: 42, standX: 3852, standY: 2699, interactRadius: 84, signText: 'QUESTS',

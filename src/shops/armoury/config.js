@@ -1,0 +1,18 @@
+export const ARMOURY_CONFIG = {
+  id: 'armoury',
+  name: "Thorne's Armoury Stall",
+  keeperName: 'Thorne the Ironclad',
+  keeperKind: 'armourer',
+  greeting: "Step right up! I'm Thorne. Plate, cloaks, harnesses, holy armor, and shadow shrouds—want to buy something?",
+  subtitle: 'Class armor with unique defense, HP, speed & evasion perks.',
+  x: 4280,
+  y: 2284,
+  w: 96,
+  h: 68,
+  doorX: 4328,
+  doorY: 2365,
+  interactRadius: 76,
+  roofColor: '#475569',
+  roofTrim: '#e2e8f0',
+  signText: 'ARMOURY',
+};

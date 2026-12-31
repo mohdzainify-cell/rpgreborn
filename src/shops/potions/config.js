@@ -1,0 +1,18 @@
+export const POTIONS_CONFIG = {
+  id: 'potion_shop',
+  name: "Mirella's Apothecary",
+  keeperName: 'Mirella the Apothecary',
+  keeperKind: 'alchemist',
+  greeting: "Ah, a customer! I'm Mirella. Health, Speed (LVL 3), and Invisibility (LVL 5) brews—want to buy something?",
+  subtitle: 'Health, Speed & Invisibility potions (stacks up to 3 in bag).',
+  x: 3940,
+  y: 2672,
+  w: 96,
+  h: 68,
+  doorX: 3988,
+  doorY: 2753,
+  interactRadius: 76,
+  roofColor: '#be123c',
+  roofTrim: '#fda4af',
+  signText: 'POTIONS',
+};
