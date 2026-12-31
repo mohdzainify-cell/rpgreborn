@@ -128,24 +128,30 @@ export const SHOPS = [
     id: 'weapon_shop', name: "Garrick's Forge Stall", keeperName: 'Garrick the Forgemaster', keeperKind: 'smith',
     greeting: "Welcome, traveler! I'm Garrick. Forged steel, staffs, holy blades, and twin daggers on the rack—want to buy something?",
     subtitle: 'Upgraded weapons, staffs, holy arms & daggers in increasing strength.',
-    x: 4170, y: 2295, w: 96, h: 68, doorX: 4218, doorY: 2376, interactRadius: 76, roofColor: '#1d4ed8', roofTrim: '#93c5fd', signText: 'WEAPONS',
-  },
-  {
-    id: 'potion_shop', name: "Mirella's Apothecary", keeperName: 'Mirella the Apothecary', keeperKind: 'alchemist',
-    greeting: "Ah, a customer! I'm Mirella. Health, Speed (LVL 3), and Invisibility (LVL 5) brews—want to buy something?",
-    subtitle: 'Health, Speed & Invisibility potions (stacks up to 3 in bag).',
-    x: 4370, y: 2295, w: 96, h: 68, doorX: 4418, doorY: 2376, interactRadius: 76, roofColor: '#be123c', roofTrim: '#fda4af', signText: 'POTIONS',
+    x: 3940, y: 2284, w: 96, h: 68, doorX: 3988, doorY: 2365, interactRadius: 76, roofColor: '#1d4ed8', roofTrim: '#93c5fd', signText: 'WEAPONS',
   },
   {
     id: 'armoury', name: "Thorne's Armoury Stall", keeperName: 'Thorne the Ironclad', keeperKind: 'armourer',
     greeting: "Step right up! I'm Thorne. Plate, cloaks, harnesses, holy armor, and shadow shrouds—want to buy something?",
     subtitle: 'Class armor with unique defense, HP, speed & evasion perks.',
-    x: 4270, y: 2645, w: 96, h: 64, doorX: 4318, doorY: 2721, interactRadius: 76, roofColor: '#475569', roofTrim: '#e2e8f0', signText: 'ARMOURY',
+    x: 4280, y: 2284, w: 96, h: 68, doorX: 4328, doorY: 2365, interactRadius: 76, roofColor: '#475569', roofTrim: '#e2e8f0', signText: 'ARMOURY',
+  },
+  {
+    id: 'potion_shop', name: "Mirella's Apothecary", keeperName: 'Mirella the Apothecary', keeperKind: 'alchemist',
+    greeting: "Ah, a customer! I'm Mirella. Health, Speed (LVL 3), and Invisibility (LVL 5) brews—want to buy something?",
+    subtitle: 'Health, Speed & Invisibility potions (stacks up to 3 in bag).',
+    x: 3940, y: 2672, w: 96, h: 68, doorX: 3988, doorY: 2753, interactRadius: 76, roofColor: '#be123c', roofTrim: '#fda4af', signText: 'POTIONS',
+  },
+  {
+    id: 'blacksmith', name: "Vulcan's Anvil", keeperName: 'Vulcan the Master Smith', keeperKind: 'smith',
+    greeting: "Heat's up! Upgrade gear, repair durability, temper stats, or imbue effects.",
+    subtitle: 'Unlocks at Level 5 — upgrades, repairs, stat boosts & special effects.',
+    x: 4280, y: 2672, w: 96, h: 68, doorX: 4328, doorY: 2753, interactRadius: 76, roofColor: '#c2410c', roofTrim: '#fdba74', signText: 'BLACKSMITH', minLevel: 5,
   },
 ].map(shiftObj);
 
 export const QUEST_MASTER = shiftObj({
-  id: 'quest_master', name: 'Elder Aldric', x: 3860, y: 2645, w: 84, h: 42, standX: 3902, standY: 2699, interactRadius: 84, signText: 'QUESTS',
+  id: 'quest_master', name: 'Elder Aldric', x: 3810, y: 2645, w: 84, h: 42, standX: 3852, standY: 2699, interactRadius: 84, signText: 'QUESTS',
 });
 
 export const QUEST_DEFS = {
