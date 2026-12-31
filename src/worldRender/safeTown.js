@@ -20,12 +20,12 @@ export { FOUNTAIN_MOSAIC_RADIUS };
 const CX = PLAZA_FOUNTAIN.x; // 7358
 const CY = PLAZA_FOUNTAIN.y; // 5012
 
-// Centered cobblestone plaza starting at x=7054 — cleanly 12px to the right of the brown N-S road (no overlap!)
+// Symmetrical expanded cobblestone plaza centered on (CX, CY) with room for all shops, mats & 4th decor shop
 const PLAZA = {
-  x: Math.round(CX - 304), // 7054
-  y: Math.round(CY - 262), // 4750
-  w: 608,
-  h: 524,
+  x: Math.round(CX - 392),
+  y: Math.round(CY - 304),
+  w: 784,
+  h: 608,
 };
 
 const PX0 = PLAZA.x;
@@ -33,11 +33,21 @@ const PY0 = PLAZA.y;
 const PX1 = PLAZA.x + PLAZA.w;
 const PY1 = PLAZA.y + PLAZA.h;
 
+// 4th decorative shop (purely visual, no interaction trigger) mirrored on the SW plaza edge
+const DECOR_SHOP = {
+  id: 'decor_shop',
+  name: 'Curios',
+  x: CX - 348,
+  y: CY + 168,
+  w: 116,
+  h: 72,
+};
+
 let lastRenderState = null;
 
-// --- Safe Town Props with Solid Hitboxes & Non-Overlapping Architectural Layout ---
+// --- Safe Town Props (Solid Hitboxes, Clear of Shop Mats & Symmetrical) ---
 const SAFE_TOWN_PROPS = [
-  // Top 2 Large Park Benches — Facing DOWN (toward the player / camera)
+  // Top 2 Large Park Benches — Facing DOWN (toward camera)
   {
     id: 'bench_nw',
     kind: 'bench',
@@ -51,7 +61,7 @@ const SAFE_TOWN_PROPS = [
       { x: CX - 228, y: CY - 92, facing: 'down' },
       { x: CX - 188, y: CY - 92, facing: 'down' },
     ],
-    exitPos: { x: CX - 208, y: CY - 60 },
+    exitPos: { x: CX - 208, y: CY - 56 },
   },
   {
     id: 'bench_ne',
@@ -66,51 +76,51 @@ const SAFE_TOWN_PROPS = [
       { x: CX + 188, y: CY - 92, facing: 'down' },
       { x: CX + 228, y: CY - 92, facing: 'down' },
     ],
-    exitPos: { x: CX + 208, y: CY - 60 },
+    exitPos: { x: CX + 208, y: CY - 56 },
   },
 
-  // Bottom 2 Large Park Benches — Facing UP (clear of Elder Aldric, Armoury & Mosaic)
+  // Bottom 2 Large Park Benches — Facing UP (shifted clear of shop buy mats)
   {
     id: 'bench_sw',
     kind: 'bench',
     facing: 'up',
     x: CX - 102,
-    y: CY + 206,
-    sortY: CY + 216,
-    collider: { x: CX - 144, y: CY + 210, w: 84, h: 9 },
-    seatHitbox: { x: CX - 156, y: CY + 174, w: 108, h: 66 },
+    y: CY + 236,
+    sortY: CY + 246,
+    collider: { x: CX - 144, y: CY + 240, w: 84, h: 9 },
+    seatHitbox: { x: CX - 156, y: CY + 204, w: 108, h: 66 },
     seats: [
-      { x: CX - 122, y: CY + 196, facing: 'up' },
-      { x: CX - 82, y: CY + 196, facing: 'up' },
+      { x: CX - 122, y: CY + 226, facing: 'up' },
+      { x: CX - 82, y: CY + 226, facing: 'up' },
     ],
-    exitPos: { x: CX - 102, y: CY + 174 },
+    exitPos: { x: CX - 102, y: CY + 196 },
   },
   {
     id: 'bench_se',
     kind: 'bench',
     facing: 'up',
-    x: CX + 208,
-    y: CY + 92,
-    sortY: CY + 102,
-    collider: { x: CX + 166, y: CY + 96, w: 84, h: 9 },
-    seatHitbox: { x: CX + 154, y: CY + 60, w: 108, h: 66 },
+    x: CX + 228,
+    y: CY + 122,
+    sortY: CY + 132,
+    collider: { x: CX + 186, y: CY + 126, w: 84, h: 9 },
+    seatHitbox: { x: CX + 174, y: CY + 90, w: 108, h: 66 },
     seats: [
-      { x: CX + 188, y: CY + 82, facing: 'up' },
-      { x: CX + 228, y: CY + 82, facing: 'up' },
+      { x: CX + 208, y: CY + 112, facing: 'up' },
+      { x: CX + 248, y: CY + 112, facing: 'up' },
     ],
-    exitPos: { x: CX + 208, y: CY + 62 },
+    exitPos: { x: CX + 228, y: CY + 82 },
   },
 
-  // 8 Symmetrical Streetlamps (4 Plaza Corners + 4 West/East Gateways — clear of the brown road)
+  // 8 Symmetrical Streetlamps (4 Plaza Corners + 4 Mid-Edge Gateways)
   ...[
-    [PX0 + 20, PY0 + 24],
-    [PX1 - 20, PY0 + 24],
-    [PX0 + 20, PY1 - 20],
-    [PX1 - 20, PY1 - 20],
-    [PX0 + 18, CY - 54],
-    [PX0 + 18, CY + 54],
-    [PX1 - 18, CY - 54],
-    [PX1 - 18, CY + 54],
+    [PX0 + 28, PY0 + 28],
+    [PX1 - 28, PY0 + 28],
+    [PX0 + 28, PY1 - 28],
+    [PX1 - 28, PY1 - 28],
+    [PX0 + 28, CY],
+    [PX1 - 28, CY],
+    [CX - 180, PY0 + 28],
+    [CX + 180, PY0 + 28],
   ].map(([lx, ly], idx) => ({
     id: `lamp_${idx}`,
     kind: 'lamp',
@@ -120,12 +130,12 @@ const SAFE_TOWN_PROPS = [
     collider: { x: lx - 8, y: ly - 4, w: 16, h: 14 },
   })),
 
-  // 4 Carved Stone Flower Planters lining the far West & East plaza borders
+  // 4 Stone Flower Planters (symmetrical outer corners, away from buy mats)
   ...[
-    [PX0 + 26, CY - 148],
-    [PX0 + 26, CY + 178],
-    [PX1 - 26, CY - 148],
-    [PX1 - 26, CY + 178],
+    [PX0 + 76, PY0 + 28],
+    [PX1 - 76, PY0 + 28],
+    [PX0 + 76, PY1 - 28],
+    [PX1 - 76, PY1 - 28],
   ].map(([fx, fy], idx) => ({
     id: `planter_${idx}`,
     kind: 'planter',
@@ -135,12 +145,12 @@ const SAFE_TOWN_PROPS = [
     collider: { x: fx - 22, y: fy - 12, w: 44, h: 26 },
   })),
 
-  // 4 Trimmed Perimeter Hedges along North & South plaza curbs
+  // 4 Trimmed Hedges along North & South plaza curbs
   ...[
-    [PX0 + 96, PY0 + 18],
-    [PX0 + 186, PY0 + 18],
-    [PX0 + 106, PY1 - 18],
-    [PX1 - 88, PY1 - 18],
+    [CX - 280, PY0 + 22],
+    [CX + 280, PY0 + 22],
+    [CX - 240, PY1 - 22],
+    [CX + 240, PY1 - 22],
   ].map(([hx, hy], idx) => ({
     id: `hedge_${idx}`,
     kind: 'hedge',
@@ -150,38 +160,39 @@ const SAFE_TOWN_PROPS = [
     collider: { x: hx - 30, y: hy - 10, w: 60, h: 20 },
   })),
 
-  // 2 Merchant Supply Crate & Barrel Clusters along the far East edge
+  // 2 Merchant Supply Crate & Barrel Clusters (symmetrical East/West edges)
   {
-    id: 'crates_ne',
+    id: 'crates_e',
     kind: 'crates',
-    x: PX1 - 36,
-    y: PY0 + 74,
-    sortY: PY0 + 88,
-    collider: { x: PX1 - 58, y: PY0 + 60, w: 44, h: 28 },
+    x: PX1 - 44,
+    y: CY - 160,
+    sortY: CY - 146,
+    collider: { x: PX1 - 66, y: CY - 174, w: 44, h: 28 },
   },
   {
-    id: 'crates_se',
+    id: 'crates_w',
     kind: 'crates',
-    x: PX1 - 36,
-    y: PY1 - 74,
-    sortY: PY1 - 60,
-    collider: { x: PX1 - 58, y: PY1 - 88, w: 44, h: 28 },
+    x: PX0 + 44,
+    y: CY - 160,
+    sortY: CY - 146,
+    collider: { x: PX0 + 22, y: CY - 174, w: 44, h: 28 },
   },
 
-  // Town Notice Board in open NW plaza corner
+  // Town Notice Board (NW plaza)
   {
     id: 'notice_board',
     kind: 'notice_board',
-    x: PX0 + 92,
-    y: PY0 + 62,
-    sortY: PY0 + 76,
-    collider: { x: PX0 + 70, y: PY0 + 54, w: 44, h: 20 },
+    x: PX0 + 112,
+    y: PY0 + 78,
+    sortY: PY0 + 92,
+    collider: { x: PX0 + 90, y: PY0 + 70, w: 44, h: 20 },
   },
 ];
 
 export function getSafeTownColliders() {
   return [
     FOUNTAIN_BASIN_COLLIDER,
+    { x: DECOR_SHOP.x, y: DECOR_SHOP.y, w: DECOR_SHOP.w, h: DECOR_SHOP.h },
     ...SAFE_TOWN_PROPS.map((p) => p.collider),
   ];
 }
@@ -201,6 +212,14 @@ export function getSafeTownYProps(
     if (p.x + 80 < minX || p.x - 80 > maxX || p.y + 80 < minY || p.y - 80 > maxY) continue;
     out.push({ kind: 'town_prop', sortY: p.sortY, data: p });
   }
+  if (
+    DECOR_SHOP.x + DECOR_SHOP.w >= minX &&
+    DECOR_SHOP.x <= maxX &&
+    DECOR_SHOP.y + DECOR_SHOP.h >= minY &&
+    DECOR_SHOP.y <= maxY
+  ) {
+    out.push({ kind: 'decor_shop', sortY: DECOR_SHOP.y + DECOR_SHOP.h, data: DECOR_SHOP });
+  }
   return out;
 }
 
@@ -208,17 +227,14 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
   const ar = ARENA_ZONE;
   if (ar.x + ar.w < minX - 24 || ar.x > maxX + 24 || ar.y + ar.h < minY - 24 || ar.y > maxY + 24) return;
 
-  // Outer carved stone colosseum foundation & wall
   px(c, ar.x - 8, ar.y - 8, ar.w + 16, ar.h + 16, 'rgba(0, 0, 0, 0.36)');
   px(c, ar.x - 4, ar.y - 4, ar.w + 8, ar.h + 8, '#1e293b');
   px(c, ar.x, ar.y, ar.w, ar.h, '#475569');
   px(c, ar.x + 4, ar.y + 4, ar.w - 8, ar.h - 8, '#64748b');
 
-  // Inner dark timber combat railing
   px(c, ar.x + 14, ar.y + 14, ar.w - 28, ar.h - 28, '#29170a');
   px(c, ar.x + 18, ar.y + 18, ar.w - 36, ar.h - 36, '#78350f');
 
-  // Textured Colosseum Sand Combat Floor
   const sx0 = ar.x + 22;
   const sy0 = ar.y + 22;
   const sw = ar.w - 44;
@@ -238,7 +254,6 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
     }
   }
 
-  // Painted Duel Ring, Center Line & Fighter Start Pads
   const acx = ar.x + ar.w / 2;
   const acy = ar.y + ar.h / 2;
   c.save();
@@ -268,12 +283,10 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
   c.stroke();
   c.restore();
 
-  // Stone Gate Arch on East Wall facing Duel Queue Box
   px(c, ar.x + ar.w - 22, acy - 44, 26, 88, '#334155');
   px(c, ar.x + ar.w - 18, acy - 36, 18, 72, '#92400e');
   px(c, ar.x + ar.w - 14, acy - 36, 10, 72, '#78350f');
 
-  // 4 Corner Arena Braziers
   const braziers = [
     [ar.x + 12, ar.y + 12],
     [ar.x + ar.w - 12, ar.y + 12],
@@ -295,13 +308,11 @@ function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
 
   const active = Boolean(state.inAfkZone);
 
-  // Raised Gilded Stone Platform Shadow & Steps
   px(c, af.x - 8, af.y - 6, af.w + 16, af.h + 16, 'rgba(0, 0, 0, 0.38)');
   px(c, af.x - 5, af.y - 5, af.w + 10, af.h + 10, '#78350f');
   px(c, af.x - 3, af.y - 3, af.w + 6, af.h + 6, '#ca8a04');
   px(c, af.x, af.y, af.w, af.h, active ? '#92400e' : '#57422a');
 
-  // Checkered Warm Sandstone & Gold Tile Floor
   const step = 20;
   for (let py = af.y + 4; py < af.y + af.h - 4; py += step) {
     for (let pxPos = af.x + 4; pxPos < af.x + af.w - 4; pxPos += step) {
@@ -309,15 +320,12 @@ function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
       const th = Math.min(step - 2, af.y + af.h - 4 - py);
       if (tw <= 0 || th <= 0) continue;
       const alt = ((Math.floor((pxPos - af.x) / step) + Math.floor((py - af.y) / step)) % 2) === 0;
-      const col = active
-        ? (alt ? '#d97706' : '#b45309')
-        : (alt ? '#8c7252' : '#735b3f');
+      const col = active ? (alt ? '#d97706' : '#b45309') : (alt ? '#8c7252' : '#735b3f');
       px(c, pxPos, py, tw, th, col);
       px(c, pxPos, py, tw, 2, 'rgba(254, 243, 199, 0.22)');
     }
   }
 
-  // Center Inlaid Gold Coin Emblem
   const cx = Math.round(af.x + af.w / 2);
   const cy = Math.round(af.y + af.h / 2);
   c.save();
@@ -335,7 +343,6 @@ function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
   c.fillRect(cx - 5, cy + 2, 10, 3);
   c.restore();
 
-  // 4 Carved Gilded Corner Posts with Subtle Golden Glint
   for (const [gx, gy] of [
     [af.x + 2, af.y + 2],
     [af.x + af.w - 10, af.y + 2],
@@ -347,7 +354,6 @@ function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
     px(c, gx + 2, gy + 2, 3, 3, Math.sin(timeSec * 5 + gx) > 0 ? '#ffffff' : '#fef08a');
   }
 
-  // Shimmering Gold Border + Live Progress Bar
   c.save();
   c.strokeStyle = active ? '#fef08a' : '#facc15';
   c.lineWidth = 2.5;
@@ -414,21 +420,18 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
         : performance.now() / 1000;
   if (typeof stateOrTime === 'object' && stateOrTime !== null) lastRenderState = stateOrTime;
 
-  // Draw Duel Arena & AFK Platform with their own visibility checks so they NEVER cull or turn invisible!
   drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec);
   drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec);
 
   const sz = SAFE_ZONE;
   if (sz.x + sz.w < minX - 40 || sz.x > maxX + 40 || sz.y + sz.h < minY - 40 || sz.y > maxY + 40) return;
 
-  // 1. Safe Town Perimeter Stone Walls (open at the real brown roads)
   drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
 
-  // 2. Centered Cobblestone Plaza (starts cleanly at x=7054, clear of the brown road, NO stray grey roads!)
+  // World-locked cobblestone plaza (no camera-relative shifting)
   if (PLAZA.x + PLAZA.w >= minX - 16 && PLAZA.x <= maxX + 16 && PLAZA.y + PLAZA.h >= minY - 16 && PLAZA.y <= maxY + 16) {
-    // Neat short threshold connecting the brown N-S road (right edge ~7042) into the West plaza gateway
-    px(c, PLAZA.x - 14, CY - 40, 16, 80, '#475569');
-    px(c, PLAZA.x - 12, CY - 36, 14, 72, '#808d9d');
+    px(c, PLAZA.x - 16, CY - 40, 18, 80, '#475569');
+    px(c, PLAZA.x - 14, CY - 36, 16, 72, '#808d9d');
 
     px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.34)');
     px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#334155');
@@ -436,29 +439,34 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
     px(c, PLAZA.x, PLAZA.y, PLAZA.w, PLAZA.h, '#6f7a88');
 
     const tile = 32;
-    const cx0 = Math.max(PLAZA.x, Math.floor(minX / tile) * tile);
-    const cy0 = Math.max(PLAZA.y, Math.floor(minY / tile) * tile);
-    const cx1 = Math.min(PLAZA.x + PLAZA.w, Math.ceil(maxX / tile) * tile);
-    const cy1 = Math.min(PLAZA.y + PLAZA.h, Math.ceil(maxY / tile) * tile);
-    for (let py = cy0; py < cy1; py += tile) {
-      const rowShift = ((Math.floor(py / tile) % 2) * tile) / 2;
-      for (let pxPos = cx0 - tile; pxPos < cx1; pxPos += tile) {
-        const tx = Math.max(PLAZA.x + 2, pxPos + rowShift);
-        const txEnd = Math.min(PLAZA.x + PLAZA.w - 2, pxPos + rowShift + tile - 2);
-        const tyEnd = Math.min(PLAZA.y + PLAZA.h - 2, py + tile - 2);
-        const tw = txEnd - tx;
-        const th = tyEnd - (py + 2);
-        if (tw <= 2 || th <= 2) continue;
-        const h = hash2D(tx * 0.21, py * 0.17);
+    const rowStart = Math.max(0, Math.floor((minY - PLAZA.y) / tile));
+    const rowEnd = Math.min(Math.ceil(PLAZA.h / tile), Math.ceil((maxY - PLAZA.y) / tile));
+
+    c.save();
+    c.beginPath();
+    c.rect(PLAZA.x + 2, PLAZA.y + 2, PLAZA.w - 4, PLAZA.h - 4);
+    c.clip();
+
+    for (let row = rowStart; row < rowEnd; row += 1) {
+      const py = PLAZA.y + row * tile;
+      const rowShift = (row % 2) * (tile / 2);
+      const colStart = Math.floor((minX - PLAZA.x - rowShift) / tile) - 1;
+      const colEnd = Math.ceil((maxX - PLAZA.x - rowShift) / tile) + 1;
+
+      for (let col = colStart; col <= colEnd; col += 1) {
+        const tx = PLAZA.x + col * tile + rowShift;
+        const tw = tile - 4;
+        const th = tile - 4;
+        const h = hash2D(col * 1.37 + row * 0.19, row * 2.11);
         const tileCol = h > 0.7 ? '#8e9aa9' : h > 0.36 ? '#808d9d' : '#737f8f';
-        px(c, tx, py + 2, tw, th, tileCol);
-        px(c, tx, py + 2, tw, 2, 'rgba(255, 255, 255, 0.14)');
-        px(c, tx, py + th, tw, 2, 'rgba(15, 23, 42, 0.20)');
+        px(c, tx + 2, py + 2, tw, th, tileCol);
+        px(c, tx + 2, py + 2, tw, 2, 'rgba(255, 255, 255, 0.14)');
+        px(c, tx + 2, py + th, tw, 2, 'rgba(15, 23, 42, 0.20)');
       }
     }
+    c.restore();
   }
 
-  // 3. Concentric Stone Mosaic Tile Plaza beneath the Grand Fountain (fits cleanly between shops!)
   drawFountainMosaicPlaza(c, minX, minY, maxX, maxY);
 
   if (state.inFountainCircle) {
@@ -472,7 +480,6 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
     c.restore();
   }
 
-  // 4. Duel Queue Pad
   const db = DUEL_BOX;
   if (db.x + db.w >= minX && db.x <= maxX && db.y + db.h >= minY && db.y <= maxY) {
     px(c, db.x - 4, db.y - 4, db.w + 8, db.h + 8, '#0f172a');
@@ -527,6 +534,28 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
   const x = Math.round(prop.x);
   const y = Math.round(prop.y);
 
+  if (prop.kind === 'decor_shop') {
+    // 4th decorative shop (no interaction logic)
+    px(c, x - 4, y + prop.h - 4, prop.w + 8, 10, 'rgba(0, 0, 0, 0.35)');
+    px(c, x, y + 18, prop.w, prop.h - 18, '#3b2416');
+    px(c, x + 4, y + 22, prop.w - 8, prop.h - 24, '#78350f');
+    px(c, x - 6, y, prop.w + 12, 24, '#0f172a');
+    px(c, x - 4, y + 2, prop.w + 8, 20, '#0f766e');
+    for (let sx = x + 6; sx < x + prop.w - 10; sx += 24) {
+      px(c, sx, y + 2, 12, 20, '#5eead4');
+    }
+    px(c, x + Math.round(prop.w / 2 - 12), y + prop.h - 26, 24, 26, '#29170a');
+    px(c, x + 14, y + 32, 16, 14, '#fef08a');
+    px(c, x + prop.w - 30, y + 32, 16, 14, '#fef08a');
+    c.save();
+    c.font = 'bold 10px monospace';
+    c.textAlign = 'center';
+    c.fillStyle = '#99f6e4';
+    c.fillText(prop.name || 'Curios', x + prop.w / 2, y - 6);
+    c.restore();
+    return;
+  }
+
   if (prop.kind === 'bench') {
     const isNear = activeBenchId === prop.id;
     const facingDown = prop.facing === 'down';
@@ -541,7 +570,6 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     }
 
     if (facingDown) {
-      // Front-facing bench (Top 2 benches facing toward us)
       px(c, x - 44, y + 11, 88, 9, 'rgba(0, 0, 0, 0.34)');
       px(c, x - 43, y - 22, 86, 15, '#1c1008');
       px(c, x - 41, y - 21, 82, 5, '#b45309');
@@ -568,7 +596,6 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
       px(c, x + 40, y - 11, 5, 19, '#1e293b');
       px(c, x + 41, y - 10, 3, 15, '#94a3b8');
     } else {
-      // Rear-facing bench (Bottom 2 benches facing up)
       px(c, x - 44, y + 11, 88, 10, 'rgba(0, 0, 0, 0.32)');
       for (const lx of [x - 40, x - 4, x + 32]) {
         px(c, lx, y + 4, 8, 12, '#334155');
