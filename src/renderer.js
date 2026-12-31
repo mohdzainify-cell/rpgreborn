@@ -191,7 +191,6 @@ function drawPlayerComplete(c, ent, opts, meta, timeSec) {
 
   if (meta.dead || (meta.invisible && !meta.isLocal)) return;
 
-  // Nameplate + Guild Tag + HP Bar (for remote players or party members)
   const cx = Math.round(ent.x + 16);
   const topY = Math.round(ent.y - 10);
   if (meta.username) {
@@ -261,22 +260,17 @@ function drawWorldTerrain(c, minX, minY, maxX, maxY, state, timeSec) {
       }
     }
 
-    // Mainland Stone Highways connecting Safe Town directly to ALL 5 Bridges!
+    // Mainland Stone Highways connecting Safe Town directly to all 5 Bridges
     const roadCol = '#64748b';
     const roadEdge = '#334155';
     const drawRoad = (x, y, w, h) => {
       px(c, x - 4, y - 4, w + 8, h + 8, roadEdge);
       px(c, x, y, w, h, roadCol);
     };
-    // West-East Cross-Mainland Highway (Highlands Bridge <-> Safe Town <-> Ashen Bridge)
     drawRoad(ml.x, PLAZA_FOUNTAIN.y - 34, ml.w, 68);
-    // North-South Central Spine
     drawRoad(PLAZA_FOUNTAIN.x - 34, ml.y, 68, ml.h);
-    // Spur North-West -> Frozen Kingdom Bridge (x=5120)
     drawRoad(5086, ml.y, 68, PLAZA_FOUNTAIN.y - ml.y);
-    // Spur North-East -> Venomwood Bridge (x=8900)
     drawRoad(8866, ml.y, 68, PLAZA_FOUNTAIN.y - ml.y);
-    // Spur South-West -> Hollow Mire Bridge (x=5120)
     drawRoad(5086, PLAZA_FOUNTAIN.y, 68, ml.y + ml.h - PLAZA_FOUNTAIN.y);
   }
 
@@ -296,7 +290,6 @@ function drawWorldTerrain(c, minX, minY, maxX, maxY, state, timeSec) {
         for (let rx = rx0; rx < rx1; rx += 110) {
           const h = hash2D(rx * 0.11, ry * 0.13);
           if (h > 0.35) px(c, rx + 12, ry + 14, 48, 28, pal.patch);
-          // Cracked ground veins for Shattered Highlands & Ashen Wastes
           if ((reg.id === 'shattered_highlands' || reg.id === 'ashen_wastes') && h > 0.55) {
             c.strokeStyle = pal.crack;
             c.lineWidth = reg.id === 'ashen_wastes' ? 2 : 2.5;
@@ -310,7 +303,6 @@ function drawWorldTerrain(c, minX, minY, maxX, maxY, state, timeSec) {
       }
     }
 
-    // Boss Arena Floor Ring
     const ar = reg.arena;
     if (ar && ar.x + ar.w >= minX && ar.x <= maxX && ar.y + ar.h >= minY && ar.y <= maxY) {
       c.save();
@@ -419,7 +411,6 @@ function drawWorldTerrain(c, minX, minY, maxX, maxY, state, timeSec) {
     }
   }
 
-  // Boss Arena Lockdown Walls (pulsing crimson seal when g.arenaLocked === true)
   for (const g of wb.guardians || []) {
     if (!g.alive || (!g.arenaLocked && g.state !== 'entering')) continue;
     const ar = g.id === 'primordial_king' ? HOLLOW_THRONE.arena : REGIONS[g.regionId]?.arena;
@@ -434,7 +425,6 @@ function drawWorldTerrain(c, minX, minY, maxX, maxY, state, timeSec) {
     c.restore();
   }
 
-  // Boss Attack Telegraphs
   for (const t of wb.telegraphs || []) {
     const p = Math.max(0, Math.min(1, t.progress || 0));
     c.save();
@@ -489,7 +479,6 @@ function drawWorldTerrain(c, minX, minY, maxX, maxY, state, timeSec) {
     c.restore();
   }
 
-  // Regional Hazards
   for (const h of wb.hazards || []) {
     c.save();
     c.strokeStyle = h.color || '#f97316';
@@ -510,13 +499,11 @@ function drawShopBuilding(c, s, nearShop) {
   px(c, s.x - 4, s.y + s.h - 4, s.w + 8, 12, 'rgba(0,0,0,0.35)');
   px(c, s.x, s.y, s.w, s.h, '#1e293b');
   px(c, s.x + 4, s.y + 24, s.w - 8, s.h - 28, '#475569');
-  // Pitched timber roof
   const roofCol = s.id === 'potion_shop' ? '#6b21a8' : s.id === 'armor_shop' ? '#1d4ed8' : '#b45309';
   const roofTrim = s.id === 'potion_shop' ? '#c084fc' : s.id === 'armor_shop' ? '#60a5fa' : '#f59e0b';
   px(c, s.x - 6, s.y - 8, s.w + 12, 34, '#0f172a');
   px(c, s.x - 4, s.y - 6, s.w + 8, 30, roofCol);
   px(c, s.x - 4, s.y + 20, s.w + 8, 4, roofTrim);
-  // Warm door & windows
   const dx = Math.round(s.x + s.w / 2 - 14);
   px(c, dx, s.y + s.h - 32, 28, 32, '#29170a');
   px(c, dx + 3, s.y + s.h - 29, 22, 29, '#78350f');
@@ -581,7 +568,6 @@ function drawMobOrPet(c, m, isPet, timeSec) {
   const bodyCol = hurt ? '#ffffff' : kindColor;
   px(c, mx - r, my - r - Math.round(hop), r * 2, r * 1.8, '#0f172a');
   px(c, mx - r + 2, my - r + 2 - Math.round(hop), r * 2 - 4, r * 1.8 - 4, bodyCol);
-  // Eyes
   px(c, mx - Math.round(r * 0.45), my - Math.round(r * 0.35) - Math.round(hop), 4, 4, isPet ? '#34d399' : '#fef08a');
   px(c, mx + Math.round(r * 0.15), my - Math.round(r * 0.35) - Math.round(hop), 4, 4, isPet ? '#34d399' : '#fef08a');
 
@@ -609,7 +595,6 @@ function drawGuardianBoss(c, g, timeSec) {
   const prog = entering ? Math.max(0.1, g.entranceProgress || 0) : 1;
 
   c.save();
-  // Mirror Clones (Marsh Witch)
   for (const cl of g.clones || []) {
     c.save();
     c.globalAlpha = 0.52;
@@ -618,7 +603,6 @@ function drawGuardianBoss(c, g, timeSec) {
     c.restore();
   }
 
-  // Entrance Summoning Beam + Rising Effect during 10-second join grace period
   if (entering) {
     drawScatteredLight(c, gx, gy, 140 * prog, col, { intensity: 0.65, timeSec, motes: 8 });
     c.fillStyle = 'rgba(255, 251, 235, 0.22)';
@@ -627,7 +611,6 @@ function drawGuardianBoss(c, g, timeSec) {
     drawRunicBloom(c, gx, gy, r + 32, r + 22, '#ef4444', 0.42, timeSec);
   }
 
-  // Boss Body (scales up smoothly during entrance animation)
   const scale = entering ? 0.45 + 0.55 * prog : 1;
   c.translate(gx, gy);
   c.scale(scale, scale);
@@ -640,10 +623,8 @@ function drawGuardianBoss(c, g, timeSec) {
   const bodyCol = g.stoneSkin ? '#94a3b8' : g.coreExposed ? '#c084fc' : col;
   px(c, -r, -r, r * 2, r * 1.9, '#0f172a');
   px(c, -r + 4, -r + 4, r * 2 - 8, r * 1.9 - 8, bodyCol);
-  // Crown / Horns
   px(c, -r * 0.6, -r - 12, 10, 14, '#facc15');
   px(c, r * 0.6 - 10, -r - 12, 10, 14, '#facc15');
-  // Glowing Boss Eyes
   px(c, -16, -12, 10, 8, '#fef08a');
   px(c, 6, -12, 10, 8, '#fef08a');
 
@@ -654,7 +635,6 @@ function drawGuardianBoss(c, g, timeSec) {
   }
   c.restore();
 
-  // Boss Nameplate + Countdown / HP Bar
   c.save();
   const bw = 110;
   const pct = Math.max(0, Math.min(1, (g.hp || 0) / Math.max(1, g.maxHp || 1)));
@@ -702,7 +682,6 @@ export function renderWorld(c, canvas, state, nowMs) {
   // 2. Build Y-Sorted Render Queue
   const queue = [];
 
-  // Safe Town Props + Grand Illuminated Multi-Jet Fountain
   queue.push(...getSafeTownYProps(minX, minY, maxX, maxY));
   if (
     PLAZA_FOUNTAIN.x + 140 >= minX &&
@@ -775,7 +754,6 @@ export function renderWorld(c, canvas, state, nowMs) {
     queue.push({ kind: 'guardian', sortY: g.y + 38, data: g });
   }
 
-  // Remote Players (with seated sortY bump so seated characters always sit on top of bench planks)
   for (const rp of state.remotePlayers.values()) {
     const rx = rp.renderX ?? rp.x;
     const ry = rp.renderY ?? rp.y;
@@ -789,7 +767,6 @@ export function renderWorld(c, canvas, state, nowMs) {
     }
   }
 
-  // Local Player (with seated sortY bump)
   if (state.isLoggedIn && !state.isSpectating) {
     queue.push({ kind: 'local_player', sortY: state.player.y + state.player.h + (state.sitting ? 18 : 0) });
   }

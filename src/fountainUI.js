@@ -1,4 +1,4 @@
-import { ceilCoins, getItemSvg } from '../gameData.js';
+import { ceilCoins, getItemSvg } from './gameData.js';
 
 function escapeHtml(str) {
   return String(str ?? '')
