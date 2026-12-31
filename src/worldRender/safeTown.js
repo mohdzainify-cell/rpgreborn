@@ -20,12 +20,12 @@ export { FOUNTAIN_MOSAIC_RADIUS };
 const CX = PLAZA_FOUNTAIN.x; // 7358
 const CY = PLAZA_FOUNTAIN.y; // 5012
 
-// Perfectly centered 640x532 cobblestone plaza around the Grand Fountain (clear of the brown N-S road at x=7000)
+// Centered cobblestone plaza starting at x=7054 — cleanly 12px to the right of the brown N-S road (no overlap!)
 const PLAZA = {
-  x: Math.round(CX - 320), // 7038
-  y: Math.round(CY - 266), // 4746
-  w: 640,
-  h: 532,
+  x: Math.round(CX - 304), // 7054
+  y: Math.round(CY - 262), // 4750
+  w: 608,
+  h: 524,
 };
 
 const PX0 = PLAZA.x;
@@ -35,78 +35,78 @@ const PY1 = PLAZA.y + PLAZA.h;
 
 let lastRenderState = null;
 
-// --- Safe Town Props with Solid Hitboxes & Clear Non-Overlapping Layout ---
+// --- Safe Town Props with Solid Hitboxes & Non-Overlapping Architectural Layout ---
 const SAFE_TOWN_PROPS = [
   // Top 2 Large Park Benches — Facing DOWN (toward the player / camera)
   {
     id: 'bench_nw',
     kind: 'bench',
     facing: 'down',
-    x: CX - 242,
-    y: CY - 102,
-    sortY: CY - 94,
-    collider: { x: CX - 284, y: CY - 122, w: 84, h: 9 },
-    seatHitbox: { x: CX - 296, y: CY - 130, w: 108, h: 66 },
+    x: CX - 208,
+    y: CY - 92,
+    sortY: CY - 84,
+    collider: { x: CX - 250, y: CY - 112, w: 84, h: 9 },
+    seatHitbox: { x: CX - 262, y: CY - 120, w: 108, h: 66 },
     seats: [
-      { x: CX - 262, y: CY - 102, facing: 'down' },
-      { x: CX - 222, y: CY - 102, facing: 'down' },
+      { x: CX - 228, y: CY - 92, facing: 'down' },
+      { x: CX - 188, y: CY - 92, facing: 'down' },
     ],
-    exitPos: { x: CX - 242, y: CY - 70 },
+    exitPos: { x: CX - 208, y: CY - 60 },
   },
   {
     id: 'bench_ne',
     kind: 'bench',
     facing: 'down',
-    x: CX + 242,
-    y: CY - 102,
-    sortY: CY - 94,
-    collider: { x: CX + 200, y: CY - 122, w: 84, h: 9 },
-    seatHitbox: { x: CX + 188, y: CY - 130, w: 108, h: 66 },
+    x: CX + 208,
+    y: CY - 92,
+    sortY: CY - 84,
+    collider: { x: CX + 166, y: CY - 112, w: 84, h: 9 },
+    seatHitbox: { x: CX + 154, y: CY - 120, w: 108, h: 66 },
     seats: [
-      { x: CX + 222, y: CY - 102, facing: 'down' },
-      { x: CX + 262, y: CY - 102, facing: 'down' },
+      { x: CX + 188, y: CY - 92, facing: 'down' },
+      { x: CX + 228, y: CY - 92, facing: 'down' },
     ],
-    exitPos: { x: CX + 242, y: CY - 70 },
+    exitPos: { x: CX + 208, y: CY - 60 },
   },
 
-  // Bottom 2 Large Park Benches — Facing UP (clear of Elder Aldric & Armoury)
+  // Bottom 2 Large Park Benches — Facing UP (clear of Elder Aldric, Armoury & Mosaic)
   {
     id: 'bench_sw',
     kind: 'bench',
     facing: 'up',
-    x: CX - 108,
+    x: CX - 102,
     y: CY + 206,
     sortY: CY + 216,
-    collider: { x: CX - 150, y: CY + 210, w: 84, h: 9 },
-    seatHitbox: { x: CX - 162, y: CY + 174, w: 108, h: 66 },
+    collider: { x: CX - 144, y: CY + 210, w: 84, h: 9 },
+    seatHitbox: { x: CX - 156, y: CY + 174, w: 108, h: 66 },
     seats: [
-      { x: CX - 128, y: CY + 196, facing: 'up' },
-      { x: CX - 88, y: CY + 196, facing: 'up' },
+      { x: CX - 122, y: CY + 196, facing: 'up' },
+      { x: CX - 82, y: CY + 196, facing: 'up' },
     ],
-    exitPos: { x: CX - 108, y: CY + 174 },
+    exitPos: { x: CX - 102, y: CY + 174 },
   },
   {
     id: 'bench_se',
     kind: 'bench',
     facing: 'up',
-    x: CX + 246,
-    y: CY + 96,
-    sortY: CY + 106,
-    collider: { x: CX + 204, y: CY + 100, w: 84, h: 9 },
-    seatHitbox: { x: CX + 192, y: CY + 64, w: 108, h: 66 },
+    x: CX + 208,
+    y: CY + 92,
+    sortY: CY + 102,
+    collider: { x: CX + 166, y: CY + 96, w: 84, h: 9 },
+    seatHitbox: { x: CX + 154, y: CY + 60, w: 108, h: 66 },
     seats: [
-      { x: CX + 226, y: CY + 86, facing: 'up' },
-      { x: CX + 266, y: CY + 86, facing: 'up' },
+      { x: CX + 188, y: CY + 82, facing: 'up' },
+      { x: CX + 228, y: CY + 82, facing: 'up' },
     ],
-    exitPos: { x: CX + 246, y: CY + 66 },
+    exitPos: { x: CX + 208, y: CY + 62 },
   },
 
-  // 8 Symmetrical Streetlamps (4 Plaza Corners + 4 West/East Avenue Entrances)
+  // 8 Symmetrical Streetlamps (4 Plaza Corners + 4 West/East Gateways — clear of the brown road)
   ...[
-    [PX0 + 22, PY0 + 26],
-    [PX1 - 22, PY0 + 26],
-    [PX0 + 22, PY1 - 22],
-    [PX1 - 22, PY1 - 22],
+    [PX0 + 20, PY0 + 24],
+    [PX1 - 20, PY0 + 24],
+    [PX0 + 20, PY1 - 20],
+    [PX1 - 20, PY1 - 20],
     [PX0 + 18, CY - 54],
     [PX0 + 18, CY + 54],
     [PX1 - 18, CY - 54],
@@ -120,11 +120,11 @@ const SAFE_TOWN_PROPS = [
     collider: { x: lx - 8, y: ly - 4, w: 16, h: 14 },
   })),
 
-  // 4 Stone Flower Planters lining the far West & East plaza edges
+  // 4 Carved Stone Flower Planters lining the far West & East plaza borders
   ...[
-    [PX0 + 26, CY - 154],
+    [PX0 + 26, CY - 148],
     [PX0 + 26, CY + 178],
-    [PX1 - 26, CY - 154],
+    [PX1 - 26, CY - 148],
     [PX1 - 26, CY + 178],
   ].map(([fx, fy], idx) => ({
     id: `planter_${idx}`,
@@ -135,12 +135,12 @@ const SAFE_TOWN_PROPS = [
     collider: { x: fx - 22, y: fy - 12, w: 44, h: 26 },
   })),
 
-  // 4 Trimmed Perimeter Hedges along North & South plaza curbs (clear of shops & quest board)
+  // 4 Trimmed Perimeter Hedges along North & South plaza curbs
   ...[
-    [PX0 + 98, PY0 + 18],
-    [PX0 + 196, PY0 + 18],
-    [PX0 + 114, PY1 - 18],
-    [PX1 - 92, PY1 - 18],
+    [PX0 + 96, PY0 + 18],
+    [PX0 + 186, PY0 + 18],
+    [PX0 + 106, PY1 - 18],
+    [PX1 - 88, PY1 - 18],
   ].map(([hx, hy], idx) => ({
     id: `hedge_${idx}`,
     kind: 'hedge',
@@ -150,22 +150,22 @@ const SAFE_TOWN_PROPS = [
     collider: { x: hx - 30, y: hy - 10, w: 60, h: 20 },
   })),
 
-  // 2 Merchant Barrel & Supply Crate Clusters tucked on the far East edge
+  // 2 Merchant Supply Crate & Barrel Clusters along the far East edge
   {
     id: 'crates_ne',
     kind: 'crates',
     x: PX1 - 36,
-    y: PY0 + 76,
-    sortY: PY0 + 90,
-    collider: { x: PX1 - 58, y: PY0 + 62, w: 44, h: 28 },
+    y: PY0 + 74,
+    sortY: PY0 + 88,
+    collider: { x: PX1 - 58, y: PY0 + 60, w: 44, h: 28 },
   },
   {
     id: 'crates_se',
     kind: 'crates',
     x: PX1 - 36,
-    y: PY1 - 76,
-    sortY: PY1 - 62,
-    collider: { x: PX1 - 58, y: PY1 - 90, w: 44, h: 28 },
+    y: PY1 - 74,
+    sortY: PY1 - 60,
+    collider: { x: PX1 - 58, y: PY1 - 88, w: 44, h: 28 },
   },
 
   // Town Notice Board in open NW plaza corner
@@ -173,9 +173,9 @@ const SAFE_TOWN_PROPS = [
     id: 'notice_board',
     kind: 'notice_board',
     x: PX0 + 92,
-    y: PY0 + 64,
-    sortY: PY0 + 78,
-    collider: { x: PX0 + 70, y: PY0 + 56, w: 44, h: 20 },
+    y: PY0 + 62,
+    sortY: PY0 + 76,
+    collider: { x: PX0 + 70, y: PY0 + 54, w: 44, h: 20 },
   },
 ];
 
@@ -258,7 +258,6 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
   c.lineTo(acx, sy0 + sh - 8);
   c.stroke();
 
-  // P1 (West) & P2 (East) Starting Circles
   c.strokeStyle = 'rgba(56, 189, 248, 0.55)';
   c.beginPath();
   c.arc(ar.x + 116, acy, 26, 0, Math.PI * 2);
@@ -274,7 +273,7 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
   px(c, ar.x + ar.w - 18, acy - 36, 18, 72, '#92400e');
   px(c, ar.x + ar.w - 14, acy - 36, 10, 72, '#78350f');
 
-  // 4 Corner Arena Braziers with Non-Circular Volumetric Flame Scatter
+  // 4 Corner Arena Braziers
   const braziers = [
     [ar.x + 12, ar.y + 12],
     [ar.x + ar.w - 12, ar.y + 12],
@@ -290,10 +289,82 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
   }
 }
 
+function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
+  const af = AFK_ZONE;
+  if (af.x + af.w < minX - 20 || af.x > maxX + 20 || af.y + af.h < minY - 20 || af.y > maxY + 20) return;
+
+  const active = Boolean(state.inAfkZone);
+
+  // Raised Gilded Stone Platform Shadow & Steps
+  px(c, af.x - 8, af.y - 6, af.w + 16, af.h + 16, 'rgba(0, 0, 0, 0.38)');
+  px(c, af.x - 5, af.y - 5, af.w + 10, af.h + 10, '#78350f');
+  px(c, af.x - 3, af.y - 3, af.w + 6, af.h + 6, '#ca8a04');
+  px(c, af.x, af.y, af.w, af.h, active ? '#92400e' : '#57422a');
+
+  // Checkered Warm Sandstone & Gold Tile Floor
+  const step = 20;
+  for (let py = af.y + 4; py < af.y + af.h - 4; py += step) {
+    for (let pxPos = af.x + 4; pxPos < af.x + af.w - 4; pxPos += step) {
+      const tw = Math.min(step - 2, af.x + af.w - 4 - pxPos);
+      const th = Math.min(step - 2, af.y + af.h - 4 - py);
+      if (tw <= 0 || th <= 0) continue;
+      const alt = ((Math.floor((pxPos - af.x) / step) + Math.floor((py - af.y) / step)) % 2) === 0;
+      const col = active
+        ? (alt ? '#d97706' : '#b45309')
+        : (alt ? '#8c7252' : '#735b3f');
+      px(c, pxPos, py, tw, th, col);
+      px(c, pxPos, py, tw, 2, 'rgba(254, 243, 199, 0.22)');
+    }
+  }
+
+  // Center Inlaid Gold Coin Emblem
+  const cx = Math.round(af.x + af.w / 2);
+  const cy = Math.round(af.y + af.h / 2);
+  c.save();
+  c.fillStyle = '#78350f';
+  c.beginPath();
+  c.arc(cx, cy, 17, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = active ? '#facc15' : '#eab308';
+  c.beginPath();
+  c.arc(cx, cy, 14, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#fef08a';
+  c.fillRect(cx - 2, cy - 8, 4, 16);
+  c.fillRect(cx - 5, cy - 5, 10, 3);
+  c.fillRect(cx - 5, cy + 2, 10, 3);
+  c.restore();
+
+  // 4 Carved Gilded Corner Posts with Subtle Golden Glint
+  for (const [gx, gy] of [
+    [af.x + 2, af.y + 2],
+    [af.x + af.w - 10, af.y + 2],
+    [af.x + 2, af.y + af.h - 10],
+    [af.x + af.w - 10, af.y + af.h - 10],
+  ]) {
+    px(c, gx, gy, 8, 8, '#451a03');
+    px(c, gx + 1, gy + 1, 6, 6, '#facc15');
+    px(c, gx + 2, gy + 2, 3, 3, Math.sin(timeSec * 5 + gx) > 0 ? '#ffffff' : '#fef08a');
+  }
+
+  // Shimmering Gold Border + Live Progress Bar
+  c.save();
+  c.strokeStyle = active ? '#fef08a' : '#facc15';
+  c.lineWidth = 2.5;
+  c.strokeRect(af.x + 1, af.y + 1, af.w - 2, af.h - 2);
+  c.restore();
+
+  if (active) {
+    const fillW = Math.round((af.w - 16) * Math.max(0, Math.min(1, state.afkProgress || 0)));
+    px(c, af.x + 8, af.y + af.h - 14, af.w - 16, 7, '#0f172a');
+    px(c, af.x + 9, af.y + af.h - 13, Math.max(0, fillW - 2), 5, '#facc15');
+  }
+}
+
 function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
   const sz = SAFE_ZONE;
-  const roadX = 7000; // Real Mainland N-S brown road center
-  const roadY = 5000; // Real Mainland E-W brown road center
+  const roadX = 7000;
+  const roadY = 5000;
   const gateHalf = 66;
 
   const drawWallH = (x0, x1, y) => {
@@ -317,21 +388,17 @@ function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
     }
   };
 
-  // North & South Walls with openings at x = 7000
   drawWallH(sz.x, roadX - gateHalf, sz.y);
   drawWallH(roadX + gateHalf, sz.x + sz.w, sz.y);
   drawWallH(sz.x, roadX - gateHalf, sz.y + sz.h);
   drawWallH(roadX + gateHalf, sz.x + sz.w, sz.y + sz.h);
-
-  // West & East Walls with openings at y = 5000
   drawWallV(sz.x, sz.y, roadY - gateHalf);
   drawWallV(sz.x, roadY + gateHalf, sz.y + sz.h);
   drawWallV(sz.x + sz.w, sz.y, roadY - gateHalf);
   drawWallV(sz.x + sz.w, roadY + gateHalf, sz.y + sz.h);
 
-  // Sanctuary subtle green boundary glow line
   c.save();
-  c.strokeStyle = 'rgba(74, 222, 128, 0.25)';
+  c.strokeStyle = 'rgba(74, 222, 128, 0.24)';
   c.lineWidth = 2;
   c.strokeRect(sz.x + 2, sz.y + 2, sz.w - 4, sz.h - 4);
   c.restore();
@@ -347,17 +414,22 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
         : performance.now() / 1000;
   if (typeof stateOrTime === 'object' && stateOrTime !== null) lastRenderState = stateOrTime;
 
+  // Draw Duel Arena & AFK Platform with their own visibility checks so they NEVER cull or turn invisible!
+  drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec);
+  drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec);
+
   const sz = SAFE_ZONE;
   if (sz.x + sz.w < minX - 40 || sz.x > maxX + 40 || sz.y + sz.h < minY - 40 || sz.y > maxY + 40) return;
 
-  // 1. Safe Town Perimeter Walls (leaving real brown roads unobstructed)
+  // 1. Safe Town Perimeter Stone Walls (open at the real brown roads)
   drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
 
-  // 2. Restored Detailed Colosseum Duel Arena
-  drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec);
-
-  // 3. Centered Chiseled Cobblestone Plaza (perfectly symmetric around Grand Fountain)
+  // 2. Centered Cobblestone Plaza (starts cleanly at x=7054, clear of the brown road, NO stray grey roads!)
   if (PLAZA.x + PLAZA.w >= minX - 16 && PLAZA.x <= maxX + 16 && PLAZA.y + PLAZA.h >= minY - 16 && PLAZA.y <= maxY + 16) {
+    // Neat short threshold connecting the brown N-S road (right edge ~7042) into the West plaza gateway
+    px(c, PLAZA.x - 14, CY - 40, 16, 80, '#475569');
+    px(c, PLAZA.x - 12, CY - 36, 14, 72, '#808d9d');
+
     px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.34)');
     px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#334155');
     px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#94a3b8');
@@ -386,7 +458,7 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
     }
   }
 
-  // 4. Concentric Stone Mosaic Tile Plaza beneath the Grand Fountain
+  // 3. Concentric Stone Mosaic Tile Plaza beneath the Grand Fountain (fits cleanly between shops!)
   drawFountainMosaicPlaza(c, minX, minY, maxX, maxY);
 
   if (state.inFountainCircle) {
@@ -400,7 +472,7 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
     c.restore();
   }
 
-  // 5. Duel Queue Pad
+  // 4. Duel Queue Pad
   const db = DUEL_BOX;
   if (db.x + db.w >= minX && db.x <= maxX && db.y + db.h >= minY && db.y <= maxY) {
     px(c, db.x - 4, db.y - 4, db.w + 8, db.h + 8, '#0f172a');
@@ -409,22 +481,6 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
     c.strokeStyle = state.arenaBusy ? '#38bdf8' : '#facc15';
     c.lineWidth = 2;
     c.strokeRect(db.x + 2, db.y + 2, db.w - 4, db.h - 4);
-  }
-
-  // 6. AFK Coin Rewards Pad
-  const af = AFK_ZONE;
-  if (af.x + af.w >= minX && af.x <= maxX && af.y + af.h >= minY && af.y <= maxY) {
-    px(c, af.x - 4, af.y - 4, af.w + 8, af.h + 8, '#0f172a');
-    px(c, af.x, af.y, af.w, af.h, state.inAfkZone ? '#422006' : '#1e293b');
-    px(c, af.x + 6, af.y + 6, af.w - 12, af.h - 12, state.inAfkZone ? '#713f12' : '#293548');
-    c.strokeStyle = '#facc15';
-    c.lineWidth = 2;
-    c.strokeRect(af.x + 2, af.y + 2, af.w - 4, af.h - 4);
-    if (state.inAfkZone) {
-      const fillW = Math.round((af.w - 12) * Math.max(0, Math.min(1, state.afkProgress || 0)));
-      px(c, af.x + 6, af.y + af.h - 12, af.w - 12, 6, '#0f172a');
-      px(c, af.x + 6, af.y + af.h - 12, fillW, 6, '#facc15');
-    }
   }
 }
 
@@ -456,12 +512,12 @@ export function drawSafeTownFountain(c, arg1, arg2) {
     const label = `⛲ WISHING FOUNTAIN · ${total.toLocaleString()}c LIFETIME`;
     const w = c.measureText(label).width + 16;
     c.fillStyle = 'rgba(9, 15, 29, 0.86)';
-    c.fillRect(Math.round(CX - w / 2), Math.round(CY - 128), w, 20);
+    c.fillRect(Math.round(CX - w / 2), Math.round(CY - 108), w, 20);
     c.strokeStyle = '#f59e0b';
     c.lineWidth = 1.2;
-    c.strokeRect(Math.round(CX - w / 2), Math.round(CY - 128), w, 20);
+    c.strokeRect(Math.round(CX - w / 2), Math.round(CY - 108), w, 20);
     c.fillStyle = '#fef08a';
-    c.fillText(label, CX, Math.round(CY - 114));
+    c.fillText(label, CX, Math.round(CY - 94));
     c.restore();
   }
 }
@@ -475,7 +531,6 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     const isNear = activeBenchId === prop.id;
     const facingDown = prop.facing === 'down';
 
-    // Subtle sit highlight when standing inside bench hitbox
     if (isNear) {
       c.save();
       c.strokeStyle = 'rgba(250, 204, 21, 0.72)';
@@ -486,44 +541,34 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     }
 
     if (facingDown) {
-      // --- FRONT-FACING BENCH (Top 2 benches clearly facing us!) ---
+      // Front-facing bench (Top 2 benches facing toward us)
       px(c, x - 44, y + 11, 88, 9, 'rgba(0, 0, 0, 0.34)');
-
-      // 1. Tall Backrest Behind (slightly recessed dark shadow at bottom where it meets seat)
       px(c, x - 43, y - 22, 86, 15, '#1c1008');
       px(c, x - 41, y - 21, 82, 5, '#b45309');
       px(c, x - 41, y - 21, 82, 1, '#fbbf24');
       px(c, x - 41, y - 14, 82, 5, '#92400e');
       px(c, x - 41, y - 14, 82, 1, '#d97706');
-      // Vertical iron backrest posts
       for (const sx of [x - 35, x - 12, x + 12, x + 35]) {
         px(c, sx - 1, y - 22, 3, 15, '#334155');
         px(c, sx, y - 21, 1, 13, '#94a3b8');
       }
-
-      // 2. Wide Open Forward-Facing Oak Seat (bright lit seat surface + front apron edge)
       px(c, x - 44, y - 7, 88, 16, '#29170a');
       px(c, x - 42, y - 6, 84, 5, '#d97706');
       px(c, x - 42, y - 6, 84, 1, '#fde68a');
       px(c, x - 42, y, 84, 5, '#b45309');
       px(c, x - 42, y, 84, 1, '#f59e0b');
-      // Thick front wooden lip facing the camera
       px(c, x - 42, y + 5, 84, 3, '#78350f');
-
-      // 3. Stone Legs clearly visible beneath the front lip
       for (const lx of [x - 39, x - 4, x + 31]) {
         px(c, lx, y + 8, 8, 8, '#1e293b');
         px(c, lx + 1, y + 8, 6, 6, '#64748b');
         px(c, lx + 1, y + 8, 6, 2, '#cbd5e1');
       }
-
-      // 4. Curved Iron Armrests framing left & right ends
       px(c, x - 45, y - 11, 5, 19, '#1e293b');
       px(c, x - 44, y - 10, 3, 15, '#94a3b8');
       px(c, x + 40, y - 11, 5, 19, '#1e293b');
       px(c, x + 41, y - 10, 3, 15, '#94a3b8');
     } else {
-      // --- REAR-FACING BENCH (Bottom 2 benches facing UP toward the fountain) ---
+      // Rear-facing bench (Bottom 2 benches facing up)
       px(c, x - 44, y + 11, 88, 10, 'rgba(0, 0, 0, 0.32)');
       for (const lx of [x - 40, x - 4, x + 32]) {
         px(c, lx, y + 4, 8, 12, '#334155');
