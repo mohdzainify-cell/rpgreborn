@@ -233,14 +233,14 @@ function ensurePlazaCobbleCanvas() {
   off.height = size;
   const c = off.getContext('2d');
 
-  // Dark mortar & soil bed matching the reference photo seams
-  c.fillStyle = '#36322f';
+  // Deep charcoal mortar bed (~1% visible seam gap)
+  c.fillStyle = '#1b1918';
   c.fillRect(0, 0, size, size);
 
   const palette = [
-    '#7c7670', '#69645f', '#8c776c', '#9a7e72',
-    '#8f806e', '#595552', '#7a655c', '#a3917d',
-    '#636766', '#857268',
+    '#3d3b39', '#343230', '#45403d', '#4c4542',
+    '#433e39', '#2b2928', '#3c3633', '#524b46',
+    '#353837', '#413b37',
   ];
 
   const rows = 12;
@@ -248,7 +248,7 @@ function ensurePlazaCobbleCanvas() {
   const cellW = size / cols;
   const cellH = size / rows;
 
-  // Draw wrapped across -1..+1 border so tile edges are completely seamless
+  // Draw wrapped across -1..+1 border so tile edges are completely seamless with ~1% gaps
   for (let r = 0; r < rows; r += 1) {
     const rowOffset = (r % 2) * (cellW * 0.5);
     for (let col = 0; col < cols; col += 1) {
@@ -257,36 +257,36 @@ function ensurePlazaCobbleCanvas() {
       const h3 = hash2D(r * 7.41, col * 2.83);
 
       const baseCol = palette[Math.floor(h1 * palette.length) % palette.length];
-      const rx = cellW * (0.44 + h2 * 0.14);
-      const ry = cellH * (0.38 + h3 * 0.14);
-      const rot = (h2 - 0.5) * 0.45;
+      const rx = cellW * (0.54 + h2 * 0.08);
+      const ry = cellH * (0.50 + h3 * 0.07);
+      const rot = (h2 - 0.5) * 0.32;
 
       for (const ox of [-size, 0, size]) {
         for (const oy of [-size, 0, size]) {
-          const cx = col * cellW + rowOffset + cellW * 0.5 + (h3 - 0.5) * 3 + ox;
-          const cy = r * cellH + cellH * 0.5 + (h1 - 0.5) * 2.5 + oy;
+          const cx = col * cellW + rowOffset + cellW * 0.5 + (h3 - 0.5) * 1.5 + ox;
+          const cy = r * cellH + cellH * 0.5 + (h1 - 0.5) * 1.2 + oy;
           if (cx + rx < -4 || cx - rx > size + 4 || cy + ry < -4 || cy - ry > size + 4) continue;
 
           c.save();
           c.translate(cx, cy);
           c.rotate(rot);
 
-          // Dark mortar rim
-          c.fillStyle = '#262220';
+          // Hairline dark mortar rim
+          c.fillStyle = '#141211';
           c.beginPath();
-          c.ellipse(0, 0.8, rx + 1.1, ry + 1.1, 0, 0, Math.PI * 2);
+          c.ellipse(0, 0.4, rx + 0.35, ry + 0.35, 0, 0, Math.PI * 2);
           c.fill();
 
-          // Rounded cobble body
+          // Dark slate-charcoal stone body
           c.fillStyle = baseCol;
           c.beginPath();
           c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
           c.fill();
 
-          // Top-left sunlit highlight
-          c.fillStyle = 'rgba(235, 224, 212, 0.24)';
+          // Subtle muted top-left bevel highlight
+          c.fillStyle = 'rgba(214, 206, 198, 0.11)';
           c.beginPath();
-          c.ellipse(-rx * 0.2, -ry * 0.28, rx * 0.58, ry * 0.36, 0, 0, Math.PI * 2);
+          c.ellipse(-rx * 0.22, -ry * 0.26, rx * 0.56, ry * 0.34, 0, 0, Math.PI * 2);
           c.fill();
 
           c.restore();
@@ -295,12 +295,11 @@ function ensurePlazaCobbleCanvas() {
     }
   }
 
-  // Subtle moss & tiny color flecks between stones
-  for (let i = 0; i < 28; i += 1) {
+  // Sparse low-key flecks
+  for (let i = 0; i < 14; i += 1) {
     const mx = Math.floor(hash2D(i * 4.1, 9.2) * size);
     const my = Math.floor(hash2D(i * 8.7, 2.4) * size);
-    const kind = i % 9;
-    px(c, mx, my, 2, 2, kind === 0 ? '#d946ef' : kind === 1 ? '#f59e0b' : '#4d6b43');
+    px(c, mx, my, 1.5, 1.5, i % 6 === 0 ? '#7e4a8c' : '#2f3d2b');
   }
 
   plazaCobbleCache = off;
@@ -512,14 +511,14 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
 
   drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
 
-  // World-locked river-cobble plaza (cached offscreen so it never shifts on camera movement)
+  // World-locked dark river-cobble plaza (cached offscreen so it never shifts on camera movement)
   if (PLAZA.x + PLAZA.w >= minX - 16 && PLAZA.x <= maxX + 16 && PLAZA.y + PLAZA.h >= minY - 16 && PLAZA.y <= maxY + 16) {
-    px(c, PLAZA.x - 16, CY - 40, 18, 80, '#3a3532');
-    px(c, PLAZA.x - 14, CY - 36, 16, 72, '#6f665f');
+    px(c, PLAZA.x - 16, CY - 40, 18, 80, '#1f1c1b');
+    px(c, PLAZA.x - 14, CY - 36, 16, 72, '#3b3735');
 
     px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.34)');
-    px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#2e2926');
-    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#8e8277');
+    px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#1c1918');
+    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#524b46');
 
     const cobbleCanvas = ensurePlazaCobbleCanvas();
     const drawX0 = Math.max(PLAZA.x, Math.floor(minX));
