@@ -550,7 +550,7 @@ const safeTown = createSafeTownController({
   onStateChanged: () => publishPlayerState(true),
 });
 const blacksmith = createBlacksmithController({
-  getState: () => ({ player, inventory: typeof inventory !== 'undefined' ? inventory : [], coins: typeof coins !== 'undefined' ? coins : (player?.coins || 0) }),
+  getState: () => ({ player, inventory: player?.inventory || [], coins: player?.coins || 0 }),
   sendWs,
   onOpenChange: () => {},
   onPopup: (x, y, text, color) => {
@@ -984,7 +984,7 @@ function rollMeleeDamage(w, forceAmbush = false) {
 
 function isAnyMenuOpen() {
   return (
-    !isLoggedIn || authOpen || classMenuOpen || invMenuOpen || storeMenuOpen ||
+    !isLoggedIn || authOpen || classMenuOpen || invMenuOpen || storeMenuOpen || blacksmith.isOpen() ||
     questMenuOpen || serverMenuOpen || worldMapOpen || safeTown.isFountainOpen() ||
     duelModal.isOpen() || socialUI.isModalOpen() || tradeUI.isModalOpen() || isDead || isDying
   );
@@ -2240,10 +2240,19 @@ function setInventoryOpen(open) {
 function setStoreOpen(open, shopId = 'weapon_shop') {
   if (open && (inActiveDuel || duelModal.isOpen() || isSpectating)) return;
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || !hasChosenClass) { closeSubMenus(); refreshCursorState(); return; }
-  const next = Boolean(open); closeSubMenus(); storeMenuOpen = next;
+   const next = Boolean(open);
+  closeSubMenus();
+  if (next && shopId === 'blacksmith') {
+    storeMenuOpen = false;
+    blacksmith.open();
+    refreshCursorState();
+    return;
+  }
+  storeMenuOpen = next;
   if (storeMenuOpen) shopScene.open(SHOPS.find((s) => s.id === shopId) || SHOPS[0]);
   refreshCursorState();
 }
+
 
 function setQuestOpen(open) {
   if (open && (inActiveDuel || duelModal.isOpen() || isSpectating)) return;
@@ -3050,56 +3059,13 @@ else { setClassMenuOpen(false); setAuthOpen(true); updateLobbyStatus(); }
 accountUI.initGoogle(0);
 
 let lastTime = performance.now();
-function loop(nowMs) {
-  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTime) / 1000));
-  lastTime = nowMs;
-  update(dt);
-  render(nowMs, dt);
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);
-
 // blacksmith-key-hook
-const __blacksmithCtrl = createBlacksmithController({
-  getState: () => ({
-    player: typeof player !== 'undefined' ? player : null,
-    inventory: typeof inventory !== 'undefined' ? inventory : (typeof player !== 'undefined' ? player.inventory : []),
-    coins: typeof coins !== 'undefined' ? coins : (typeof player !== 'undefined' ? player.coins : 0),
-    setCoins: (v) => {
-      if (typeof coins !== 'undefined') { try { coins = v; } catch {} }
-      if (typeof player !== 'undefined' && player) player.coins = v;
-    },
-  }),
-  sendWs: (msg) => {
-    try {
-      if (typeof ws !== 'undefined' && ws && ws.readyState === 1) ws.send(JSON.stringify(msg));
-      else if (typeof sendWs === 'function') sendWs(msg);
-    } catch {}
-  },
-  onPopup: (x, y, text, color) => {
-    if (typeof damagePopups !== 'undefined' && Array.isArray(damagePopups)) {
-      damagePopups.push({ x, y, text, color, life: 1.4, maxLife: 1.4 });
-    }
-  },
-});
-
-window.__rpgBlacksmith = __blacksmithCtrl;
-window.__drawBlacksmith25DShop = drawBlacksmith25DShop;
-
+window.__rpgBlacksmith = blacksmith;
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && __blacksmithCtrl.isOpen()) {
+  if (e.key === 'Escape' && blacksmith.isOpen()) {
     e.preventDefault();
     e.stopImmediatePropagation();
-    __blacksmithCtrl.close();
-    return;
+    blacksmith.close();
+    refreshCursorState();
   }
-  if ((e.key === 'e' || e.key === 'E') && typeof player !== 'undefined' && player) {
-    const cx = BLACKSMITH_SHOP.x + BLACKSMITH_SHOP.w / 2;
-    const cy = BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h / 2;
-    if (Math.hypot((player.x || 0) + 16 - cx, (player.y || 0) + 20 - cy) <= 105) {
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      __blacksmithCtrl.open();
-    }
-  }
-}, true);
+});
