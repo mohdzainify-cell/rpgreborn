@@ -3059,6 +3059,16 @@ else { setClassMenuOpen(false); setAuthOpen(true); updateLobbyStatus(); }
 accountUI.initGoogle(0);
 
 let lastTime = performance.now();
+function loop(nowMs) {
+  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTime) / 1000));
+  lastTime = nowMs;
+  update(dt);
+  render(nowMs, dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+
 // blacksmith-key-hook
 window.__rpgBlacksmith = blacksmith;
 window.addEventListener('keydown', (e) => {
