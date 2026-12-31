@@ -2,10 +2,6 @@ import { ITEM_DEFS, PLAZA_FOUNTAIN, rectContains } from './gameData.js';
 import { createFountainUIController } from './fountainUI.js';
 import { FOUNTAIN_MOSAIC_RADIUS, getSafeTownBenches } from './worldRender/safeTown.js';
 
-/**
- * Builds the buy_item payload with itemMeta so the v13.1 server
- * recognizes every single item in Weapon, Armor, and Potion shops.
- */
 export function buildShopBuyPayload(itemId) {
   const def = ITEM_DEFS[itemId];
   if (!def) return { type: 'buy_item', itemId };
@@ -35,7 +31,7 @@ export function createSafeTownController({
   onStateChanged,
 }) {
   let sitting = false;
-  let sittingBenchId = null;
+  let sittingBench = null;
   const tossedCoins = [];
 
   const fountainUI = createFountainUIController({
@@ -53,7 +49,7 @@ export function createSafeTownController({
     const cx = player.x + 16;
     const cy = player.y + 20;
     for (const b of getSafeTownBenches()) {
-      if (rectContains(b.seatHitbox, cx, cy, 2)) return b;
+      if (rectContains(b.seatHitbox, cx, cy, 4)) return b;
     }
     return null;
   }
@@ -63,7 +59,6 @@ export function createSafeTownController({
     const cx = player.x + 16;
     const cy = player.y + 20;
 
-    // Pick closest seat (avoiding a seat already occupied by another sitting player)
     const seats = bench.seats || [];
     let chosen = seats[0];
     let bestScore = Infinity;
@@ -85,25 +80,31 @@ export function createSafeTownController({
     }
     if (!chosen) return false;
 
-    // Position feet cleanly on the bench planks & clear of the backrest collider so unsitting never snags
+    // Snap squarely onto the oak bench seat (clear of the narrow backrest collider)
     player.x = Math.round(chosen.x - 16);
-    player.y = bench.facing === 'down' ? Math.round(bench.y - 28) : Math.round(bench.y - 34);
+    player.y = bench.facing === 'down' ? Math.round(bench.y - 30) : Math.round(bench.y - 34);
     player.vx = 0;
     player.vy = 0;
     player.walkPhase = 0;
     player.facing = chosen.facing || bench.facing || 'down';
 
     sitting = true;
-    sittingBenchId = bench.id;
+    sittingBench = bench;
     onPopup?.(player.x + 16, player.y - 34, 'SITTING (Move to stand)', '#fde68a');
     onStateChanged?.();
     return true;
   }
 
-  function unsit(silent = false) {
+  function unsit(silent = false, player = null) {
     if (!sitting) return false;
+    const bench = sittingBench;
     sitting = false;
-    sittingBenchId = null;
+    sittingBench = null;
+    // Step cleanly off the bench edge so walking away never snags on the backrest hitbox
+    if (player && bench?.exitPos) {
+      player.x = Math.round(bench.exitPos.x - 16);
+      player.y = Math.round(bench.exitPos.y - 20);
+    }
     if (!silent) onStateChanged?.();
     return true;
   }
@@ -116,7 +117,7 @@ export function createSafeTownController({
   function handleServerMessage(msg, nowMs = performance.now()) {
     if (msg.type === 'snapshot' && msg.fountain) {
       fountainUI.updateStats(msg.fountain);
-      return false; // Let main.js continue processing snapshot
+      return false;
     }
 
     if (msg.type === 'fountain_sync') {
@@ -158,7 +159,7 @@ export function createSafeTownController({
 
   return {
     isSitting: () => sitting,
-    getSittingBenchId: () => sittingBenchId,
+    getSittingBenchId: () => sittingBench?.id || null,
     isFountainOpen: () => fountainUI.isOpen(),
     closeFountain: () => fountainUI.close(),
     openFountainLedger,

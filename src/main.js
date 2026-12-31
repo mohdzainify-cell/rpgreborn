@@ -2924,7 +2924,7 @@ function update(dt) {
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0), dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
   if (safeTown.isSitting()) {
     if (dx !== 0 || dy !== 0) {
-      safeTown.unsit(false);
+      safeTown.unsit(false, player);
     } else {
       player.vx = 0;
       player.vy = 0;

@@ -4,7 +4,6 @@ import {
   DUEL_BOX,
   PLAZA_FOUNTAIN,
   SAFE_ZONE,
-  TOWN_COURTYARD,
 } from '../gameData.js';
 import { hash2D, px } from '../renderWorldObjects.js';
 import {
@@ -14,106 +13,104 @@ import {
   drawGrandWaterFountain,
   drawTossedCoinsArc,
 } from './fountainArt.js';
-import { drawLanternLight } from './lighting.js';
+import { drawLanternLight, drawScatteredLight } from './lighting.js';
 
 export { FOUNTAIN_MOSAIC_RADIUS };
 
-const CX = PLAZA_FOUNTAIN.x;
-const CY = PLAZA_FOUNTAIN.y;
-const TC = TOWN_COURTYARD;
+const CX = PLAZA_FOUNTAIN.x; // 7358
+const CY = PLAZA_FOUNTAIN.y; // 5012
 
-// Expanded cobblestone plaza that cleanly encloses all 3 shops, Elder Aldric, benches & mosaic
-const PLAZA = (() => {
-  const left = Math.max(SAFE_ZONE.x + 24, DUEL_BOX.x + DUEL_BOX.w + 16);
-  const right = Math.min(SAFE_ZONE.x + SAFE_ZONE.w - 28, TC.x + TC.w + 112);
-  const top = Math.max(SAFE_ZONE.y + 28, TC.y - 96);
-  const bottom = Math.min(SAFE_ZONE.y + SAFE_ZONE.h - 28, TC.y + TC.h + 96);
-  return {
-    x: Math.round(left),
-    y: Math.round(top),
-    w: Math.round(right - left),
-    h: Math.round(bottom - top),
-  };
-})();
+// Perfectly centered 640x532 cobblestone plaza around the Grand Fountain (clear of the brown N-S road at x=7000)
+const PLAZA = {
+  x: Math.round(CX - 320), // 7038
+  y: Math.round(CY - 266), // 4746
+  w: 640,
+  h: 532,
+};
 
 const PX0 = PLAZA.x;
 const PY0 = PLAZA.y;
 const PX1 = PLAZA.x + PLAZA.w;
 const PY1 = PLAZA.y + PLAZA.h;
 
-// Cached render state so restored renderer.js calls work even with 2-arg signatures
 let lastRenderState = null;
 
-// --- All Safe Town Props with Solid Hitboxes & Neatly Aligned Architectural Placement ---
+// --- Safe Town Props with Solid Hitboxes & Clear Non-Overlapping Layout ---
 const SAFE_TOWN_PROPS = [
-  // 4 Large Ornate Park Benches flanking the mosaic plaza (86px wide, 2 seats each)
+  // Top 2 Large Park Benches — Facing DOWN (toward the player / camera)
   {
     id: 'bench_nw',
     kind: 'bench',
     facing: 'down',
-    x: CX - 234,
-    y: CY - 104,
-    sortY: CY - 92,
-    collider: { x: CX - 276, y: CY - 122, w: 84, h: 11 },
-    seatHitbox: { x: CX - 280, y: CY - 118, w: 92, h: 42 },
+    x: CX - 242,
+    y: CY - 102,
+    sortY: CY - 94,
+    collider: { x: CX - 284, y: CY - 122, w: 84, h: 9 },
+    seatHitbox: { x: CX - 296, y: CY - 130, w: 108, h: 66 },
     seats: [
-      { x: CX - 254, y: CY - 118, facing: 'down' },
-      { x: CX - 214, y: CY - 118, facing: 'down' },
+      { x: CX - 262, y: CY - 102, facing: 'down' },
+      { x: CX - 222, y: CY - 102, facing: 'down' },
     ],
+    exitPos: { x: CX - 242, y: CY - 70 },
   },
   {
     id: 'bench_ne',
     kind: 'bench',
     facing: 'down',
-    x: CX + 234,
-    y: CY - 104,
-    sortY: CY - 92,
-    collider: { x: CX + 192, y: CY - 122, w: 84, h: 11 },
-    seatHitbox: { x: CX + 188, y: CY - 118, w: 92, h: 42 },
+    x: CX + 242,
+    y: CY - 102,
+    sortY: CY - 94,
+    collider: { x: CX + 200, y: CY - 122, w: 84, h: 9 },
+    seatHitbox: { x: CX + 188, y: CY - 130, w: 108, h: 66 },
     seats: [
-      { x: CX + 214, y: CY - 118, facing: 'down' },
-      { x: CX + 254, y: CY - 118, facing: 'down' },
+      { x: CX + 222, y: CY - 102, facing: 'down' },
+      { x: CX + 262, y: CY - 102, facing: 'down' },
     ],
+    exitPos: { x: CX + 242, y: CY - 70 },
   },
+
+  // Bottom 2 Large Park Benches — Facing UP (clear of Elder Aldric & Armoury)
   {
     id: 'bench_sw',
     kind: 'bench',
     facing: 'up',
-    x: CX - 234,
-    y: CY + 104,
-    sortY: CY + 116,
-    collider: { x: CX - 276, y: CY + 108, w: 84, h: 11 },
-    seatHitbox: { x: CX - 280, y: CY + 78, w: 92, h: 42 },
+    x: CX - 108,
+    y: CY + 206,
+    sortY: CY + 216,
+    collider: { x: CX - 150, y: CY + 210, w: 84, h: 9 },
+    seatHitbox: { x: CX - 162, y: CY + 174, w: 108, h: 66 },
     seats: [
-      { x: CX - 254, y: CY + 82, facing: 'up' },
-      { x: CX - 214, y: CY + 82, facing: 'up' },
+      { x: CX - 128, y: CY + 196, facing: 'up' },
+      { x: CX - 88, y: CY + 196, facing: 'up' },
     ],
+    exitPos: { x: CX - 108, y: CY + 174 },
   },
   {
     id: 'bench_se',
     kind: 'bench',
     facing: 'up',
-    x: CX + 234,
-    y: CY + 104,
-    sortY: CY + 116,
-    collider: { x: CX + 192, y: CY + 108, w: 84, h: 11 },
-    seatHitbox: { x: CX + 188, y: CY + 78, w: 92, h: 42 },
+    x: CX + 246,
+    y: CY + 96,
+    sortY: CY + 106,
+    collider: { x: CX + 204, y: CY + 100, w: 84, h: 9 },
+    seatHitbox: { x: CX + 192, y: CY + 64, w: 108, h: 66 },
     seats: [
-      { x: CX + 214, y: CY + 82, facing: 'up' },
-      { x: CX + 254, y: CY + 82, facing: 'up' },
+      { x: CX + 226, y: CY + 86, facing: 'up' },
+      { x: CX + 266, y: CY + 86, facing: 'up' },
     ],
+    exitPos: { x: CX + 246, y: CY + 66 },
   },
 
-  // 8 Wrought-Iron Streetlamps: 4 Plaza Corners + 4 West/East Avenue Gateways (zero scattered inner lamps)
+  // 8 Symmetrical Streetlamps (4 Plaza Corners + 4 West/East Avenue Entrances)
   ...[
     [PX0 + 22, PY0 + 26],
     [PX1 - 22, PY0 + 26],
     [PX0 + 22, PY1 - 22],
     [PX1 - 22, PY1 - 22],
-    [PX0 + 18, CY - 58],
-    [PX0 + 18, CY + 58],
-    [PX1 - 18, CY - 58],
-    [PX1 - 18, CY + 58],
+    [PX0 + 18, CY - 54],
+    [PX0 + 18, CY + 54],
+    [PX1 - 18, CY - 54],
+    [PX1 - 18, CY + 54],
   ].map(([lx, ly], idx) => ({
     id: `lamp_${idx}`,
     kind: 'lamp',
@@ -123,12 +120,12 @@ const SAFE_TOWN_PROPS = [
     collider: { x: lx - 8, y: ly - 4, w: 16, h: 14 },
   })),
 
-  // 4 Carved Stone Flower Planters neatly lining the West & East plaza borders
+  // 4 Stone Flower Planters lining the far West & East plaza edges
   ...[
-    [PX0 + 28, CY - 144],
-    [PX0 + 28, CY + 144],
-    [PX1 - 28, CY - 144],
-    [PX1 - 28, CY + 144],
+    [PX0 + 26, CY - 154],
+    [PX0 + 26, CY + 178],
+    [PX1 - 26, CY - 154],
+    [PX1 - 26, CY + 178],
   ].map(([fx, fy], idx) => ({
     id: `planter_${idx}`,
     kind: 'planter',
@@ -138,11 +135,11 @@ const SAFE_TOWN_PROPS = [
     collider: { x: fx - 22, y: fy - 12, w: 44, h: 26 },
   })),
 
-  // 4 Trimmed Perimeter Hedges along the top & bottom cobblestone curbs (clear of all shops & Elder Aldric)
+  // 4 Trimmed Perimeter Hedges along North & South plaza curbs (clear of shops & quest board)
   ...[
-    [PX0 + 112, PY0 + 18],
-    [CX - 86, PY0 + 18],
-    [CX - 86, PY1 - 18],
+    [PX0 + 98, PY0 + 18],
+    [PX0 + 196, PY0 + 18],
+    [PX0 + 114, PY1 - 18],
     [PX1 - 92, PY1 - 18],
   ].map(([hx, hy], idx) => ({
     id: `hedge_${idx}`,
@@ -153,32 +150,32 @@ const SAFE_TOWN_PROPS = [
     collider: { x: hx - 30, y: hy - 10, w: 60, h: 20 },
   })),
 
-  // 2 Merchant Supply Crate & Barrel Clusters tucked cleanly along the far East plaza edge
+  // 2 Merchant Barrel & Supply Crate Clusters tucked on the far East edge
   {
     id: 'crates_ne',
     kind: 'crates',
-    x: PX1 - 38,
-    y: PY0 + 82,
-    sortY: PY0 + 96,
-    collider: { x: PX1 - 60, y: PY0 + 68, w: 44, h: 28 },
+    x: PX1 - 36,
+    y: PY0 + 76,
+    sortY: PY0 + 90,
+    collider: { x: PX1 - 58, y: PY0 + 62, w: 44, h: 28 },
   },
   {
     id: 'crates_se',
     kind: 'crates',
-    x: PX1 - 38,
-    y: PY1 - 82,
-    sortY: PY1 - 68,
-    collider: { x: PX1 - 60, y: PY1 - 96, w: 44, h: 28 },
+    x: PX1 - 36,
+    y: PY1 - 76,
+    sortY: PY1 - 62,
+    collider: { x: PX1 - 58, y: PY1 - 90, w: 44, h: 28 },
   },
 
-  // Town Notice Board in the open NW plaza space
+  // Town Notice Board in open NW plaza corner
   {
     id: 'notice_board',
     kind: 'notice_board',
     x: PX0 + 92,
-    y: PY0 + 62,
-    sortY: PY0 + 76,
-    collider: { x: PX0 + 70, y: PY0 + 54, w: 44, h: 20 },
+    y: PY0 + 64,
+    sortY: PY0 + 78,
+    collider: { x: PX0 + 70, y: PY0 + 56, w: 44, h: 20 },
   },
 ];
 
@@ -207,6 +204,139 @@ export function getSafeTownYProps(
   return out;
 }
 
+function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
+  const ar = ARENA_ZONE;
+  if (ar.x + ar.w < minX - 24 || ar.x > maxX + 24 || ar.y + ar.h < minY - 24 || ar.y > maxY + 24) return;
+
+  // Outer carved stone colosseum foundation & wall
+  px(c, ar.x - 8, ar.y - 8, ar.w + 16, ar.h + 16, 'rgba(0, 0, 0, 0.36)');
+  px(c, ar.x - 4, ar.y - 4, ar.w + 8, ar.h + 8, '#1e293b');
+  px(c, ar.x, ar.y, ar.w, ar.h, '#475569');
+  px(c, ar.x + 4, ar.y + 4, ar.w - 8, ar.h - 8, '#64748b');
+
+  // Inner dark timber combat railing
+  px(c, ar.x + 14, ar.y + 14, ar.w - 28, ar.h - 28, '#29170a');
+  px(c, ar.x + 18, ar.y + 18, ar.w - 36, ar.h - 36, '#78350f');
+
+  // Textured Colosseum Sand Combat Floor
+  const sx0 = ar.x + 22;
+  const sy0 = ar.y + 22;
+  const sw = ar.w - 44;
+  const sh = ar.h - 44;
+  px(c, sx0, sy0, sw, sh, '#c89b5e');
+  px(c, sx0 + 4, sy0 + 4, sw - 8, sh - 8, '#d4a96a');
+
+  const tx0 = Math.max(sx0, Math.floor(minX / 48) * 48);
+  const ty0 = Math.max(sy0, Math.floor(minY / 48) * 48);
+  const tx1 = Math.min(sx0 + sw, Math.ceil(maxX / 48) * 48);
+  const ty1 = Math.min(sy0 + sh, Math.ceil(maxY / 48) * 48);
+  for (let ty = ty0; ty < ty1; ty += 48) {
+    for (let tx = tx0; tx < tx1; tx += 48) {
+      const h = hash2D(tx * 0.13, ty * 0.17);
+      if (h > 0.55) px(c, tx + 6, ty + 8, 22, 10, '#c29252');
+      else if (h < 0.28) px(c, tx + 14, ty + 20, 14, 6, '#dfb97e');
+    }
+  }
+
+  // Painted Duel Ring, Center Line & Fighter Start Pads
+  const acx = ar.x + ar.w / 2;
+  const acy = ar.y + ar.h / 2;
+  c.save();
+  c.strokeStyle = 'rgba(120, 53, 15, 0.55)';
+  c.lineWidth = 4;
+  c.beginPath();
+  c.arc(acx, acy, 128, 0, Math.PI * 2);
+  c.stroke();
+
+  c.strokeStyle = 'rgba(254, 240, 138, 0.5)';
+  c.lineWidth = 2;
+  c.beginPath();
+  c.arc(acx, acy, 118, 0, Math.PI * 2);
+  c.stroke();
+  c.beginPath();
+  c.moveTo(acx, sy0 + 8);
+  c.lineTo(acx, sy0 + sh - 8);
+  c.stroke();
+
+  // P1 (West) & P2 (East) Starting Circles
+  c.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+  c.beginPath();
+  c.arc(ar.x + 116, acy, 26, 0, Math.PI * 2);
+  c.stroke();
+  c.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+  c.beginPath();
+  c.arc(ar.x + ar.w - 116, acy, 26, 0, Math.PI * 2);
+  c.stroke();
+  c.restore();
+
+  // Stone Gate Arch on East Wall facing Duel Queue Box
+  px(c, ar.x + ar.w - 22, acy - 44, 26, 88, '#334155');
+  px(c, ar.x + ar.w - 18, acy - 36, 18, 72, '#92400e');
+  px(c, ar.x + ar.w - 14, acy - 36, 10, 72, '#78350f');
+
+  // 4 Corner Arena Braziers with Non-Circular Volumetric Flame Scatter
+  const braziers = [
+    [ar.x + 12, ar.y + 12],
+    [ar.x + ar.w - 12, ar.y + 12],
+    [ar.x + 12, ar.y + ar.h - 12],
+    [ar.x + ar.w - 12, ar.y + ar.h - 12],
+  ];
+  for (const [bx, by] of braziers) {
+    px(c, bx - 9, by - 9, 18, 18, '#1e293b');
+    px(c, bx - 6, by - 6, 12, 12, '#475569');
+    px(c, bx - 4, by - 5, 8, 8, '#f97316');
+    px(c, bx - 2, by - 4, 4, 5, Math.sin(timeSec * 11 + bx) > 0 ? '#fef08a' : '#ffffff');
+    drawScatteredLight(c, bx, by - 2, 54, '#f97316', { intensity: 0.34, flicker: 0.08, timeSec, motes: 2 });
+  }
+}
+
+function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
+  const sz = SAFE_ZONE;
+  const roadX = 7000; // Real Mainland N-S brown road center
+  const roadY = 5000; // Real Mainland E-W brown road center
+  const gateHalf = 66;
+
+  const drawWallH = (x0, x1, y) => {
+    if (x1 < minX || x0 > maxX || y + 16 < minY || y - 16 > maxY || x1 <= x0) return;
+    px(c, x0, y - 4, x1 - x0, 10, '#1e293b');
+    px(c, x0, y - 2, x1 - x0, 6, '#64748b');
+    px(c, x0, y - 2, x1 - x0, 2, '#94a3b8');
+    for (let x = x0; x <= x1; x += 48) {
+      px(c, x - 4, y - 7, 8, 14, '#334155');
+      px(c, x - 3, y - 6, 6, 4, '#cbd5e1');
+    }
+  };
+
+  const drawWallV = (x, y0, y1) => {
+    if (x + 16 < minX || x - 16 > maxX || y1 < minY || y0 > maxY || y1 <= y0) return;
+    px(c, x - 4, y0, 10, y1 - y0, '#1e293b');
+    px(c, x - 2, y0, 6, y1 - y0, '#64748b');
+    for (let y = y0; y <= y1; y += 48) {
+      px(c, x - 5, y - 4, 10, 8, '#334155');
+      px(c, x - 4, y - 3, 8, 3, '#cbd5e1');
+    }
+  };
+
+  // North & South Walls with openings at x = 7000
+  drawWallH(sz.x, roadX - gateHalf, sz.y);
+  drawWallH(roadX + gateHalf, sz.x + sz.w, sz.y);
+  drawWallH(sz.x, roadX - gateHalf, sz.y + sz.h);
+  drawWallH(roadX + gateHalf, sz.x + sz.w, sz.y + sz.h);
+
+  // West & East Walls with openings at y = 5000
+  drawWallV(sz.x, sz.y, roadY - gateHalf);
+  drawWallV(sz.x, roadY + gateHalf, sz.y + sz.h);
+  drawWallV(sz.x + sz.w, sz.y, roadY - gateHalf);
+  drawWallV(sz.x + sz.w, roadY + gateHalf, sz.y + sz.h);
+
+  // Sanctuary subtle green boundary glow line
+  c.save();
+  c.strokeStyle = 'rgba(74, 222, 128, 0.25)';
+  c.lineWidth = 2;
+  c.strokeRect(sz.x + 2, sz.y + 2, sz.w - 4, sz.h - 4);
+  c.restore();
+}
+
 export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybeTime) {
   const state = typeof stateOrTime === 'object' && stateOrTime !== null ? stateOrTime : lastRenderState || {};
   const timeSec =
@@ -220,43 +350,43 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
   const sz = SAFE_ZONE;
   if (sz.x + sz.w < minX - 40 || sz.x > maxX + 40 || sz.y + sz.h < minY - 40 || sz.y > maxY + 40) return;
 
-  // NOTE: Do NOT paint a flat green fill over SAFE_ZONE — let wilderness.js's rich pixel-art grass show through!
+  // 1. Safe Town Perimeter Walls (leaving real brown roads unobstructed)
+  drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
 
-  // 1. Stone Town Avenues connecting Safe Town gates into the Expanded Cobblestone Plaza
-  px(c, sz.x, CY - 42, sz.w, 84, '#334155');
-  px(c, sz.x, CY - 36, sz.w, 72, '#64748b');
-  px(c, CX - 42, sz.y, 84, sz.h, '#334155');
-  px(c, CX - 36, sz.y, 72, sz.h, '#64748b');
+  // 2. Restored Detailed Colosseum Duel Arena
+  drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec);
 
-  // 2. Expanded Chiseled Cobblestone Plaza Slab (enclosing shops, Elder Aldric, benches & fountain)
-  px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.35)');
-  px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#334155');
-  px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#94a3b8');
-  px(c, PLAZA.x, PLAZA.y, PLAZA.w, PLAZA.h, '#6f7a88');
+  // 3. Centered Chiseled Cobblestone Plaza (perfectly symmetric around Grand Fountain)
+  if (PLAZA.x + PLAZA.w >= minX - 16 && PLAZA.x <= maxX + 16 && PLAZA.y + PLAZA.h >= minY - 16 && PLAZA.y <= maxY + 16) {
+    px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.34)');
+    px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#334155');
+    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#94a3b8');
+    px(c, PLAZA.x, PLAZA.y, PLAZA.w, PLAZA.h, '#6f7a88');
 
-  const tile = 32;
-  const cx0 = Math.max(PLAZA.x, Math.floor(minX / tile) * tile);
-  const cy0 = Math.max(PLAZA.y, Math.floor(minY / tile) * tile);
-  const cx1 = Math.min(PLAZA.x + PLAZA.w, Math.ceil(maxX / tile) * tile);
-  const cy1 = Math.min(PLAZA.y + PLAZA.h, Math.ceil(maxY / tile) * tile);
-  for (let py = cy0; py < cy1; py += tile) {
-    const rowShift = ((Math.floor(py / tile) % 2) * tile) / 2;
-    for (let pxPos = cx0 - tile; pxPos < cx1; pxPos += tile) {
-      const tx = Math.max(PLAZA.x + 2, pxPos + rowShift);
-      const txEnd = Math.min(PLAZA.x + PLAZA.w - 2, pxPos + rowShift + tile - 2);
-      const tyEnd = Math.min(PLAZA.y + PLAZA.h - 2, py + tile - 2);
-      const tw = txEnd - tx;
-      const th = tyEnd - (py + 2);
-      if (tw <= 2 || th <= 2) continue;
-      const h = hash2D(tx * 0.21, py * 0.17);
-      const tileCol = h > 0.7 ? '#8e9aa9' : h > 0.36 ? '#808d9d' : '#737f8f';
-      px(c, tx, py + 2, tw, th, tileCol);
-      px(c, tx, py + 2, tw, 2, 'rgba(255, 255, 255, 0.14)');
-      px(c, tx, py + th, tw, 2, 'rgba(15, 23, 42, 0.20)');
+    const tile = 32;
+    const cx0 = Math.max(PLAZA.x, Math.floor(minX / tile) * tile);
+    const cy0 = Math.max(PLAZA.y, Math.floor(minY / tile) * tile);
+    const cx1 = Math.min(PLAZA.x + PLAZA.w, Math.ceil(maxX / tile) * tile);
+    const cy1 = Math.min(PLAZA.y + PLAZA.h, Math.ceil(maxY / tile) * tile);
+    for (let py = cy0; py < cy1; py += tile) {
+      const rowShift = ((Math.floor(py / tile) % 2) * tile) / 2;
+      for (let pxPos = cx0 - tile; pxPos < cx1; pxPos += tile) {
+        const tx = Math.max(PLAZA.x + 2, pxPos + rowShift);
+        const txEnd = Math.min(PLAZA.x + PLAZA.w - 2, pxPos + rowShift + tile - 2);
+        const tyEnd = Math.min(PLAZA.y + PLAZA.h - 2, py + tile - 2);
+        const tw = txEnd - tx;
+        const th = tyEnd - (py + 2);
+        if (tw <= 2 || th <= 2) continue;
+        const h = hash2D(tx * 0.21, py * 0.17);
+        const tileCol = h > 0.7 ? '#8e9aa9' : h > 0.36 ? '#808d9d' : '#737f8f';
+        px(c, tx, py + 2, tw, th, tileCol);
+        px(c, tx, py + 2, tw, 2, 'rgba(255, 255, 255, 0.14)');
+        px(c, tx, py + th, tw, 2, 'rgba(15, 23, 42, 0.20)');
+      }
     }
   }
 
-  // 3. Concentric Stone Mosaic Tile Plaza beneath the Grand Fountain
+  // 4. Concentric Stone Mosaic Tile Plaza beneath the Grand Fountain
   drawFountainMosaicPlaza(c, minX, minY, maxX, maxY);
 
   if (state.inFountainCircle) {
@@ -270,21 +400,23 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
     c.restore();
   }
 
-  // 4. Duel Queue Box
+  // 5. Duel Queue Pad
   const db = DUEL_BOX;
   if (db.x + db.w >= minX && db.x <= maxX && db.y + db.h >= minY && db.y <= maxY) {
-    px(c, db.x - 3, db.y - 3, db.w + 6, db.h + 6, '#0f172a');
+    px(c, db.x - 4, db.y - 4, db.w + 8, db.h + 8, '#0f172a');
     px(c, db.x, db.y, db.w, db.h, state.inDuelBox ? '#14532d' : '#1e293b');
+    px(c, db.x + 6, db.y + 6, db.w - 12, db.h - 12, state.inDuelBox ? '#166534' : '#263449');
     c.strokeStyle = state.arenaBusy ? '#38bdf8' : '#facc15';
     c.lineWidth = 2;
     c.strokeRect(db.x + 2, db.y + 2, db.w - 4, db.h - 4);
   }
 
-  // 5. AFK Reward Box
+  // 6. AFK Coin Rewards Pad
   const af = AFK_ZONE;
   if (af.x + af.w >= minX && af.x <= maxX && af.y + af.h >= minY && af.y <= maxY) {
-    px(c, af.x - 3, af.y - 3, af.w + 6, af.h + 6, '#0f172a');
+    px(c, af.x - 4, af.y - 4, af.w + 8, af.h + 8, '#0f172a');
     px(c, af.x, af.y, af.w, af.h, state.inAfkZone ? '#422006' : '#1e293b');
+    px(c, af.x + 6, af.y + 6, af.w - 12, af.h - 12, state.inAfkZone ? '#713f12' : '#293548');
     c.strokeStyle = '#facc15';
     c.lineWidth = 2;
     c.strokeRect(af.x + 2, af.y + 2, af.w - 4, af.h - 4);
@@ -294,13 +426,6 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
       px(c, af.x + 6, af.y + af.h - 12, fillW, 6, '#facc15');
     }
   }
-
-  // 6. Safe Zone Sanctuary Border Trim
-  c.save();
-  c.strokeStyle = 'rgba(74, 222, 128, 0.34)';
-  c.lineWidth = 3;
-  c.strokeRect(sz.x + 2, sz.y + 2, sz.w - 4, sz.h - 4);
-  c.restore();
 }
 
 export function drawSafeTownFountain(c, arg1, arg2) {
@@ -350,48 +475,82 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     const isNear = activeBenchId === prop.id;
     const facingDown = prop.facing === 'down';
 
-    px(c, x - 44, y + 11, 88, 10, 'rgba(0, 0, 0, 0.32)');
+    // Subtle sit highlight when standing inside bench hitbox
     if (isNear) {
       c.save();
-      c.strokeStyle = 'rgba(250, 204, 21, 0.65)';
+      c.strokeStyle = 'rgba(250, 204, 21, 0.72)';
       c.lineWidth = 1.5;
       c.setLineDash([4, 3]);
       c.strokeRect(prop.seatHitbox.x, prop.seatHitbox.y, prop.seatHitbox.w, prop.seatHitbox.h);
       c.restore();
     }
 
-    for (const lx of [x - 40, x - 4, x + 32]) {
-      px(c, lx, y + 4, 8, 12, '#334155');
-      px(c, lx + 1, y + 4, 6, 10, '#64748b');
-      px(c, lx + 1, y + 4, 6, 2, '#94a3b8');
-    }
+    if (facingDown) {
+      // --- FRONT-FACING BENCH (Top 2 benches clearly facing us!) ---
+      px(c, x - 44, y + 11, 88, 9, 'rgba(0, 0, 0, 0.34)');
 
-    const seatTop = facingDown ? y - 4 : y - 10;
-    px(c, x - 43, seatTop - 1, 86, 17, '#29170a');
-    px(c, x - 41, seatTop, 82, 4, '#92400e');
-    px(c, x - 41, seatTop, 82, 1, '#d97706');
-    px(c, x - 41, seatTop + 5, 82, 4, '#78350f');
-    px(c, x - 41, seatTop + 5, 82, 1, '#b45309');
-    px(c, x - 41, seatTop + 10, 82, 4, '#6b2f0c');
-    for (const bx of [x - 36, x, x + 36]) {
-      px(c, bx - 1, seatTop + 1, 2, 2, '#1e293b');
-      px(c, bx - 1, seatTop + 11, 2, 2, '#1e293b');
-    }
+      // 1. Tall Backrest Behind (slightly recessed dark shadow at bottom where it meets seat)
+      px(c, x - 43, y - 22, 86, 15, '#1c1008');
+      px(c, x - 41, y - 21, 82, 5, '#b45309');
+      px(c, x - 41, y - 21, 82, 1, '#fbbf24');
+      px(c, x - 41, y - 14, 82, 5, '#92400e');
+      px(c, x - 41, y - 14, 82, 1, '#d97706');
+      // Vertical iron backrest posts
+      for (const sx of [x - 35, x - 12, x + 12, x + 35]) {
+        px(c, sx - 1, y - 22, 3, 15, '#334155');
+        px(c, sx, y - 21, 1, 13, '#94a3b8');
+      }
 
-    const backY = facingDown ? y - 18 : y + 5;
-    px(c, x - 43, backY, 86, 13, '#1c1008');
-    px(c, x - 41, backY + 1, 82, 4, '#b45309');
-    px(c, x - 41, backY + 1, 82, 1, '#f59e0b');
-    px(c, x - 41, backY + 7, 82, 4, '#92400e');
-    for (const sx of [x - 34, x - 12, x + 12, x + 34]) {
-      px(c, sx - 1, backY, 3, 13, '#334155');
-      px(c, sx, backY + 1, 1, 11, '#94a3b8');
-    }
+      // 2. Wide Open Forward-Facing Oak Seat (bright lit seat surface + front apron edge)
+      px(c, x - 44, y - 7, 88, 16, '#29170a');
+      px(c, x - 42, y - 6, 84, 5, '#d97706');
+      px(c, x - 42, y - 6, 84, 1, '#fde68a');
+      px(c, x - 42, y, 84, 5, '#b45309');
+      px(c, x - 42, y, 84, 1, '#f59e0b');
+      // Thick front wooden lip facing the camera
+      px(c, x - 42, y + 5, 84, 3, '#78350f');
 
-    px(c, x - 44, seatTop - 4, 5, 18, '#1e293b');
-    px(c, x - 43, seatTop - 3, 3, 14, '#64748b');
-    px(c, x + 39, seatTop - 4, 5, 18, '#1e293b');
-    px(c, x + 40, seatTop - 3, 3, 14, '#64748b');
+      // 3. Stone Legs clearly visible beneath the front lip
+      for (const lx of [x - 39, x - 4, x + 31]) {
+        px(c, lx, y + 8, 8, 8, '#1e293b');
+        px(c, lx + 1, y + 8, 6, 6, '#64748b');
+        px(c, lx + 1, y + 8, 6, 2, '#cbd5e1');
+      }
+
+      // 4. Curved Iron Armrests framing left & right ends
+      px(c, x - 45, y - 11, 5, 19, '#1e293b');
+      px(c, x - 44, y - 10, 3, 15, '#94a3b8');
+      px(c, x + 40, y - 11, 5, 19, '#1e293b');
+      px(c, x + 41, y - 10, 3, 15, '#94a3b8');
+    } else {
+      // --- REAR-FACING BENCH (Bottom 2 benches facing UP toward the fountain) ---
+      px(c, x - 44, y + 11, 88, 10, 'rgba(0, 0, 0, 0.32)');
+      for (const lx of [x - 40, x - 4, x + 32]) {
+        px(c, lx, y + 4, 8, 12, '#334155');
+        px(c, lx + 1, y + 4, 6, 10, '#64748b');
+        px(c, lx + 1, y + 4, 6, 2, '#94a3b8');
+      }
+      const seatTop = y - 10;
+      px(c, x - 43, seatTop - 1, 86, 17, '#29170a');
+      px(c, x - 41, seatTop, 82, 4, '#92400e');
+      px(c, x - 41, seatTop, 82, 1, '#d97706');
+      px(c, x - 41, seatTop + 5, 82, 4, '#78350f');
+      px(c, x - 41, seatTop + 5, 82, 1, '#b45309');
+      px(c, x - 41, seatTop + 10, 82, 4, '#6b2f0c');
+      const backY = y + 5;
+      px(c, x - 43, backY, 86, 13, '#1c1008');
+      px(c, x - 41, backY + 1, 82, 4, '#b45309');
+      px(c, x - 41, backY + 1, 82, 1, '#f59e0b');
+      px(c, x - 41, backY + 7, 82, 4, '#92400e');
+      for (const sx of [x - 34, x - 12, x + 12, x + 34]) {
+        px(c, sx - 1, backY, 3, 13, '#334155');
+        px(c, sx, backY + 1, 1, 11, '#94a3b8');
+      }
+      px(c, x - 44, seatTop - 4, 5, 18, '#1e293b');
+      px(c, x - 43, seatTop - 3, 3, 14, '#64748b');
+      px(c, x + 39, seatTop - 4, 5, 18, '#1e293b');
+      px(c, x + 40, seatTop - 3, 3, 14, '#64748b');
+    }
   } else if (prop.kind === 'lamp') {
     px(c, x - 10, y + 6, 20, 7, 'rgba(0, 0, 0, 0.35)');
     px(c, x - 7, y - 2, 14, 11, '#1e293b');
