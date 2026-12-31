@@ -44,6 +44,7 @@ const DECOR_SHOP = {
 };
 
 let lastRenderState = null;
+let plazaCobbleCache = null;
 
 // --- Safe Town Props (Solid Hitboxes, Clear of Shop Mats & Symmetrical) ---
 const SAFE_TOWN_PROPS = [
@@ -221,6 +222,89 @@ export function getSafeTownYProps(
     out.push({ kind: 'decor_shop', sortY: DECOR_SHOP.y + DECOR_SHOP.h, data: DECOR_SHOP });
   }
   return out;
+}
+
+function ensurePlazaCobbleCanvas() {
+  if (plazaCobbleCache) return plazaCobbleCache;
+
+  const size = 192;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const c = off.getContext('2d');
+
+  // Dark mortar & soil bed matching the reference photo seams
+  c.fillStyle = '#36322f';
+  c.fillRect(0, 0, size, size);
+
+  const palette = [
+    '#7c7670', '#69645f', '#8c776c', '#9a7e72',
+    '#8f806e', '#595552', '#7a655c', '#a3917d',
+    '#636766', '#857268',
+  ];
+
+  const rows = 12;
+  const cols = 12;
+  const cellW = size / cols;
+  const cellH = size / rows;
+
+  // Draw wrapped across -1..+1 border so tile edges are completely seamless
+  for (let r = 0; r < rows; r += 1) {
+    const rowOffset = (r % 2) * (cellW * 0.5);
+    for (let col = 0; col < cols; col += 1) {
+      const h1 = hash2D(col * 1.73 + r * 0.31, r * 2.19);
+      const h2 = hash2D(col * 3.11, r * 5.07 + col * 0.13);
+      const h3 = hash2D(r * 7.41, col * 2.83);
+
+      const baseCol = palette[Math.floor(h1 * palette.length) % palette.length];
+      const rx = cellW * (0.44 + h2 * 0.14);
+      const ry = cellH * (0.38 + h3 * 0.14);
+      const rot = (h2 - 0.5) * 0.45;
+
+      for (const ox of [-size, 0, size]) {
+        for (const oy of [-size, 0, size]) {
+          const cx = col * cellW + rowOffset + cellW * 0.5 + (h3 - 0.5) * 3 + ox;
+          const cy = r * cellH + cellH * 0.5 + (h1 - 0.5) * 2.5 + oy;
+          if (cx + rx < -4 || cx - rx > size + 4 || cy + ry < -4 || cy - ry > size + 4) continue;
+
+          c.save();
+          c.translate(cx, cy);
+          c.rotate(rot);
+
+          // Dark mortar rim
+          c.fillStyle = '#262220';
+          c.beginPath();
+          c.ellipse(0, 0.8, rx + 1.1, ry + 1.1, 0, 0, Math.PI * 2);
+          c.fill();
+
+          // Rounded cobble body
+          c.fillStyle = baseCol;
+          c.beginPath();
+          c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+          c.fill();
+
+          // Top-left sunlit highlight
+          c.fillStyle = 'rgba(235, 224, 212, 0.24)';
+          c.beginPath();
+          c.ellipse(-rx * 0.2, -ry * 0.28, rx * 0.58, ry * 0.36, 0, 0, Math.PI * 2);
+          c.fill();
+
+          c.restore();
+        }
+      }
+    }
+  }
+
+  // Subtle moss & tiny color flecks between stones
+  for (let i = 0; i < 28; i += 1) {
+    const mx = Math.floor(hash2D(i * 4.1, 9.2) * size);
+    const my = Math.floor(hash2D(i * 8.7, 2.4) * size);
+    const kind = i % 9;
+    px(c, mx, my, 2, 2, kind === 0 ? '#d946ef' : kind === 1 ? '#f59e0b' : '#4d6b43');
+  }
+
+  plazaCobbleCache = off;
+  return off;
 }
 
 function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
@@ -428,40 +512,36 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
 
   drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
 
-  // World-locked cobblestone plaza (no camera-relative shifting)
+  // World-locked river-cobble plaza (cached offscreen so it never shifts on camera movement)
   if (PLAZA.x + PLAZA.w >= minX - 16 && PLAZA.x <= maxX + 16 && PLAZA.y + PLAZA.h >= minY - 16 && PLAZA.y <= maxY + 16) {
-    px(c, PLAZA.x - 16, CY - 40, 18, 80, '#475569');
-    px(c, PLAZA.x - 14, CY - 36, 16, 72, '#808d9d');
+    px(c, PLAZA.x - 16, CY - 40, 18, 80, '#3a3532');
+    px(c, PLAZA.x - 14, CY - 36, 16, 72, '#6f665f');
 
     px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.34)');
-    px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#334155');
-    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#94a3b8');
-    px(c, PLAZA.x, PLAZA.y, PLAZA.w, PLAZA.h, '#6f7a88');
+    px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#2e2926');
+    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#8e8277');
 
-    const tile = 32;
-    const rowStart = Math.max(0, Math.floor((minY - PLAZA.y) / tile));
-    const rowEnd = Math.min(Math.ceil(PLAZA.h / tile), Math.ceil((maxY - PLAZA.y) / tile));
+    const cobbleCanvas = ensurePlazaCobbleCanvas();
+    const drawX0 = Math.max(PLAZA.x, Math.floor(minX));
+    const drawY0 = Math.max(PLAZA.y, Math.floor(minY));
+    const drawX1 = Math.min(PLAZA.x + PLAZA.w, Math.ceil(maxX));
+    const drawY1 = Math.min(PLAZA.y + PLAZA.h, Math.ceil(maxY));
 
     c.save();
     c.beginPath();
-    c.rect(PLAZA.x + 2, PLAZA.y + 2, PLAZA.w - 4, PLAZA.h - 4);
+    c.rect(PLAZA.x, PLAZA.y, PLAZA.w, PLAZA.h);
     c.clip();
 
-    for (let row = rowStart; row < rowEnd; row += 1) {
-      const py = PLAZA.y + row * tile;
-      const rowShift = (row % 2) * (tile / 2);
-      const colStart = Math.floor((minX - PLAZA.x - rowShift) / tile) - 1;
-      const colEnd = Math.ceil((maxX - PLAZA.x - rowShift) / tile) + 1;
+    const tileW = cobbleCanvas.width;
+    const tileH = cobbleCanvas.height;
+    const startCol = Math.floor((drawX0 - PLAZA.x) / tileW);
+    const endCol = Math.ceil((drawX1 - PLAZA.x) / tileW);
+    const startRow = Math.floor((drawY0 - PLAZA.y) / tileH);
+    const endRow = Math.ceil((drawY1 - PLAZA.y) / tileH);
 
-      for (let col = colStart; col <= colEnd; col += 1) {
-        const tx = PLAZA.x + col * tile + rowShift;
-        const tw = tile - 4;
-        const th = tile - 4;
-        const h = hash2D(col * 1.37 + row * 0.19, row * 2.11);
-        const tileCol = h > 0.7 ? '#8e9aa9' : h > 0.36 ? '#808d9d' : '#737f8f';
-        px(c, tx + 2, py + 2, tw, th, tileCol);
-        px(c, tx + 2, py + 2, tw, 2, 'rgba(255, 255, 255, 0.14)');
-        px(c, tx + 2, py + th, tw, 2, 'rgba(15, 23, 42, 0.20)');
+    for (let row = startRow; row < endRow; row += 1) {
+      for (let col = startCol; col < endCol; col += 1) {
+        c.drawImage(cobbleCanvas, PLAZA.x + col * tileW, PLAZA.y + row * tileH);
       }
     }
     c.restore();
