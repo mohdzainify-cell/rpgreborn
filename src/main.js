@@ -24,8 +24,6 @@ import {
   DEATH_ANIM_SEC,
   DUEL_BOX,
   DUMMY_INIT,
-  EYE_OFF_SVG,
-  EYE_OPEN_SVG,
   FOUNTAIN_HITBOX,
   GUARDIAN_VISUALS,
   HEARTBEAT_INTERVAL_SEC,
@@ -35,7 +33,6 @@ import {
   ITEM_DEFS,
   KILL_CREDIT_WINDOW_MS,
   MAX_BAG_ITEMS,
-  MAX_LOGIN_ATTEMPTS,
   MAX_PETS,
   MOB_VISUALS,
   NO_ARMOR,
@@ -72,13 +69,11 @@ import {
   createStarterInventory,
   expandRect,
   formatCountdown,
-  formatDuration,
   getAvailableQuestIds,
   getBowRange,
   getHitbox,
   getHurtbox,
   getItemSvg,
-  getLockoutState,
   getMsUntilNextQuestRefresh,
   getOrCreateTabId,
   getQuestSlot,
@@ -88,7 +83,6 @@ import {
   getTotalXp,
   getXpToNext,
   getZoneInfo,
-  hashPassword,
   isAssassinWeapon,
   isBowWeapon,
   isItemTradable,
@@ -99,25 +93,21 @@ import {
   isPointInSafeZone,
   isPointInWalkableLand,
   isStaffWeapon,
-  loadAccounts,
   loadAuthenticatedProfile,
-  loadTakenUsernames,
-  normalizeUsername,
   persistAccount,
-  recordFailedAttempt,
   rectContains,
   rectsOverlap,
-  saveTakenUsernames,
   segmentIntersectsRect,
   stripOldStarterGear,
   xpToLevelProgress,
 } from './gameData.js';
+import { createAccountUIController } from './accountUI.js';
+import { createAdminPanelController } from './adminPanel.js';
 import { createDuelModalController } from './duelModal.js';
 import { renderFullscreenWorldMap, renderMinimap, renderWorld } from './renderer.js';
 import { createShopSceneController } from './shopScene.js';
 import { createSocialUIController } from './socialUI.js';
 import { createTradeUIController } from './tradeUI.js';
-import { createAdminPanelController } from './adminPanel.js';
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const ARENA_WS_URL = (
@@ -139,7 +129,6 @@ const BIOME_REQ_GUARDIAN = {
 
 // --- Session & UI State ---
 let profile = loadAuthenticatedProfile();
-let pendingGoogleAccount = profile ? { ...profile } : null;
 let archerUnlocked = Boolean(profile?.archerUnlocked);
 let wizardUnlocked = Boolean(profile?.wizardUnlocked);
 let tamerUnlocked = Boolean(profile?.tamerUnlocked);
@@ -162,6 +151,12 @@ let availableQuests = getAvailableQuestIds();
 let activeQuest = null;
 let completedQuests = [];
 let pets = Array.isArray(profile?.pets) ? profile.pets.slice(0, MAX_PETS) : [];
+
+// Cached friends & incoming friend requests synced from server/social messages
+const friendsCache = {
+  friends: Array.isArray(profile?.friends) ? [...profile.friends] : [],
+  requests: [],
+};
 
 // World Bosses, Lost Regions, Ancient Seal, Hazards & Telegraphs State
 let worldBosses = {
@@ -239,9 +234,6 @@ const drinkAnim = { timer: 0, kind: 'heal' };
 let lastAttackerId = '';
 let lastAttackerName = '';
 let lastAttackerAt = 0;
-let freshGoogleVerified = false;
-let resetPasswordMode = false;
-let needGoogleReverifyForReset = false;
 
 export const input = { up: false, down: false, left: false, right: false, attack: false, block: false };
 
@@ -342,27 +334,6 @@ const xpFillEl = document.getElementById('xp-fill');
 const hudPaladinSkillBtn = document.getElementById('hud-paladin-skill-btn');
 const hudAssassinSkillBtn = document.getElementById('hud-assassin-skill-btn');
 
-const authMenuEl = document.getElementById('auth-menu');
-const authTitleEl = document.getElementById('auth-title');
-const authSubtitleEl = document.getElementById('auth-subtitle');
-const googleBtnWrapEl = document.getElementById('google-btn-wrap');
-const googleFallbackBtn = document.getElementById('google-fallback-btn');
-const credentialsSectionEl = document.getElementById('credentials-section');
-const usernameInputEl = document.getElementById('username-input');
-const passwordLabelEl = document.getElementById('password-label');
-const passwordInputEl = document.getElementById('password-input');
-const forgotPasswordBtn = document.getElementById('forgot-password-btn');
-const confirmPasswordGroupEl = document.getElementById('confirm-password-group');
-const confirmPasswordLabelEl = document.getElementById('confirm-password-label');
-const confirmPasswordInputEl = document.getElementById('confirm-password-input');
-const togglePasswordBtn = document.getElementById('toggle-password-btn');
-const toggleConfirmPasswordBtn = document.getElementById('toggle-confirm-password-btn');
-const credentialsSubmitBtn = document.getElementById('credentials-submit-btn');
-const cancelResetBtn = document.getElementById('cancel-reset-btn');
-const switchAccountBtn = document.getElementById('switch-account-btn');
-const closeAuthBtn = document.getElementById('close-auth-btn');
-const authStatusEl = document.getElementById('auth-status');
-
 const deathMenuEl = document.getElementById('death-menu');
 const deathKillerEl = document.getElementById('death-killer');
 const deathLossEl = document.getElementById('death-loss');
@@ -459,10 +430,6 @@ let partyHudTimer = 0;
 let lastPublishedSig = '';
 let lastPingSentAt = 0;
 
-let googleInitialized = false;
-let googleScriptFailed = false;
-let googleRenderRetryTimer = null;
-let googleResizeDebounceTimer = null;
 let invMsgTimer = null;
 let questMsgTimer = null;
 let classMsgTimer = null;
@@ -472,7 +439,7 @@ const touchMode =
   window.matchMedia('(pointer: coarse)').matches &&
   (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
 
-// --- Controllers (Shop, Duel, Social Hub, Trade/Marketplace, Admin Panel v13) ---
+// --- Controllers (Shop, Duel, Social Hub, Trade/Marketplace, Admin Panel, Account UI) ---
 const shopScene = createShopSceneController({
   modalEl: document.getElementById('store-menu'),
   canvas: document.getElementById('shop-scene-canvas'),
@@ -645,6 +612,205 @@ const adminPanel = createAdminPanelController({
     sendAdminCmd('teleport', { targetId });
   },
 });
+
+function captureFriendsFromMessage(msg) {
+  let changed = false;
+  const rawFriends = msg.friends || msg.profile?.friends;
+  if (Array.isArray(rawFriends)) {
+    friendsCache.friends = rawFriends.map((f) =>
+      typeof f === 'string'
+        ? { accountId: f, username: f, online: false }
+        : {
+            accountId: f.accountId || f.id || f.username || '',
+            username: f.username || f.name || f.accountId || 'Player',
+            online: Boolean(f.online),
+            serverName: f.serverName || '',
+            level: f.level || 0,
+          }
+    );
+    changed = true;
+  }
+  const rawReqs = msg.friendRequests || msg.requests || msg.profile?.friendRequests;
+  if (Array.isArray(rawReqs)) {
+    friendsCache.requests = rawReqs.map((r) =>
+      typeof r === 'string'
+        ? { accountId: r, username: r }
+        : {
+            accountId: r.accountId || r.fromAccountId || r.id || r.username || '',
+            username: r.username || r.fromUsername || r.name || 'Player',
+          }
+    );
+    changed = true;
+  }
+  if (msg.type === 'friend_request_received' && (msg.fromUsername || msg.username)) {
+    const id = msg.fromAccountId || msg.accountId || msg.fromUsername || msg.username;
+    if (!friendsCache.requests.some((r) => r.accountId === id)) {
+      friendsCache.requests.push({ accountId: id, username: msg.fromUsername || msg.username });
+      changed = true;
+    }
+  }
+  if (changed && accountUI.isOpen()) {
+    accountUI.refresh();
+  }
+}
+
+function getEnrichedFriendsData() {
+  const socialFriends = typeof socialUI.getFriends === 'function' ? socialUI.getFriends() : null;
+  const socialReqs = typeof socialUI.getFriendRequests === 'function' ? socialUI.getFriendRequests() : null;
+  const baseFriends = Array.isArray(socialFriends) && socialFriends.length >= friendsCache.friends.length
+    ? socialFriends
+    : friendsCache.friends;
+  const baseReqs = Array.isArray(socialReqs) && socialReqs.length >= friendsCache.requests.length
+    ? socialReqs
+    : friendsCache.requests;
+
+  const onlineByAcc = new Map();
+  const onlineByName = new Map();
+  const onlinePlayers = [];
+  for (const rp of remotePlayers.values()) {
+    if (!rp?.username) continue;
+    onlinePlayers.push({ accountId: rp.accountId || '', username: rp.username, level: rp.level || 1 });
+    if (rp.accountId) onlineByAcc.set(rp.accountId, rp);
+    onlineByName.set(rp.username.toLowerCase(), rp);
+  }
+
+  const enrichedFriends = baseFriends.map((f) => {
+    const nameKey = String(f.username || '').toLowerCase();
+    const live = (f.accountId && onlineByAcc.get(f.accountId)) || onlineByName.get(nameKey);
+    return {
+      ...f,
+      online: Boolean(f.online || live),
+      serverName: live ? currentServerName : (f.serverName || ''),
+      level: live?.level || f.level || 0,
+    };
+  });
+
+  return {
+    friends: enrichedFriends,
+    requests: baseReqs,
+    onlinePlayers,
+  };
+}
+
+const accountUI = createAccountUIController({
+  googleClientId: GOOGLE_CLIENT_ID,
+  getProfile: () => profile,
+  isLoggedIn: () => isLoggedIn,
+  isBlockedFromOpening: () => inActiveDuel || isSpectating,
+  getAccountStats: () => {
+    const eqW = getEquippedItem('weapon');
+    const eqA = getEquippedItem('armor');
+    return {
+      username: profile?.username || 'Player',
+      email: profile?.email || '',
+      classId: activeClass.id,
+      className: activeClass.name,
+      level: player.level,
+      xp: player.xp,
+      xpToNext: player.xpToNext,
+      hp: Number.isInteger(player.hp) ? player.hp : Number(player.hp.toFixed(1)),
+      maxHp: player.maxHp,
+      coins: ceilCoins(player.coins),
+      weaponId: eqW ? eqW.itemId : null,
+      weaponName: getActiveWeapon().name,
+      armorId: eqA ? eqA.itemId : null,
+      armorName: getActiveArmor().name || 'None',
+      shieldPct: getShieldReductionPct(player.level, activeClass.id),
+      serverName: currentServerName,
+      petsCount: pets.length,
+      maxPets: MAX_PETS,
+      guardiansDefeated: defeatedGuardians.size,
+      totalGuardians: 6,
+      divineBuffed: isDivineBuffed(),
+      shadowStepped: isShadowStepped(),
+      invisible: isInvisible(),
+      shielded: !isDying && !isDead && !inActiveDuel && isSpawnProtected(),
+      speedBoosted: isSpeedBoosted() || isShadowStepped(),
+      poisoned: isPoisoned(),
+    };
+  },
+  getFriendsData: getEnrichedFriendsData,
+  sanitizeAccount: ensureInventoryShape,
+  sanitizeQuests: sanitizeLocalQuests,
+  onLoginSuccess: (acct, popupMsg) => enterArenaAfterAuth(acct, popupMsg),
+  onPasswordChanged: (updated) => {
+    profile = updated;
+    persistAccount(updated);
+    spawnPopup(player.x + 16, player.y - 38, 'PASSWORD UPDATED', '#4ade80');
+  },
+  onSignOut: () => {
+    disconnectArenaSocket();
+    clearTransientCombatState();
+    wsKicked = false;
+    serverOutdated = false;
+    isLoggedIn = false;
+    isDying = false;
+    isDead = false;
+    isSpectating = false;
+    adminAutoBypass = false;
+    activeQuest = null;
+    completedQuests = [];
+    pets = [];
+    unlockedWeapons = [];
+    defeatedGuardians = new Set();
+    friendsCache.friends = [];
+    friendsCache.requests = [];
+    closeSubMenus();
+    combatUntil = 0;
+    deathMenuEl.classList.add('hidden');
+    profile = null;
+    adminPanel.syncProfile(null, false);
+    remotePlayers.clear();
+    mobs.clear();
+    droppedCoins.clear();
+    droppedItems.clear();
+    localStorage.removeItem(ACTIVE_SESSION_KEY);
+    updateStatusBadgesUI();
+    updateLobbyStatus();
+    renderHotbarUI();
+    renderQuestTrackerUI();
+  },
+  onOpenChange: (open) => {
+    authOpen = open;
+    if (open) {
+      closeSubMenus();
+    } else if (isLoggedIn) {
+      wsKicked = false;
+      if (!hasChosenClass && !isDead && !isDying) setClassMenuOpen(true, true);
+    }
+    refreshCursorState();
+  },
+  onBlockedPopup: (msg) => spawnPopup(player.x + 16, player.y - 38, msg, '#f87171'),
+  onSendFriendRequest: (targetUsername) => {
+    if (!wsConnected) return false;
+    return sendWs({ type: 'friend_request', username: targetUsername, targetUsername });
+  },
+  onAcceptFriendRequest: (idOrName) => {
+    const idx = friendsCache.requests.findIndex((r) => r.accountId === idOrName || r.username === idOrName);
+    if (idx !== -1) {
+      const [accepted] = friendsCache.requests.splice(idx, 1);
+      if (!friendsCache.friends.some((f) => f.accountId === accepted.accountId)) {
+        friendsCache.friends.push({ accountId: accepted.accountId, username: accepted.username, online: false });
+      }
+      accountUI.refresh();
+    }
+    sendWs({ type: 'friend_accept', accountId: idOrName, fromAccountId: idOrName, username: idOrName });
+  },
+  onDeclineFriendRequest: (idOrName) => {
+    friendsCache.requests = friendsCache.requests.filter((r) => r.accountId !== idOrName && r.username !== idOrName);
+    accountUI.refresh();
+    sendWs({ type: 'friend_decline', accountId: idOrName, fromAccountId: idOrName, username: idOrName });
+  },
+  onRemoveFriend: (idOrName) => {
+    friendsCache.friends = friendsCache.friends.filter((f) => f.accountId !== idOrName && f.username !== idOrName);
+    accountUI.refresh();
+    sendWs({ type: 'friend_remove', accountId: idOrName, targetAccountId: idOrName, username: idOrName });
+  },
+});
+
+function setAuthOpen(open) { accountUI.setOpen(open); }
+function setAuthError(msg) { accountUI.setError(msg); }
+function syncAuthStageUI() { accountUI.syncUI(); }
 
 // --- Spectator Mode Controllers ---
 function updateSpectatorUI() {
@@ -1027,6 +1193,7 @@ function saveProgressToProfile() {
     ...profile, classId: activeClass.id, hasChosenClass,
     archerUnlocked, wizardUnlocked, tamerUnlocked, paladinUnlocked, assassinUnlocked, unlockedWeapons,
     defeatedGuardians: [...defeatedGuardians],
+    friends: friendsCache.friends,
     pets: pets.map((p) => ({ id: p.id, typeKey: p.typeKey, label: p.label, xpValue: p.xpValue, hp: p.hp, maxHp: p.maxHp, summoned: p.summoned !== false })),
     level: player.level, xp: player.xp, xpToNext: player.xpToNext, coins: ceilCoins(player.coins),
     inventory: player.inventory, equipped: player.equipped, hotbar: player.hotbar,
@@ -1647,6 +1814,7 @@ function connectArenaSocket() {
     let msg; try { msg = JSON.parse(String(event.data || '')); } catch { return; }
     if (!msg?.type) return;
 
+    captureFriendsFromMessage(msg);
     if (tradeUI.handleServerMessage(msg)) return;
     if (socialUI.handleServerMessage(msg)) return;
 
@@ -1985,38 +2153,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-// --- Auth & Modal Controllers ---
-function setAuthError(msg) { authStatusEl.textContent = msg; authStatusEl.classList.toggle('error', Boolean(msg)); }
-function shouldShowGoogleButton() { return !pendingGoogleAccount?.googleVerified || needGoogleReverifyForReset; }
-
-function syncAuthStageUI() {
-  const showGoogleBtn = shouldShowGoogleButton(), googleVerified = Boolean(pendingGoogleAccount?.googleVerified) && !needGoogleReverifyForReset, isReturning = Boolean(googleVerified && pendingGoogleAccount?.credentialsReady);
-  googleBtnWrapEl.classList.toggle('hidden', !showGoogleBtn); credentialsSectionEl.classList.toggle('hidden', !googleVerified);
-  if (showGoogleBtn) {
-    forgotPasswordBtn.classList.add('hidden'); cancelResetBtn.classList.add('hidden');
-    authTitleEl.textContent = needGoogleReverifyForReset ? 'Verify Your Google Account' : 'Player Sign In';
-    authSubtitleEl.textContent = needGoogleReverifyForReset ? 'Sign in with Google again before resetting your password.' : 'Sign in with Google first to continue.';
-  } else if (isReturning && resetPasswordMode) {
-    authTitleEl.textContent = 'Reset Password'; authSubtitleEl.textContent = `Google verified. Set a new password for ${pendingGoogleAccount.username}.`;
-    usernameInputEl.value = pendingGoogleAccount.username || ''; usernameInputEl.readOnly = true;
-    passwordLabelEl.textContent = 'New Password'; passwordInputEl.placeholder = 'Enter new password (min 6 chars)'; passwordInputEl.setAttribute('autocomplete', 'new-password');
-    confirmPasswordLabelEl.textContent = 'Confirm New Password'; confirmPasswordInputEl.placeholder = 'Confirm new password'; confirmPasswordGroupEl.classList.remove('hidden');
-    forgotPasswordBtn.classList.add('hidden'); cancelResetBtn.classList.remove('hidden'); credentialsSubmitBtn.textContent = 'Save New Password & Enter Town';
-  } else if (isReturning) {
-    authTitleEl.textContent = 'Welcome Back'; authSubtitleEl.textContent = `Google verified (${pendingGoogleAccount.email || pendingGoogleAccount.accountId}). Enter your password.`;
-    usernameInputEl.value = pendingGoogleAccount.username || ''; usernameInputEl.readOnly = true;
-    passwordLabelEl.textContent = 'Password'; passwordInputEl.placeholder = 'Enter your password'; passwordInputEl.setAttribute('autocomplete', 'current-password');
-    confirmPasswordGroupEl.classList.add('hidden'); forgotPasswordBtn.classList.remove('hidden'); cancelResetBtn.classList.add('hidden'); credentialsSubmitBtn.textContent = 'Log In & Enter Town';
-  } else {
-    authTitleEl.textContent = 'Finish Account Setup'; authSubtitleEl.textContent = `Google verified (${pendingGoogleAccount.email || pendingGoogleAccount.accountId}). Create your username & password.`;
-    usernameInputEl.readOnly = false; passwordLabelEl.textContent = 'Create Password'; passwordInputEl.placeholder = 'Create password (min 6 chars)'; passwordInputEl.setAttribute('autocomplete', 'new-password');
-    confirmPasswordLabelEl.textContent = 'Confirm Password'; confirmPasswordInputEl.placeholder = 'Confirm password'; confirmPasswordGroupEl.classList.remove('hidden');
-    forgotPasswordBtn.classList.add('hidden'); cancelResetBtn.classList.add('hidden'); credentialsSubmitBtn.textContent = 'Create Account & Enter Town';
-  }
-  switchAccountBtn.classList.toggle('hidden', !googleVerified && !isLoggedIn && !needGoogleReverifyForReset);
-  closeAuthBtn.classList.toggle('hidden', !isLoggedIn);
-}
-
+// --- Modal & HUD Controllers ---
 function syncHudClassInfo() {
   const w = getActiveWeapon();
   classLabelEl.textContent = activeClass.name;
@@ -2051,21 +2188,6 @@ function closeSubMenus() {
   tradeUI.closeMarketplace(); tradeUI.closeStallViewer();
 }
 
-function setAuthOpen(open) {
-  if (open && (inActiveDuel || isSpectating)) { spawnPopup(player.x + 16, player.y - 38, 'LEAVE DUEL / SPECTATOR FIRST', '#f87171'); return; }
-  authOpen = Boolean(open || !isLoggedIn); authMenuEl.classList.toggle('hidden', !authOpen);
-  if (authOpen) {
-    closeSubMenus(); syncAuthStageUI();
-    usernameInputEl.value = pendingGoogleAccount?.username || profile?.username || '';
-    passwordInputEl.value = ''; confirmPasswordInputEl.value = ''; passwordInputEl.type = 'password'; confirmPasswordInputEl.type = 'password';
-    togglePasswordBtn.innerHTML = EYE_OPEN_SVG; toggleConfirmPasswordBtn.innerHTML = EYE_OPEN_SVG;
-    const lock = getLockoutState();
-    if (!resetPasswordMode && lock.lockedUntil > Date.now()) setAuthError(`Too many attempts. Try again in ${formatDuration(lock.lockedUntil - Date.now())}.`);
-    if (shouldShowGoogleButton()) requestAnimationFrame(() => renderGoogleButton());
-  } else { needGoogleReverifyForReset = false; resetPasswordMode = false; }
-  refreshCursorState();
-}
-
 function setInventoryOpen(open) {
   if (!isLoggedIn || authOpen || wsKicked || isDead || isDying || duelModal.isOpen() || isSpectating || !hasChosenClass) { closeSubMenus(); refreshCursorState(); return; }
   const next = Boolean(open); closeSubMenus(); invMenuOpen = next;
@@ -2098,29 +2220,14 @@ function setClassMenuOpen(open, fromLogin = false) {
   refreshCursorState();
 }
 
-function bindPasswordToggle(inputEl, btnEl, fieldLabel) {
-  if (!inputEl || !btnEl) return;
-  btnEl.innerHTML = EYE_OPEN_SVG; btnEl.setAttribute('aria-label', `Show ${fieldLabel}`);
-  btnEl.addEventListener('click', () => { const show = inputEl.type === 'password'; inputEl.type = show ? 'text' : 'password'; btnEl.innerHTML = show ? EYE_OFF_SVG : EYE_OPEN_SVG; });
-}
-bindPasswordToggle(passwordInputEl, togglePasswordBtn, 'password');
-bindPasswordToggle(confirmPasswordInputEl, toggleConfirmPasswordBtn, 'confirm password');
-[usernameInputEl, passwordInputEl, confirmPasswordInputEl].forEach((el) => el?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); credentialsSubmitBtn.click(); } }));
-forgotPasswordBtn.addEventListener('click', () => { if (!pendingGoogleAccount?.credentialsReady) return; setAuthError(''); if (freshGoogleVerified) { resetPasswordMode = true; passwordInputEl.value = ''; confirmPasswordInputEl.value = ''; syncAuthStageUI(); passwordInputEl.focus(); } else { needGoogleReverifyForReset = true; resetPasswordMode = false; syncAuthStageUI(); requestAnimationFrame(() => renderGoogleButton()); } });
-cancelResetBtn.addEventListener('click', () => { resetPasswordMode = false; needGoogleReverifyForReset = false; passwordInputEl.value = ''; confirmPasswordInputEl.value = ''; setAuthError(''); syncAuthStageUI(); });
-
-function decodeJwtPayload(token) {
-  const parts = String(token || '').split('.'); if (parts.length < 2) throw new Error('Invalid Google ID token');
-  let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/'); while (base64.length % 4 !== 0) base64 += '=';
-  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))));
-}
-
 function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   clearTransientCombatState();
   const acct = ensureInventoryShape(rawAcct);
   profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked); paladinUnlocked = Boolean(acct.paladinUnlocked); assassinUnlocked = Boolean(acct.assassinUnlocked);
   unlockedWeapons = Array.isArray(acct.unlockedWeapons) ? [...acct.unlockedWeapons] : [];
   defeatedGuardians = new Set(Array.isArray(acct.defeatedGuardians) ? acct.defeatedGuardians : []);
+  friendsCache.friends = Array.isArray(acct.friends) ? [...acct.friends] : [];
+  friendsCache.requests = [];
   adminAutoBypass = false;
   pets = mergePetsList([], acct.pets);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman; hasChosenClass = Boolean(acct.hasChosenClass);
@@ -2133,116 +2240,14 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false;
   isDying = false; isDead = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0;
   inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false;
-  deathMenuEl.classList.add('hidden'); isLoggedIn = true; resetPasswordMode = false; needGoogleReverifyForReset = false;
+  deathMenuEl.classList.add('hidden'); isLoggedIn = true;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; clearLockoutState(); persistAccount(acct);
   adminPanel.syncProfile(profile, isLoggedIn);
+  accountUI.clearPendingAfterAuth(acct);
   updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
   setAuthOpen(false); setClassMenuOpen(true, true); connectArenaSocket();
   spawnPopup(player.x + 16, player.y - 38, popupMsg, '#38bdf8');
 }
-
-function handleGoogleCredentialResponse(response) {
-  try {
-    const info = decodeJwtPayload(response?.credential); if (!info?.sub) { setAuthError('Google token missing account ID.'); return; }
-    const googleAccountId = `google_${info.sub}`, existing = loadAccounts()[googleAccountId]; freshGoogleVerified = true;
-    const wasReverifying = needGoogleReverifyForReset; needGoogleReverifyForReset = false;
-    const starter = createStarterInventory(existing?.classId || 'basic_swordsman');
-    const qClean = sanitizeLocalQuests(existing?.activeQuest, existing?.completedQuests, existing?.completedDayUTC);
-    pendingGoogleAccount = {
-      accountId: googleAccountId, email: info.email || '', picture: info.picture || '', googleVerified: true,
-      username: existing?.username || info.given_name || info.name || '',
-      passwordHash: existing?.passwordHash || '', passwordSalt: existing?.passwordSalt || '',
-      credentialsReady: Boolean(existing?.passwordHash && existing?.username),
-      classId: existing?.classId || 'basic_swordsman', hasChosenClass: Boolean(existing?.hasChosenClass),
-      archerUnlocked: Boolean(existing?.archerUnlocked), wizardUnlocked: Boolean(existing?.wizardUnlocked), tamerUnlocked: Boolean(existing?.tamerUnlocked), paladinUnlocked: Boolean(existing?.paladinUnlocked), assassinUnlocked: Boolean(existing?.assassinUnlocked),
-      unlockedWeapons: Array.isArray(existing?.unlockedWeapons) ? existing.unlockedWeapons : [],
-      defeatedGuardians: Array.isArray(existing?.defeatedGuardians) ? existing.defeatedGuardians : [],
-      pets: Array.isArray(existing?.pets) ? existing.pets.slice(0, MAX_PETS) : [],
-      level: existing?.level || 1, xp: existing?.xp || 0, xpToNext: getXpToNext(existing?.level || 1), coins: ceilCoins(existing?.coins),
-      inventory: Array.isArray(existing?.inventory) ? existing.inventory : starter.inventory,
-      equipped: existing?.equipped || starter.equipped,
-      hotbar: Array.isArray(existing?.hotbar) ? existing.hotbar : Array(HOTBAR_SLOTS).fill(null),
-      ...qClean,
-    };
-    resetPasswordMode = Boolean(wasReverifying && pendingGoogleAccount.credentialsReady);
-    usernameInputEl.value = pendingGoogleAccount.username; passwordInputEl.value = ''; confirmPasswordInputEl.value = '';
-    setAuthError(''); setAuthOpen(true);
-  } catch (err) { console.error('Google sign-in error:', err); setAuthError('Could not process Google sign-in.'); }
-}
-
-function ensureGoogleScriptLoaded() {
-  if (window.google?.accounts?.id) return;
-  const existing = document.getElementById('google-gsi-script'); if (existing && !googleScriptFailed) return;
-  if (existing) existing.remove(); googleScriptFailed = false;
-  const script = document.createElement('script'); script.id = 'google-gsi-script'; script.src = 'https://accounts.google.com/gsi/client'; script.async = true; script.defer = true;
-  script.onerror = () => { googleScriptFailed = true; googleFallbackBtn.classList.remove('hidden'); };
-  document.head.appendChild(script);
-}
-
-function renderGoogleButton() {
-  if (!GOOGLE_CLIENT_ID || !authOpen || !shouldShowGoogleButton() || !window.google?.accounts?.id) { googleFallbackBtn.classList.remove('hidden'); return; }
-  try {
-    if (!googleInitialized) { window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: handleGoogleCredentialResponse, ux_mode: 'popup', auto_select: false }); googleInitialized = true; }
-    const measuredW = Math.floor(googleBtnWrapEl.getBoundingClientRect().width || 280);
-    googleBtnWrapEl.innerHTML = ''; googleBtnWrapEl.classList.remove('hidden');
-    window.google.accounts.id.renderButton(googleBtnWrapEl, { type: 'standard', theme: 'outline', size: 'large', shape: 'rectangular', text: 'continue_with', logo_alignment: 'left', width: Math.max(200, Math.min(320, measuredW)) });
-    googleFallbackBtn.classList.add('hidden');
-  } catch { googleFallbackBtn.classList.remove('hidden'); }
-}
-
-function initGoogleSignIn(attempts = 0) {
-  if (googleRenderRetryTimer) { clearTimeout(googleRenderRetryTimer); googleRenderRetryTimer = null; }
-  if (!GOOGLE_CLIENT_ID) { googleBtnWrapEl.classList.add('hidden'); googleFallbackBtn.classList.remove('hidden'); return; }
-  if (!window.google?.accounts?.id) { if (attempts < 60 && !googleScriptFailed) googleRenderRetryTimer = setTimeout(() => initGoogleSignIn(attempts + 1), 200); else googleFallbackBtn.classList.remove('hidden'); return; }
-  renderGoogleButton();
-}
-
-googleFallbackBtn.addEventListener('click', () => { ensureGoogleScriptLoaded(); initGoogleSignIn(0); });
-window.addEventListener('resize', () => { if (!authOpen || !shouldShowGoogleButton() || !googleInitialized) return; clearTimeout(googleResizeDebounceTimer); googleResizeDebounceTimer = setTimeout(renderGoogleButton, 150); });
-
-credentialsSubmitBtn.addEventListener('click', async () => {
-  const accounts = loadAccounts(), existing = pendingGoogleAccount ? accounts[pendingGoogleAccount.accountId] : null, isReturning = Boolean(existing?.passwordHash && existing?.username);
-  if (!pendingGoogleAccount?.googleVerified || needGoogleReverifyForReset) { setAuthError('Sign in with Google first.'); return; }
-  if (isReturning && resetPasswordMode) {
-    if (!freshGoogleVerified) { needGoogleReverifyForReset = true; resetPasswordMode = false; syncAuthStageUI(); requestAnimationFrame(() => renderGoogleButton()); return; }
-    const np = passwordInputEl.value; if (np.length < 6 || np !== confirmPasswordInputEl.value) { setAuthError('New passwords must match (min 6 chars).'); return; }
-    const salt = crypto.randomUUID().slice(0, 12);
-    const updated = ensureInventoryShape({ ...existing, googleVerified: true, credentialsReady: true, passwordSalt: salt, passwordHash: await hashPassword(np, salt) });
-    persistAccount(updated); enterArenaAfterAuth(updated, 'PASSWORD UPDATED'); return;
-  }
-  const lock = getLockoutState(); if (lock.lockedUntil > Date.now()) { setAuthError(`Too many attempts. Try again in ${formatDuration(lock.lockedUntil - Date.now())}.`); return; }
-  const password = passwordInputEl.value;
-  if (isReturning) {
-    if (!password || (await hashPassword(password, existing.passwordSalt)) !== existing.passwordHash) { const nl = recordFailedAttempt(); setAuthError(nl.lockedUntil ? `Locked for ${formatDuration(nl.lockedUntil - Date.now())}.` : `Incorrect password (${MAX_LOGIN_ATTEMPTS - nl.attempts} attempts left).`); return; }
-    const refreshed = ensureInventoryShape({ ...existing, googleVerified: true, credentialsReady: true }); persistAccount(refreshed); enterArenaAfterAuth(refreshed); return;
-  }
-  const cleanedName = usernameInputEl.value.trim().replace(/\s+/g, ' ');
-  if (cleanedName.length < 2 || password.length < 6 || password !== confirmPasswordInputEl.value) { setAuthError('Valid username (2+) and matching passwords (6+) required.'); return; }
-  const key = normalizeUsername(cleanedName), registry = loadTakenUsernames();
-  if (registry[key] && registry[key] !== pendingGoogleAccount.accountId) { setAuthError(`Username "${cleanedName}" is taken.`); return; }
-  const salt = crypto.randomUUID().slice(0, 12);
-  for (const [k, owner] of Object.entries(registry)) if (owner === pendingGoogleAccount.accountId && k !== key) delete registry[k];
-  registry[key] = pendingGoogleAccount.accountId; saveTakenUsernames(registry);
-  const starter = createStarterInventory('basic_swordsman');
-  enterArenaAfterAuth({
-    ...pendingGoogleAccount, username: cleanedName, passwordSalt: salt, passwordHash: await hashPassword(password, salt),
-    credentialsReady: true, classId: 'basic_swordsman', hasChosenClass: false, archerUnlocked: false, wizardUnlocked: false, tamerUnlocked: false, paladinUnlocked: false, assassinUnlocked: false,
-    unlockedWeapons: [], defeatedGuardians: [], pets: [], level: 1, xp: 0, xpToNext: getXpToNext(1), coins: 0, inventory: starter.inventory, equipped: starter.equipped,
-    hotbar: Array(HOTBAR_SLOTS).fill(null), activeQuest: null, completedQuests: [], completedDayUTC: getQuestSlot(),
-  });
-});
-
-switchAccountBtn.addEventListener('click', () => {
-  disconnectArenaSocket(); window.google?.accounts?.id?.disableAutoSelect?.(); clearTransientCombatState();
-  wsKicked = false; serverOutdated = false; isLoggedIn = false; isDying = false; isDead = false; isSpectating = false; adminAutoBypass = false;
-  activeQuest = null; completedQuests = []; pets = []; unlockedWeapons = []; defeatedGuardians = new Set(); closeSubMenus(); combatUntil = 0; deathMenuEl.classList.add('hidden');
-  profile = null; pendingGoogleAccount = null; freshGoogleVerified = false; resetPasswordMode = false; needGoogleReverifyForReset = false;
-  adminPanel.syncProfile(null, false);
-  remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); localStorage.removeItem(ACTIVE_SESSION_KEY);
-  updateStatusBadgesUI(); updateLobbyStatus(); renderHotbarUI(); renderQuestTrackerUI(); setAuthOpen(true); setAuthError('Signed out.');
-});
-
-closeAuthBtn.addEventListener('click', () => { if (isLoggedIn) { wsKicked = false; setAuthOpen(false); if (!hasChosenClass && !isDead && !isDying) setClassMenuOpen(true, true); } });
 
 document.querySelectorAll('.class-card').forEach((card) => {
   card.addEventListener('click', () => {
@@ -2435,6 +2440,7 @@ function isTypingInField() {
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (isTypingInField()) { document.activeElement?.blur?.(); return; }
+    if (accountUI.isOpen()) { accountUI.tryClose(); return; }
     if (adminPanel.isOpen()) { adminPanel.close(); return; }
     if (isSpectating) exitSpectatorMode(true, 'EXITED SPECTATOR MODE');
     else if (duelModal.isOpen()) sendWs({ type: 'duel_leave' });
@@ -2957,6 +2963,7 @@ if (profile) {
   tamerUnlocked = Boolean(profile.tamerUnlocked); paladinUnlocked = Boolean(profile.paladinUnlocked); assassinUnlocked = Boolean(profile.assassinUnlocked);
   unlockedWeapons = Array.isArray(profile.unlockedWeapons) ? [...profile.unlockedWeapons] : [];
   defeatedGuardians = new Set(Array.isArray(profile.defeatedGuardians) ? profile.defeatedGuardians : []);
+  friendsCache.friends = Array.isArray(profile.friends) ? [...profile.friends] : [];
   pets = mergePetsList([], profile.pets);
   activeClass = CLASSES[profile.classId] || CLASSES.basic_swordsman;
   player.level = Math.max(1, Math.floor(Number(profile.level) || 1));
@@ -2971,7 +2978,7 @@ adminPanel.syncProfile(profile, isLoggedIn);
 updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); updateServerButtonUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
 if (isLoggedIn) { setAuthOpen(false); setClassMenuOpen(true, true); spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; connectArenaSocket(); }
 else { setClassMenuOpen(false); setAuthOpen(true); updateLobbyStatus(); }
-initGoogleSignIn(0);
+accountUI.initGoogle(0);
 
 let lastTime = performance.now();
 function loop(nowMs) {
