@@ -233,14 +233,14 @@ function ensurePlazaCobbleCanvas() {
   off.height = size;
   const c = off.getContext('2d');
 
-  // Deep charcoal mortar bed (~1% visible seam gap)
-  c.fillStyle = '#1b1918';
+  // Very light pale-grey mortar bed (~1% visible seam gap)
+  c.fillStyle = '#c4c7cc';
   c.fillRect(0, 0, size, size);
 
   const palette = [
-    '#3d3b39', '#343230', '#45403d', '#4c4542',
-    '#433e39', '#2b2928', '#3c3633', '#524b46',
-    '#353837', '#413b37',
+    '#e6e8ec', '#dfe2e6', '#eaecf0', '#d8dce1',
+    '#e2e4e8', '#eceef2', '#dce0e5', '#e5e7eb',
+    '#d9dde2', '#e8eaee',
   ];
 
   const rows = 12;
@@ -271,20 +271,20 @@ function ensurePlazaCobbleCanvas() {
           c.translate(cx, cy);
           c.rotate(rot);
 
-          // Hairline dark mortar rim
-          c.fillStyle = '#141211';
+          // Hairline pale-grey mortar rim
+          c.fillStyle = '#bcc0c6';
           c.beginPath();
           c.ellipse(0, 0.4, rx + 0.35, ry + 0.35, 0, 0, Math.PI * 2);
           c.fill();
 
-          // Dark slate-charcoal stone body
+          // Lightest grey stone body
           c.fillStyle = baseCol;
           c.beginPath();
           c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
           c.fill();
 
-          // Subtle muted top-left bevel highlight
-          c.fillStyle = 'rgba(214, 206, 198, 0.11)';
+          // Crisp top-left highlight
+          c.fillStyle = 'rgba(255, 255, 255, 0.42)';
           c.beginPath();
           c.ellipse(-rx * 0.22, -ry * 0.26, rx * 0.56, ry * 0.34, 0, 0, Math.PI * 2);
           c.fill();
@@ -295,11 +295,11 @@ function ensurePlazaCobbleCanvas() {
     }
   }
 
-  // Sparse low-key flecks
-  for (let i = 0; i < 14; i += 1) {
+  // Sparse subtle flecks
+  for (let i = 0; i < 12; i += 1) {
     const mx = Math.floor(hash2D(i * 4.1, 9.2) * size);
     const my = Math.floor(hash2D(i * 8.7, 2.4) * size);
-    px(c, mx, my, 1.5, 1.5, i % 6 === 0 ? '#7e4a8c' : '#2f3d2b');
+    px(c, mx, my, 1.5, 1.5, i % 5 === 0 ? '#cbd5e1' : '#b8c4b8');
   }
 
   plazaCobbleCache = off;
@@ -511,14 +511,14 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
 
   drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
 
-  // World-locked dark river-cobble plaza (cached offscreen so it never shifts on camera movement)
+  // World-locked light pale-grey river-cobble plaza (cached offscreen so it never shifts on camera movement)
   if (PLAZA.x + PLAZA.w >= minX - 16 && PLAZA.x <= maxX + 16 && PLAZA.y + PLAZA.h >= minY - 16 && PLAZA.y <= maxY + 16) {
-    px(c, PLAZA.x - 16, CY - 40, 18, 80, '#1f1c1b');
-    px(c, PLAZA.x - 14, CY - 36, 16, 72, '#3b3735');
+    px(c, PLAZA.x - 16, CY - 40, 18, 80, '#b8bcc2');
+    px(c, PLAZA.x - 14, CY - 36, 16, 72, '#e2e4e8');
 
-    px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.34)');
-    px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#1c1918');
-    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#524b46');
+    px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.28)');
+    px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#aeb3ba');
+    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#f1f3f6');
 
     const cobbleCanvas = ensurePlazaCobbleCanvas();
     const drawX0 = Math.max(PLAZA.x, Math.floor(minX));
