@@ -23,9 +23,9 @@ import {
   persistAccount,
   recordFailedAttempt,
   saveTakenUsernames,
-} from './gameData.js';
-import { drawPlayerPixel } from './renderEntities.js';
-import { px } from './renderWorldObjects.js';
+} from '../gameData.js';
+import { drawPlayerPixel } from '../renderEntities.js';
+import { px } from '../renderWorldObjects.js';
 
 /**
  * Masks the middle of an email's local part with asterisks.

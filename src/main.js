@@ -24,7 +24,6 @@ import {
   DEATH_ANIM_SEC,
   DUEL_BOX,
   DUMMY_INIT,
-  FOUNTAIN_HITBOX,
   GUARDIAN_VISUALS,
   HEARTBEAT_INTERVAL_SEC,
   HOLLOW_THRONE,
@@ -69,7 +68,6 @@ import {
   createStarterInventory,
   expandRect,
   formatCountdown,
-  getAvailableQuestIds,
   getBowRange,
   getHitbox,
   getHurtbox,
@@ -104,10 +102,15 @@ import {
 import { createAccountUIController } from './accountUI.js';
 import { createAdminPanelController } from './adminPanel.js';
 import { createDuelModalController } from './duelModal.js';
+import { V13_QUEST_DEFS, V13_QUEST_IDS } from './questsData.js';
 import { renderFullscreenWorldMap, renderMinimap, renderWorld } from './renderer.js';
+import { buildShopBuyPayload, createSafeTownController } from './safeTownController.js';
 import { createShopSceneController } from './shopScene.js';
 import { createSocialUIController } from './socialUI.js';
 import { createTradeUIController } from './tradeUI.js';
+import { getSafeTownColliders } from './worldRender/safeTown.js';
+
+const ALL_QUEST_DEFS = { ...QUEST_DEFS, ...V13_QUEST_DEFS };
 
 const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
 const ARENA_WS_URL = (
@@ -147,7 +150,7 @@ if (activeClass.id === 'archer' && !archerUnlocked) activeClass = CLASSES.basic_
 let hasChosenClass = Boolean(profile?.credentialsReady && profile?.hasChosenClass);
 
 let completedDayUTC = profile?.completedDayUTC || getQuestSlot();
-let availableQuests = getAvailableQuestIds();
+let availableQuests = [...V13_QUEST_IDS];
 let activeQuest = null;
 let completedQuests = [];
 let pets = Array.isArray(profile?.pets) ? profile.pets.slice(0, MAX_PETS) : [];
@@ -202,6 +205,8 @@ let nearShop = null;
 let nearQuestMaster = false;
 let nearAltar = false;
 let nearStall = null;
+let nearBench = null;
+let inFountainCircle = false;
 let selectedInvKey = null;
 
 let isDying = false;
@@ -439,7 +444,7 @@ const touchMode =
   window.matchMedia('(pointer: coarse)').matches &&
   (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
 
-// --- Controllers (Shop, Duel, Social Hub, Trade/Marketplace, Admin Panel, Account UI) ---
+// --- Controllers (Shop, Duel, Social Hub, Trade/Marketplace, Safe Town, Admin Panel, Account UI) ---
 const shopScene = createShopSceneController({
   modalEl: document.getElementById('store-menu'),
   canvas: document.getElementById('shop-scene-canvas'),
@@ -462,7 +467,7 @@ const shopScene = createShopSceneController({
   backBtnEl: document.getElementById('shop-back-btn'),
   msgEl: document.getElementById('shop-scene-msg'),
   closeXEl: document.getElementById('shop-close-x'),
-  onBuy: (itemId) => sendActionOrWarn({ type: 'buy_item', itemId }, (t, err) => shopScene.setMessage(t, err)),
+  onBuy: (itemId) => sendActionOrWarn(buildShopBuyPayload(itemId), (t, err) => shopScene.setMessage(t, err)),
   onClose: () => { storeMenuOpen = false; refreshCursorState(); },
   getPlayerCoins: () => player.coins,
   getInventory: () => player.inventory,
@@ -532,6 +537,15 @@ const tradeUI = createTradeUIController({
   isInSafeZone: () => isPlayerInSafeZone(),
   pushToast: (html, col, ms) => socialUI.pushToast(html, col, ms),
   onModalChange: () => refreshCursorState(),
+});
+
+const safeTown = createSafeTownController({
+  sendWs: (payload) => sendWs(payload),
+  getMyProfile: () => profile,
+  getPlayerCoins: () => player.coins,
+  onOpenChange: () => refreshCursorState(),
+  onPopup: (x, y, text, color) => spawnPopup(x, y, text, color),
+  onStateChanged: () => publishPlayerState(true),
 });
 
 function isAdminBypassActive() {
@@ -605,6 +619,7 @@ const adminPanel = createAdminPanelController({
     }
   },
   onTeleport: (targetId) => {
+    safeTown.unsit(true);
     if (targetId !== 'safe_town') {
       adminAutoBypass = true;
       sendAdminCmd('bypass_gates', { enabled: true });
@@ -741,6 +756,7 @@ const accountUI = createAccountUIController({
   onSignOut: () => {
     disconnectArenaSocket();
     clearTransientCombatState();
+    safeTown.unsit(true);
     wsKicked = false;
     serverOutdated = false;
     isLoggedIn = false;
@@ -832,6 +848,7 @@ function updateSpectatorUI() {
 
 function enterSpectatorMode() {
   if (isSpectating || inActiveDuel || isDead || isDying || !isLoggedIn) return;
+  safeTown.unsit(true);
   closeSubMenus();
   isSpectating = true;
   player.vx = 0; player.vy = 0; player.walkPhase = 0; player.chargeSec = 0; player.swingTimer = 0;
@@ -956,8 +973,8 @@ function rollMeleeDamage(w, forceAmbush = false) {
 function isAnyMenuOpen() {
   return (
     !isLoggedIn || authOpen || classMenuOpen || invMenuOpen || storeMenuOpen ||
-    questMenuOpen || serverMenuOpen || worldMapOpen || duelModal.isOpen() ||
-    socialUI.isModalOpen() || tradeUI.isModalOpen() || isDead || isDying
+    questMenuOpen || serverMenuOpen || worldMapOpen || safeTown.isFountainOpen() ||
+    duelModal.isOpen() || socialUI.isModalOpen() || tradeUI.isModalOpen() || isDead || isDying
   );
 }
 
@@ -1033,7 +1050,7 @@ function tagCombat() {
 
 function isActiveQuestReady() {
   if (!activeQuest) return false;
-  const def = QUEST_DEFS[activeQuest.id];
+  const def = ALL_QUEST_DEFS[activeQuest.id];
   return Boolean(def && activeQuest.progress >= def.targetCount);
 }
 
@@ -1080,10 +1097,12 @@ function triggerSpellSplash(proj, primaryMobId = '', primaryPlayerId = '', prima
 
 function sanitizeLocalQuests(rawQuest, rawCompleted, rawSlot) {
   const slot = getQuestSlot(), completed = [];
-  if (rawSlot === slot && Array.isArray(rawCompleted)) for (const qId of rawCompleted) if (QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
+  if (rawSlot === slot && Array.isArray(rawCompleted)) {
+    for (const qId of rawCompleted) if (ALL_QUEST_DEFS[qId] && !completed.includes(qId)) completed.push(qId);
+  }
   let active = null;
-  if (rawQuest && typeof rawQuest.id === 'string' && QUEST_DEFS[rawQuest.id]) {
-    const def = QUEST_DEFS[rawQuest.id];
+  if (rawQuest && typeof rawQuest.id === 'string' && ALL_QUEST_DEFS[rawQuest.id]) {
+    const def = ALL_QUEST_DEFS[rawQuest.id];
     const progress = Math.max(0, Math.min(def.targetCount, Math.floor(Number(rawQuest.progress) || 0)));
     if (!completed.includes(def.id)) active = { id: def.id, progress };
   }
@@ -1093,7 +1112,7 @@ function sanitizeLocalQuests(rawQuest, rawCompleted, rawSlot) {
 function syncLocalQuestSlot() {
   const slot = getQuestSlot();
   if (completedDayUTC !== slot) {
-    completedDayUTC = slot; completedQuests = []; availableQuests = getAvailableQuestIds();
+    completedDayUTC = slot; completedQuests = []; availableQuests = [...V13_QUEST_IDS];
     saveProgressToProfile(); renderQuestTrackerUI(); if (questMenuOpen) renderQuestUI();
   }
 }
@@ -1251,6 +1270,7 @@ function updateCoinsUI() {
   if (storeMenuOpen) shopScene.syncState();
   if (classMenuOpen) syncClassModalUI();
   tradeUI.syncInventory();
+  safeTown.refreshFountainWallet();
 }
 
 function updateStatusBadgesUI() {
@@ -1312,8 +1332,8 @@ function syncAssassinSkillUI() {
 
 function renderQuestTrackerUI() {
   const show = Boolean(isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying && !inActiveDuel && !isSpectating && activeQuest);
-  if (!show || !QUEST_DEFS[activeQuest.id]) { questTrackerEl.classList.add('hidden'); return; }
-  const def = QUEST_DEFS[activeQuest.id], ready = activeQuest.progress >= def.targetCount, pct = Math.min(100, (activeQuest.progress / def.targetCount) * 100);
+  if (!show || !ALL_QUEST_DEFS[activeQuest.id]) { questTrackerEl.classList.add('hidden'); return; }
+  const def = ALL_QUEST_DEFS[activeQuest.id], ready = activeQuest.progress >= def.targetCount, pct = Math.min(100, (activeQuest.progress / def.targetCount) * 100);
   questTrackerEl.classList.remove('hidden'); questTrackerEl.classList.toggle('ready', ready);
   questTrackerEl.innerHTML = `<span class="quest-tracker-title">${ready ? 'RETURN TO ELDER ALDRIC' : def.title}</span><span class="quest-tracker-sub">${activeQuest.progress} / ${def.targetCount} ${def.targetLabel}</span><span class="quest-tracker-sub" style="color:#fde68a;">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span><div class="quest-progress-track"><div class="quest-progress-fill${ready ? ' ready' : ''}" style="width:${pct}%;"></div></div>`;
 }
@@ -1321,8 +1341,8 @@ function renderQuestTrackerUI() {
 function renderQuestUI() {
   const resetInStr = formatCountdown(getMsUntilNextQuestRefresh()), ready = isActiveQuestReady();
   questStatusPillEl.classList.toggle('ready', ready);
-  if (activeQuest && QUEST_DEFS[activeQuest.id]) {
-    const def = QUEST_DEFS[activeQuest.id], pct = Math.min(100, (activeQuest.progress / def.targetCount) * 100);
+  if (activeQuest && ALL_QUEST_DEFS[activeQuest.id]) {
+    const def = ALL_QUEST_DEFS[activeQuest.id], pct = Math.min(100, (activeQuest.progress / def.targetCount) * 100);
     questStatusPillEl.textContent = ready ? 'Ready to Claim!' : 'In Progress';
     questActiveBoxEl.classList.remove('hidden'); questActiveBoxEl.classList.toggle('ready', ready); questActiveBoxEl.innerHTML = '';
     const topRow = document.createElement('div'); topRow.className = 'quest-card'; topRow.style.cssText = 'border:none;background:transparent;padding:0;';
@@ -1334,10 +1354,13 @@ function renderQuestUI() {
     topRow.append(info, actions); questActiveBoxEl.appendChild(topRow);
   } else { questStatusPillEl.textContent = `Refresh ${resetInStr}`; questActiveBoxEl.classList.add('hidden'); questActiveBoxEl.innerHTML = ''; }
   questListEl.innerHTML = '';
-  for (const def of (availableQuests.length > 0 ? availableQuests : getAvailableQuestIds()).map((id) => QUEST_DEFS[id]).filter(Boolean)) {
+  const listIds = availableQuests.filter((id) => Boolean(ALL_QUEST_DEFS[id]));
+  const defs = (listIds.length > 0 ? listIds : V13_QUEST_IDS).map((id) => ALL_QUEST_DEFS[id]).filter(Boolean);
+  for (const def of defs) {
     const isCur = activeQuest?.id === def.id, isDone = completedQuests.includes(def.id);
     const card = document.createElement('div'); card.className = `quest-card${isCur ? ' active' : ''}${isDone ? ' completed' : ''}`;
-    card.innerHTML = `<div class="quest-card-info"><div class="quest-card-header"><span class="quest-card-title">${def.title}</span>${isDone ? '<span class="quest-done-tag">DONE</span>' : ''}</div><p class="quest-card-desc">${def.desc}</p><span class="quest-card-reward">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span></div>`;
+    const regTag = def.region ? `<span style="font-size:9.5px; color:#7dd3fc; font-weight:700;">[${def.region}]</span> ` : '';
+    card.innerHTML = `<div class="quest-card-info"><div class="quest-card-header"><span class="quest-card-title">${regTag}${def.title}</span>${isDone ? '<span class="quest-done-tag">DONE</span>' : ''}</div><p class="quest-card-desc">${def.desc}</p><span class="quest-card-reward">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span></div>`;
     const actions = document.createElement('div'); actions.className = 'quest-card-actions';
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'quest-btn';
     if (isCur) { btn.disabled = true; btn.textContent = 'Active'; }
@@ -1444,7 +1467,7 @@ function activateHotbarSlot(slotIdx) {
 }
 
 function renderHotbarUI() {
-  const show = isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying && !storeMenuOpen && !duelModal.isOpen() && !isSpectating && !worldMapOpen;
+  const show = isLoggedIn && hasChosenClass && !authOpen && !isDead && !isDying && !storeMenuOpen && !duelModal.isOpen() && !isSpectating && !worldMapOpen && !safeTown.isFountainOpen();
   hotbarEl.classList.toggle('hidden', !show);
   if (!show) return;
   hotbarEl.innerHTML = '';
@@ -1537,10 +1560,12 @@ function renderInventoryDetail() {
     invDetailIconEl.innerHTML = getItemSvg('coin', 34);
     invDetailNameEl.textContent = `Gold Coins (x${player.coins})`;
     invDetailMetaEl.textContent = 'CURRENCY'; invDetailMetaEl.className = 'inv-detail-meta';
-    invDetailDescEl.textContent = 'Used for shops, class unlocks, player trades, marketplace & duel wagers.';
+    invDetailDescEl.textContent = inFountainCircle
+      ? 'Standing on the Grand Fountain mosaic — dropping coins tosses them into the Wishing Fountain!'
+      : 'Used for shops, class unlocks, player trades, marketplace & duel wagers.';
     if (!inActiveDuel) {
-      const d1 = document.createElement('button'); d1.className = 'inv-action-btn drop'; d1.textContent = 'Drop 1'; d1.onclick = () => sendInventoryAction({ type: 'drop_coin', amount: 1 }); invDetailActionsEl.appendChild(d1);
-      if (player.coins > 1) { const da = document.createElement('button'); da.className = 'inv-action-btn drop'; da.textContent = `Drop All (${player.coins})`; da.onclick = () => sendInventoryAction({ type: 'drop_coin', amount: player.coins }); invDetailActionsEl.appendChild(da); }
+      const d1 = document.createElement('button'); d1.className = 'inv-action-btn drop'; d1.textContent = inFountainCircle ? 'Toss 1c' : 'Drop 1'; d1.onclick = () => sendInventoryAction({ type: 'drop_coin', amount: 1 }); invDetailActionsEl.appendChild(d1);
+      if (player.coins > 1) { const da = document.createElement('button'); da.className = 'inv-action-btn drop'; da.textContent = inFountainCircle ? `Toss All (${player.coins}c)` : `Drop All (${player.coins})`; da.onclick = () => sendInventoryAction({ type: 'drop_coin', amount: player.coins }); invDetailActionsEl.appendChild(da); }
     }
     return;
   }
@@ -1571,7 +1596,7 @@ function renderInventoryDetail() {
     } else if (isEq) {
       const b = document.createElement('button'); b.className = 'inv-action-btn'; b.textContent = 'Unequip'; b.onclick = () => sendInventoryAction({ type: 'unequip_slot', slot: def.type }); invDetailActionsEl.appendChild(b);
     } else {
-      const b = document.createElement('button'); b.className = 'inv-action-btn equip'; b.textContent = def.type === 'armor' ? 'Wear' : 'Equip'; b.onclick = () => sendInventoryAction({ type: 'equip_item', uid: entry.uid }); invDetailActionsEl.appendChild(b);
+      const b = document.createElement('button'); b.className = 'inv-action-btn equip'; b.textContent = def.type === 'armor' ? 'Wear' : 'Equip'; b.onclick = () => sendInventoryAction({ type: 'equip_item', uid: entry.uid, slot: def.type }); invDetailActionsEl.appendChild(b);
     }
   }
   if (!wrongClass && (def.type === 'weapon' || def.type === 'armor' || def.type === 'consumable')) {
@@ -1596,6 +1621,7 @@ function switchToServer(sId, sName) {
   const cdRem = getServerSwitchRemainingSec();
   if (cdRem > 0) { setServerMsg(`Server cooldown (${cdRem}s left).`, true); return; }
 
+  safeTown.unsit(true);
   serverSwitchCooldownUntil = Date.now() + SERVER_SWITCH_COOLDOWN_MS;
   try { sessionStorage.setItem(SERVER_SWITCH_CD_KEY, String(serverSwitchCooldownUntil)); } catch {}
   selectedServerId = sId; currentServerName = sName;
@@ -1678,7 +1704,7 @@ function upsertRemotePlayer(id, rp) {
     renderX: prev?.renderX ?? rp.x, renderY: prev?.renderY ?? rp.y,
     renderAim: prev?.renderAim ?? rp.aimAngle ?? 0, renderWalk: prev?.renderWalk ?? rp.walkPhase ?? 0,
     useAimAngle: Boolean(rp.useAimAngle ?? prev?.useAimAngle ?? false),
-    dead: Boolean(rp.dead), inDuel: Boolean(rp.inDuel), webHp: Number(rp.webHp) || 0,
+    dead: Boolean(rp.dead), inDuel: Boolean(rp.inDuel), sitting: Boolean(rp.sitting), webHp: Number(rp.webHp) || 0,
     speedBoosted: Boolean(rp.speedBoosted), invisible: Boolean(rp.invisible), shadowStepped: Boolean(rp.shadowStepped),
     divineBuffed: Boolean(rp.divineBuffed), poisoned: Boolean(rp.poisoned),
     pets: nextClassId === 'tamer' && Array.isArray(rp.pets) ? mergePetsList(prev?.pets, rp.pets) : nextClassId === 'tamer' ? (prev?.pets || []) : [],
@@ -1707,7 +1733,7 @@ function publishPlayerState(force = false) {
     type: 'state', id: clientId, accountId: profile.accountId, username: profile.username,
     x: Math.round(player.x), y: Math.round(player.y), vx: Number(player.vx.toFixed(1)), vy: Number(player.vy.toFixed(1)),
     hp: Number(player.hp.toFixed(1)), maxHp: player.maxHp, level: player.level, xp: player.xp, coins: ceilCoins(player.coins),
-    dead: isDead || isDying, facing: player.facing, classId: activeClass.id,
+    dead: isDead || isDying, sitting: safeTown.isSitting(), facing: player.facing, classId: activeClass.id,
     weaponId: eqW ? eqW.itemId : null, armorId: eqA ? eqA.itemId : null,
     walkPhase: Number(player.walkPhase.toFixed(2)), aimAngle: Number(player.aimAngle.toFixed(3)),
     useAimAngle: Boolean(touchMode && hasTouchAimed), swingTimer: Number(player.swingTimer.toFixed(2)),
@@ -1815,6 +1841,7 @@ function connectArenaSocket() {
     if (!msg?.type) return;
 
     captureFriendsFromMessage(msg);
+    if (safeTown.handleServerMessage(msg, performance.now())) return;
     if (tradeUI.handleServerMessage(msg)) return;
     if (socialUI.handleServerMessage(msg)) return;
 
@@ -1894,6 +1921,7 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'teleport_to') {
+      safeTown.unsit(true);
       player.x = Number(msg.x) || SPAWN_POS.x;
       player.y = Number(msg.y) || SPAWN_POS.y;
       player.vx = 0;
@@ -1934,6 +1962,7 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'duel_start') {
+      safeTown.unsit(true);
       if (isSpectating) exitSpectatorMode(false); closeSubMenus(); duelModal.close(true); clearTransientCombatState();
       inActiveDuel = true; duelDefeatSent = false; duelOpponentId = String(msg.opponentId || ''); duelOpponentName = String(msg.opponentName || 'Opponent');
       duelBetAmount = Math.max(0, Math.floor(Number(msg.betAmount) || 0)); arenaBorder = msg.border || null;
@@ -2184,6 +2213,7 @@ function closeSubMenus() {
   questMenuOpen = false; questMenuEl.classList.add('hidden');
   serverMenuOpen = false; serverMenuEl?.classList.add('hidden');
   worldMapOpen = false; worldmapMenuEl?.classList.add('hidden');
+  safeTown.closeFountain();
   socialUI.closeSocialMenu(); socialUI.closeProfileModal();
   tradeUI.closeMarketplace(); tradeUI.closeStallViewer();
 }
@@ -2222,6 +2252,7 @@ function setClassMenuOpen(open, fromLogin = false) {
 
 function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   clearTransientCombatState();
+  safeTown.unsit(true);
   const acct = ensureInventoryShape(rawAcct);
   profile = acct; archerUnlocked = Boolean(acct.archerUnlocked); wizardUnlocked = Boolean(acct.wizardUnlocked); tamerUnlocked = Boolean(acct.tamerUnlocked); paladinUnlocked = Boolean(acct.paladinUnlocked); assassinUnlocked = Boolean(acct.assassinUnlocked);
   unlockedWeapons = Array.isArray(acct.unlockedWeapons) ? [...acct.unlockedWeapons] : [];
@@ -2295,12 +2326,15 @@ function triggerNearbyInteraction() {
   if (nearQuestMaster) { setQuestOpen(true); return true; }
   if (nearAltar) { sendWs({ type: 'altar_socket_gem' }); return true; }
   if (nearStall) { closeSubMenus(); tradeUI.openStallViewer(nearStall); return true; }
+  if (nearBench && !safeTown.isSitting()) { return safeTown.sitOnBench(nearBench, player, remotePlayers); }
+  if (inFountainCircle) { closeSubMenus(); safeTown.openFountainLedger(); return true; }
   return false;
 }
 interactPromptEl.addEventListener('click', triggerNearbyInteraction);
 
 respawnBtn.addEventListener('click', () => {
   if (!isLoggedIn || !isDead) return;
+  safeTown.unsit(true);
   isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; paladinSkillReadyAt = 0; shadowStepUntil = 0; assassinSkillReadyAt = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; iceVx = 0; iceVy = 0; deathMenuEl.classList.add('hidden');
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y; player.vx = 0; player.vy = 0; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; player.blockTimer = 0; player.blockCooldownTimer = 0;
   input.block = false; input.attack = false; aimStickPulled = false; lastAttackerId = ''; lastAttackerName = ''; lastAttackerAt = 0;
@@ -2384,6 +2418,7 @@ function spawnBurst(x, y, radius, color) { spellBursts.push({ x, y, radius, colo
 
 function startPlayerDeath(killerId, killerName) {
   if (isDead || isDying || inActiveDuel) return;
+  safeTown.unsit(true);
   const keptProg = xpToLevelProgress(Math.floor(getTotalXp(player.level, player.xp) * 0.75));
   const prevCoins = ceilCoins(player.coins), keptCoins = ceilCoins(prevCoins * 0.75), droppedCoinsCount = Math.max(0, prevCoins - keptCoins);
   const isPlayerKill = Boolean(killerId && !killerId.startsWith('mob:') && killerId !== clientId && Date.now() - lastAttackerAt < KILL_CREDIT_WINDOW_MS);
@@ -2444,6 +2479,7 @@ window.addEventListener('keydown', (e) => {
     if (adminPanel.isOpen()) { adminPanel.close(); return; }
     if (isSpectating) exitSpectatorMode(true, 'EXITED SPECTATOR MODE');
     else if (duelModal.isOpen()) sendWs({ type: 'duel_leave' });
+    else if (safeTown.isFountainOpen()) safeTown.closeFountain();
     else if (tradeUI.isModalOpen()) tradeUI.closeAll();
     else if (socialUI.isModalOpen()) { socialUI.closeProfileModal(); socialUI.closeSocialMenu(); }
     else if (worldMapOpen) setWorldMapOpen(false);
@@ -2462,7 +2498,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyO' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { if (socialUI.isModalOpen()) socialUI.closeSocialMenu(); else { closeSubMenus(); socialUI.openSocialMenu('friends'); } return; }
   if (e.code === 'KeyB' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { if (tradeUI.isModalOpen()) tradeUI.closeMarketplace(); else { closeSubMenus(); tradeUI.openMarketplace('browse'); } return; }
   if (e.code === 'KeyE' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) {
-    if (storeMenuOpen) setStoreOpen(false);
+    if (safeTown.isFountainOpen()) safeTown.closeFountain();
+    else if (storeMenuOpen) setStoreOpen(false);
     else if (questMenuOpen) setQuestOpen(false);
     else if (invMenuOpen) setInventoryOpen(false);
     else if (serverMenuOpen) setServerMenuOpen(false);
@@ -2524,10 +2561,10 @@ window.addEventListener('resize', resizeCanvas);
 window.addEventListener('orientationchange', () => setTimeout(resizeCanvas, 120));
 window.visualViewport?.addEventListener('resize', resizeCanvas);
 
-// --- Obstacles (including Fountain Hitbox), Biome Order, Arena Lockdown & Projectiles ---
+// --- Obstacles (All Safe Town Prop Hitboxes + Grand Fountain), Biome Order, Arena Lockdown & Projectiles ---
 function getObstacleBoxes() {
   const list = [
-    FOUNTAIN_HITBOX,
+    ...getSafeTownColliders(),
     ...SHOPS.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h })),
     { x: QUEST_MASTER.x, y: QUEST_MASTER.y, w: QUEST_MASTER.w, h: QUEST_MASTER.h },
     ...TREES.map((t) => getHitbox(t)),
@@ -2759,26 +2796,33 @@ function update(dt) {
     rp.renderX = (rp.renderX ?? tx) + (tx - (rp.renderX ?? tx)) * posA;
     rp.renderY = (rp.renderY ?? ty) + (ty - (rp.renderY ?? ty)) * posA;
     rp.renderAim = (rp.renderAim ?? rp.aimAngle ?? 0) + ((rp.aimAngle ?? 0) - (rp.renderAim ?? rp.aimAngle ?? 0)) * aimA;
-    rp.renderWalk = Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0;
+    rp.renderWalk = !rp.sitting && Math.hypot(rp.vx || 0, rp.vy || 0) > 8 ? (rp.renderWalk ?? 0) + 12 * dt : 0;
     if (rp.swingTimer > 0) rp.swingTimer = Math.max(0, rp.swingTimer - dt);
   }
   for (const m of mobs.values()) { if (!m.alive) { m.deathFade = Math.max(0, (m.deathFade || 0) - dt); continue; } const tx = (m.x ?? 0) + (m.vx || 0) * Math.min(dt, 0.05), ty = (m.y ?? 0) + (m.vy || 0) * Math.min(dt, 0.05); m.renderX = (m.renderX ?? tx) + (tx - (m.renderX ?? tx)) * mobA; m.renderY = (m.renderY ?? ty) + (ty - (m.renderY ?? ty)) * mobA; m.hopPhase = (m.hopPhase || 0) + (Math.hypot(m.vx || 0, m.vy || 0) > 4 ? 7.5 : 3.2) * dt; if (m.hurtTimer > 0) m.hurtTimer = Math.max(0, m.hurtTimer - dt); }
   if (activeClass.id === 'tamer') interpolatePets(pets, dt, petA);
 
-  nearShop = null; nearQuestMaster = false; nearAltar = false; nearStall = null;
+  safeTown.pruneTosses(performance.now());
+  nearShop = null; nearQuestMaster = false; nearAltar = false; nearStall = null; nearBench = null; inFountainCircle = false;
   if (isLoggedIn && !isDead && !isDying && !inActiveDuel && !isSpectating) {
     const px = player.x + 16, py = player.y + 20;
+    inFountainCircle = safeTown.isPointInFountainCircle(px, py);
     for (const shop of SHOPS) if (Math.hypot(px - shop.doorX, py - shop.doorY) <= shop.interactRadius) { nearShop = shop; break; }
     if (!nearShop && Math.hypot(px - QUEST_MASTER.standX, py - QUEST_MASTER.standY) <= QUEST_MASTER.interactRadius) nearQuestMaster = true;
     if (!nearShop && !nearQuestMaster && Math.hypot(px - ANCIENT_SEAL_ALTAR.x, py - ANCIENT_SEAL_ALTAR.y) <= ANCIENT_SEAL_ALTAR.interactRadius) nearAltar = true;
     if (!nearShop && !nearQuestMaster && !nearAltar) {
       for (const st of tradeUI.getStalls()) if (st.sellerId !== clientId && Math.hypot(px - st.x, py - st.y) <= 72) { nearStall = st; break; }
     }
+    if (!nearShop && !nearQuestMaster && !nearAltar && !nearStall) {
+      nearBench = safeTown.findNearBench(player);
+    }
   }
   if (nearShop && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden', 'quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to visit <strong>${nearShop.name}</strong>` : `Press <strong>E</strong> to visit ${nearShop.name}`; }
   else if (nearQuestMaster && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); const act = isActiveQuestReady() ? 'claim reward from' : 'talk to'; interactPromptEl.innerHTML = touchMode ? `Tap to ${act} <strong>${QUEST_MASTER.name}</strong>` : `Press <strong>E</strong> to ${act} ${QUEST_MASTER.name}`; }
   else if (nearAltar && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); const cnt = worldBosses.altar?.socketedGems?.length || 0; interactPromptEl.innerHTML = touchMode ? `Tap to socket Guardian Gems (${cnt}/5)` : `Press <strong>E</strong> to socket Guardian Gems (${cnt}/5)`; }
   else if (nearStall && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden', 'quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to browse <strong>${nearStall.title}</strong>` : `Press <strong>E</strong> to browse ${nearStall.title}`; }
+  else if (nearBench && !safeTown.isSitting() && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to <strong>Sit on Bench</strong>` : `Press <strong>E</strong> to sit on Bench`; }
+  else if (inFountainCircle && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap for <strong>Wishing Fountain</strong>` : `Press <strong>E</strong> for Wishing Fountain · Drop coins to wish!`; }
   else { interactPromptEl.classList.add('hidden'); interactPromptEl.classList.remove('quest-prompt'); }
 
   if (isAnyMenuOpen() || wsKicked) return;
@@ -2801,6 +2845,7 @@ function update(dt) {
 
   const w = getActiveWeapon();
   if (inAfkNow) { cdLabelEl.textContent = `AFK +${AFK_COIN_REWARD}c in ${Math.max(1, Math.ceil(AFK_COIN_INTERVAL_SEC - afkElapsedSec))}s`; cdLabelEl.style.color = '#fde047'; }
+  else if (safeTown.isSitting()) { cdLabelEl.textContent = 'Resting on Bench'; cdLabelEl.style.color = '#fde68a'; }
   else if (inSafeZone) { cdLabelEl.textContent = 'Safe Town (No PvP)'; cdLabelEl.style.color = '#4ade80'; }
   else if (isPoisoned()) { cdLabelEl.textContent = `POISONED: ${getPoisonRemainingSec()}s`; cdLabelEl.style.color = '#bef264'; }
   else if (player.webHp > 0) { cdLabelEl.textContent = `Webbed! (${player.webHp} dmg left)`; cdLabelEl.style.color = '#facc15'; }
@@ -2814,7 +2859,7 @@ function update(dt) {
   else if (isSpeedBoosted()) { cdLabelEl.textContent = `SPEED +35%: ${Math.ceil((speedBoostUntil - Date.now()) / 1000)}s`; cdLabelEl.style.color = '#38bdf8'; }
   else { cdLabelEl.textContent = inActiveDuel ? 'DUEL READY' : 'Ready'; cdLabelEl.style.color = inActiveDuel ? '#fde047' : '#4ade80'; }
 
-  const canAttack = (inActiveDuel || (!inSafeZone && !shieldedNow)) && !isBlockingNow() && !isDead && !isDying;
+  const canAttack = (inActiveDuel || (!inSafeZone && !shieldedNow)) && !isBlockingNow() && !isDead && !isDying && !safeTown.isSitting();
   if (canAttack) {
     if (isMeleeWeapon(w)) {
       if (input.attack && player.swingTimer <= 0 && player.cooldownTimer <= 0) {
@@ -2877,6 +2922,16 @@ function update(dt) {
   updateProjectiles(dt, shieldedNow);
 
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0), dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+  if (safeTown.isSitting()) {
+    if (dx !== 0 || dy !== 0) {
+      safeTown.unsit(false);
+    } else {
+      player.vx = 0;
+      player.vy = 0;
+      player.walkPhase = 0;
+    }
+  }
+
   const armorSpeedMult = Number(getActiveArmor().speedMult) || 1;
   const speedMult = (isSpeedBoosted() ? SPEED_POTION_MULT : 1) * (isShadowStepped() ? ASSASSIN_STEALTH_SPEED_MULT : 1);
   const moveSpeed = (isBlockingNow() ? activeClass.speed * 0.55 : activeClass.speed) * armorSpeedMult * speedMult;
@@ -2884,14 +2939,14 @@ function update(dt) {
   const onIce = !inActiveDuel && getRegionAt(player.x + 16, player.y + 20) === 'frozen_kingdom';
 
   let desiredVx = 0, desiredVy = 0;
-  if (player.webHp <= 0 && (dx !== 0 || dy !== 0)) {
+  if (!safeTown.isSitting() && player.webHp <= 0 && (dx !== 0 || dy !== 0)) {
     if (!(touchMode && touchAimActive)) player.facing = Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
     const len = Math.hypot(dx, dy);
     desiredVx = (dx / len) * moveSpeed;
     desiredVy = (dy / len) * moveSpeed;
   }
 
-  if (onIce && player.webHp <= 0) {
+  if (onIce && player.webHp <= 0 && !safeTown.isSitting()) {
     const iceGrip = Math.min(1, dt * 3.6);
     iceVx += (desiredVx - iceVx) * iceGrip;
     iceVy += (desiredVy - iceVy) * iceGrip;
@@ -2901,7 +2956,7 @@ function update(dt) {
   }
 
   player.vx = 0; player.vy = 0;
-  if (player.webHp <= 0 && (iceVx !== 0 || iceVy !== 0)) {
+  if (!safeTown.isSitting() && player.webHp <= 0 && (iceVx !== 0 || iceVy !== 0)) {
     const combatLocked = isInCombat();
     const prevCx = player.x + 16;
     const prevCy = player.y + 20;
@@ -2945,6 +3000,8 @@ function render(nowMs, dt) {
     afkRemainingSec: Math.max(0, AFK_COIN_INTERVAL_SEC - afkElapsedSec),
     inDuelBox: isPlayerInDuelBox(), inActiveDuel, isSpectating, arenaQueueCount, arenaBusy, arenaBorder,
     inCombat: isInCombat(), isDying, isDead, deathAnimElapsed,
+    sitting: safeTown.isSitting(), nearBenchId: nearBench?.id || '', inFountainCircle,
+    fountain: safeTown.getFountainStats(), tossedCoins: safeTown.getTossedCoins(),
     username: profile?.username || '', touchMode, hasTouchAimed, aimStickPulled, shotAngle: getShotAngle(),
     anyMenuOpen: isAnyMenuOpen(), mouseWorldX, mouseWorldY, showHitboxes, solids: getSolidBoxes(),
     attackBox: player.swingTimer > 0 && isMeleeWeapon(activeWeapon) ? getAttackBox() : null,
