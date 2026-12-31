@@ -1,3 +1,5 @@
+import { BLACKSMITH_SHOP } from './worldRender/safeTown.js';
+import { createBlacksmithController } from './blacksmithUI.js';
 import './style.css';
 import {
   ACTIVE_SESSION_KEY,
@@ -547,6 +549,16 @@ const safeTown = createSafeTownController({
   onPopup: (x, y, text, color) => spawnPopup(x, y, text, color),
   onStateChanged: () => publishPlayerState(true),
 });
+const blacksmith = createBlacksmithController({
+  getState: () => ({ player, inventory: typeof inventory !== 'undefined' ? inventory : [], coins: typeof coins !== 'undefined' ? coins : (player?.coins || 0) }),
+  sendWs,
+  onOpenChange: () => {},
+  onPopup: (x, y, text, color) => {
+    if (typeof damagePopups !== 'undefined') damagePopups.push({ x, y, text, color, life: 1.4, maxLife: 1.4 });
+  },
+  onStateChanged: () => {},
+});
+
 
 function isAdminBypassActive() {
   return adminPanel.isAdmin() && (adminPanel.isBypassGates() || adminAutoBypass);
@@ -3046,3 +3058,18 @@ function loop(nowMs) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+
+// blacksmith-key-hook
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && blacksmith.isOpen()) {
+    blacksmith.close();
+    return;
+  }
+  if ((e.key === 'e' || e.key === 'E') && !blacksmith.isOpen() && typeof player !== 'undefined') {
+    const bsCx = BLACKSMITH_SHOP.x + BLACKSMITH_SHOP.w / 2;
+    const bsCy = BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h / 2;
+    if (Math.hypot(player.x + 16 - bsCx, player.y + 20 - bsCy) <= 96) {
+      blacksmith.open();
+    }
+  }
+});

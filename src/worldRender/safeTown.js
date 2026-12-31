@@ -20,7 +20,7 @@ export { FOUNTAIN_MOSAIC_RADIUS };
 const CX = PLAZA_FOUNTAIN.x; // 7358
 const CY = PLAZA_FOUNTAIN.y; // 5012
 
-// Symmetrical expanded cobblestone plaza centered on (CX, CY) with room for all shops, mats & 4th decor shop
+// Symmetrical expanded cobblestone plaza centered on (CX, CY) with room for all shops, mats & props
 const PLAZA = {
   x: Math.round(CX - 392),
   y: Math.round(CY - 304),
@@ -33,14 +33,24 @@ const PY0 = PLAZA.y;
 const PX1 = PLAZA.x + PLAZA.w;
 const PY1 = PLAZA.y + PLAZA.h;
 
-// 4th decorative shop (purely visual, no interaction trigger) mirrored on the SW plaza edge
-const DECOR_SHOP = {
+// 4th decorative shop (SW) & Blacksmith Shop (SE, Level 5+ gate) mirrored symmetrically across CX
+export const DECOR_SHOP = {
   id: 'decor_shop',
   name: 'Curios',
   x: CX - 348,
   y: CY + 168,
   w: 116,
   h: 72,
+};
+
+export const BLACKSMITH_SHOP = {
+  id: 'blacksmith_shop',
+  name: 'Blacksmith',
+  x: CX + 232, // exact mirror of (CX - 348) with width 116
+  y: CY + 168,
+  w: 116,
+  h: 72,
+  minLevel: 5,
 };
 
 let lastRenderState = null;
@@ -101,15 +111,15 @@ const SAFE_TOWN_PROPS = [
     kind: 'bench',
     facing: 'up',
     x: CX + 228,
-    y: CY + 122,
-    sortY: CY + 132,
-    collider: { x: CX + 186, y: CY + 126, w: 84, h: 9 },
-    seatHitbox: { x: CX + 174, y: CY + 90, w: 108, h: 66 },
+    y: CY + 114,
+    sortY: CY + 124,
+    collider: { x: CX + 186, y: CY + 118, w: 84, h: 9 },
+    seatHitbox: { x: CX + 174, y: CY + 82, w: 108, h: 66 },
     seats: [
-      { x: CX + 208, y: CY + 112, facing: 'up' },
-      { x: CX + 248, y: CY + 112, facing: 'up' },
+      { x: CX + 208, y: CY + 104, facing: 'up' },
+      { x: CX + 248, y: CY + 104, facing: 'up' },
     ],
-    exitPos: { x: CX + 228, y: CY + 82 },
+    exitPos: { x: CX + 228, y: CY + 74 },
   },
 
   // 8 Symmetrical Streetlamps (4 Plaza Corners + 4 Mid-Edge Gateways)
@@ -194,6 +204,7 @@ export function getSafeTownColliders() {
   return [
     FOUNTAIN_BASIN_COLLIDER,
     { x: DECOR_SHOP.x, y: DECOR_SHOP.y, w: DECOR_SHOP.w, h: DECOR_SHOP.h },
+    { x: BLACKSMITH_SHOP.x, y: BLACKSMITH_SHOP.y, w: BLACKSMITH_SHOP.w, h: BLACKSMITH_SHOP.h },
     ...SAFE_TOWN_PROPS.map((p) => p.collider),
   ];
 }
@@ -219,7 +230,15 @@ export function getSafeTownYProps(
     DECOR_SHOP.y + DECOR_SHOP.h >= minY &&
     DECOR_SHOP.y <= maxY
   ) {
-    out.push({ kind: 'decor_shop', sortY: DECOR_SHOP.y + DECOR_SHOP.h, data: DECOR_SHOP });
+    out.push({ kind: 'town_prop', sortY: DECOR_SHOP.y + DECOR_SHOP.h, data: { ...DECOR_SHOP, kind: 'decor_shop' } });
+  }
+  if (
+    BLACKSMITH_SHOP.x + BLACKSMITH_SHOP.w >= minX &&
+    BLACKSMITH_SHOP.x <= maxX &&
+    BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h >= minY &&
+    BLACKSMITH_SHOP.y <= maxY
+  ) {
+    out.push({ kind: 'town_prop', sortY: BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h, data: { ...BLACKSMITH_SHOP, kind: 'blacksmith_shop' } });
   }
   return out;
 }
@@ -243,8 +262,8 @@ function ensurePlazaCobbleCanvas() {
     '#6E6F71', // Corporate Gray
     '#808080',
     '#676765',
-    '#767675', // blend between Pure Gray & Simple Gray
-    '#6B6B6B', // blend between Simple Gray & Corporate Gray
+    '#767675',
+    '#6B6B6B',
   ];
 
   const rows = 12;
@@ -252,7 +271,6 @@ function ensurePlazaCobbleCanvas() {
   const cellW = size / cols;
   const cellH = size / rows;
 
-  // Draw wrapped across -1..+1 border so tile edges are completely seamless with ~1% gaps
   for (let r = 0; r < rows; r += 1) {
     const rowOffset = (r % 2) * (cellW * 0.5);
     for (let col = 0; col < cols; col += 1) {
@@ -275,19 +293,16 @@ function ensurePlazaCobbleCanvas() {
           c.translate(cx, cy);
           c.rotate(rot);
 
-          // Hairline mortar rim in Corporate Gray
           c.fillStyle = '#6E6F71';
           c.beginPath();
           c.ellipse(0, 0.4, rx + 0.35, ry + 0.35, 0, 0, Math.PI * 2);
           c.fill();
 
-          // Cobble stone body in the requested shades
           c.fillStyle = baseCol;
           c.beginPath();
           c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
           c.fill();
 
-          // Subtle top-left bevel highlight in Pure Gray
           c.fillStyle = 'rgba(128, 128, 128, 0.35)';
           c.beginPath();
           c.ellipse(-rx * 0.22, -ry * 0.26, rx * 0.56, ry * 0.34, 0, 0, Math.PI * 2);
@@ -611,7 +626,6 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
   const y = Math.round(prop.y);
 
   if (prop.kind === 'decor_shop') {
-    // 4th decorative shop (no interaction logic)
     px(c, x - 4, y + prop.h - 4, prop.w + 8, 10, 'rgba(0, 0, 0, 0.35)');
     px(c, x, y + 18, prop.w, prop.h - 18, '#3b2416');
     px(c, x + 4, y + 22, prop.w - 8, prop.h - 24, '#78350f');
@@ -628,6 +642,42 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     c.textAlign = 'center';
     c.fillStyle = '#99f6e4';
     c.fillText(prop.name || 'Curios', x + prop.w / 2, y - 6);
+    c.restore();
+    return;
+  }
+
+  if (prop.kind === 'blacksmith_shop') {
+    const playerLvl = Number(lastRenderState?.player?.level || 1);
+    const unlocked = playerLvl >= (prop.minLevel || 5);
+
+    px(c, x - 4, y + prop.h - 4, prop.w + 8, 10, 'rgba(0, 0, 0, 0.38)');
+    px(c, x, y + 18, prop.w, prop.h - 18, '#1e293b');
+    px(c, x + 4, y + 22, prop.w - 8, prop.h - 24, '#334155');
+    // Forge roof (dark iron + ember trim)
+    px(c, x - 6, y, prop.w + 12, 24, '#0f172a');
+    px(c, x - 4, y + 2, prop.w + 8, 20, '#9a3412');
+    for (let sx = x + 6; sx < x + prop.w - 10; sx += 24) {
+      px(c, sx, y + 2, 12, 20, '#f97316');
+    }
+    // Glowing forge hearth + anvil silhouette
+    px(c, x + Math.round(prop.w / 2 - 14), y + prop.h - 26, 28, 26, '#1c1008');
+    px(c, x + Math.round(prop.w / 2 - 10), y + prop.h - 22, 20, 14, Math.sin(timeSec * 8) > 0 ? '#f97316' : '#fb923c');
+    px(c, x + 14, y + 32, 16, 14, '#fde047');
+    px(c, x + prop.w - 30, y + 32, 16, 14, '#fde047');
+
+    // Warm forge glow
+    drawScatteredLight(c, x + prop.w / 2, y + prop.h - 12, 52, '#f97316', {
+      intensity: 0.34,
+      flicker: 0.08,
+      timeSec,
+      motes: 2,
+    });
+
+    c.save();
+    c.font = 'bold 10px monospace';
+    c.textAlign = 'center';
+    c.fillStyle = unlocked ? '#fdba74' : '#fca5a5';
+    c.fillText(unlocked ? '⚒ Blacksmith [E]' : '🔒 Blacksmith (Lv.5)', x + prop.w / 2, y - 6);
     c.restore();
     return;
   }
