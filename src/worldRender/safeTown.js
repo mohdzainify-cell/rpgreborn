@@ -238,13 +238,13 @@ function ensurePlazaCobbleCanvas() {
   c.fillRect(0, 0, size, size);
 
   const palette = [
-    '#AAA7AD', // Heavenly Gray
     '#808080', // Pure Gray
+    '#676765', // Simple Gray
     '#6E6F71', // Corporate Gray
-    '#AAA7AD',
     '#808080',
-    '#969398', // blend between Heavenly Gray & Pure Gray
-    '#777778', // blend between Pure Gray & Corporate Gray
+    '#676765',
+    '#767675', // blend between Pure Gray & Simple Gray
+    '#6B6B6B', // blend between Simple Gray & Corporate Gray
   ];
 
   const rows = 12;
@@ -287,8 +287,8 @@ function ensurePlazaCobbleCanvas() {
           c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
           c.fill();
 
-          // Subtle top-left bevel highlight in Heavenly Gray
-          c.fillStyle = 'rgba(170, 167, 173, 0.35)';
+          // Subtle top-left bevel highlight in Pure Gray
+          c.fillStyle = 'rgba(128, 128, 128, 0.35)';
           c.beginPath();
           c.ellipse(-rx * 0.22, -ry * 0.26, rx * 0.56, ry * 0.34, 0, 0, Math.PI * 2);
           c.fill();
@@ -515,7 +515,7 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
 
     px(c, PLAZA.x - 8, PLAZA.y - 8, PLAZA.w + 16, PLAZA.h + 16, 'rgba(15, 23, 42, 0.30)');
     px(c, PLAZA.x - 5, PLAZA.y - 5, PLAZA.w + 10, PLAZA.h + 10, '#6E6F71');
-    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#AAA7AD');
+    px(c, PLAZA.x - 2, PLAZA.y - 2, PLAZA.w + 4, PLAZA.h + 4, '#676765');
 
     const cobbleCanvas = ensurePlazaCobbleCanvas();
     const drawX0 = Math.max(PLAZA.x, Math.floor(minX));
