@@ -929,56 +929,224 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     }
   }
 
-  // Cream-colored marble pathways with royal blue borders (inside Safe Town only)
-  const drawMarblePathH = (x0, x1, cy, halfW = 26) => {
+  // Natural medieval fantasy cobblestone pathways (exact same bounds & connections)
+  const cobblePalette = ['#8f887b', '#827b6f', '#9c9486', '#787166', '#948b7c', '#888072'];
+  const edgeFlowerCols = ['#f8fafc', '#facc15', '#38bdf8', '#fb7185', '#d8b4fe'];
+
+  const drawCobbleArea = (x0, y0, w, h) => {
+    const vx0 = Math.max(x0, Math.floor(minX) - 16);
+    const vy0 = Math.max(y0, Math.floor(minY) - 16);
+    const vx1 = Math.min(x0 + w, Math.ceil(maxX) + 16);
+    const vy1 = Math.min(y0 + h, Math.ceil(maxY) + 16);
+    if (vx1 <= vx0 || vy1 <= vy0) return;
+
+    // Warm recessed mortar base
+    px(c, vx0, vy0, vx1 - vx0, vy1 - vy0, '#4a463f');
+
+    const rowH = 10;
+    const colW = 14;
+    const ryStart = Math.floor(vy0 / rowH) * rowH;
+    const ryEnd = Math.ceil(vy1 / rowH) * rowH;
+
+    for (let sy = ryStart; sy < ryEnd; sy += rowH) {
+      const rowIdx = Math.round(sy / rowH);
+      const offset = (rowIdx % 2 === 0) ? 0 : Math.floor(colW / 2);
+      const rxStart = Math.floor((vx0 - offset) / colW) * colW + offset;
+      const rxEnd = Math.ceil((vx1 - offset) / colW) * colW + offset;
+
+      for (let sx = rxStart; sx < rxEnd; sx += colW) {
+        const cx0 = Math.max(x0, sx + 1);
+        const cy0 = Math.max(y0, sy + 1);
+        const cx1 = Math.min(x0 + w, sx + colW - 1);
+        const cy1 = Math.min(y0 + h, sy + rowH - 1);
+        const sw = cx1 - cx0;
+        const sh = cy1 - cy0;
+        if (sw <= 1 || sh <= 1) continue;
+
+        const h1 = hash2D(sx * 0.173, sy * 0.291);
+        const h2 = hash2D(sy * 0.317, sx * 0.139);
+        const tone = cobblePalette[Math.floor(h1 * cobblePalette.length) % cobblePalette.length];
+
+        // Individual weathered stone block
+        px(c, cx0, cy0, sw, sh, tone);
+        px(c, cx0, cy0, sw, 1, 'rgba(245, 238, 224, 0.22)');
+        px(c, cx0, cy0, 1, sh, 'rgba(245, 238, 224, 0.14)');
+        px(c, cx0, cy1 - 1, sw, 1, 'rgba(28, 25, 23, 0.26)');
+
+        // Subtle weathering crack
+        if (h2 > 0.80 && sw >= 6 && sh >= 5) {
+          const kx = cx0 + 2 + Math.floor(h1 * Math.max(1, sw - 5));
+          const ky = cy0 + 1 + Math.floor(h2 * Math.max(1, sh - 3));
+          px(c, kx, ky, 3, 1, 'rgba(38, 35, 31, 0.50)');
+          px(c, kx + 2, ky + 1, 2, 1, 'rgba(38, 35, 31, 0.42)');
+        }
+
+        // Occasional mossy seam
+        if (h1 < 0.11 && sw >= 4) {
+          px(c, cx0, cy1 - 2, Math.min(4, sw), 2, '#3f6212');
+          px(c, cx0 + 1, cy1 - 2, Math.min(2, sw - 1), 1, '#4d7c0f');
+        }
+      }
+    }
+  };
+
+  const drawEdgeFoliage = (ex, ey, seed) => {
+    const h = hash2D(ex * 0.211, ey * 0.373 + seed);
+    if (h < 0.56) return;
+    px(c, ex - 2, ey - 1, 5, 3, 'rgba(5, 46, 22, 0.28)');
+    px(c, ex - 2, ey - 3, 1, 3, '#14532d');
+    px(c, ex, ey - 4, 1, 4, '#15803d');
+    px(c, ex + 2, ey - 2, 1, 3, '#16a34a');
+    if (h > 0.84) {
+      const fc = edgeFlowerCols[Math.floor(h * 37) % edgeFlowerCols.length];
+      px(c, ex, ey - 5, 2, 2, fc);
+      px(c, ex, ey - 5, 1, 1, '#fef9c3');
+    }
+  };
+
+  const drawCobblePathH = (x0, x1, cy, halfW = 24) => {
     const lx = Math.min(x0, x1);
     const rw = Math.abs(x1 - x0);
     if (rw <= 0 || lx + rw < minX - 24 || lx > maxX + 24 || cy + halfW < minY - 24 || cy - halfW > maxY + 24) return;
-    px(c, lx, cy - halfW - 2, rw, halfW * 2 + 4, '#0f172a');
-    px(c, lx, cy - halfW, rw, halfW * 2, '#1d4ed8');
-    px(c, lx, cy - halfW + 4, rw, halfW * 2 - 8, '#60a5fa');
-    px(c, lx, cy - halfW + 6, rw, halfW * 2 - 12, '#f5efe0');
-    px(c, lx, cy - halfW + 8, rw, 3, '#fdfbf7');
-    // Subtle marble slab seams
-    const sx0 = Math.max(lx + 16, Math.floor(minX / 32) * 32);
-    const sx1 = Math.min(lx + rw - 8, Math.ceil(maxX));
-    for (let sx = sx0; sx < sx1; sx += 32) {
-      px(c, sx, cy - halfW + 6, 1, halfW * 2 - 12, '#e2d5b8');
-      px(c, sx + 1, cy - halfW + 6, 1, halfW * 2 - 12, 'rgba(255, 255, 255, 0.55)');
+
+    // Dark charcoal stone edging
+    px(c, lx, cy - halfW - 2, rw, halfW * 2 + 4, '#1f2429');
+    px(c, lx, cy - halfW, rw, halfW * 2, '#323840');
+    // Subtle stone joints on the charcoal curb
+    const jx0 = Math.max(lx + 8, Math.floor(minX / 16) * 16);
+    const jx1 = Math.min(lx + rw - 4, Math.ceil(maxX));
+    for (let jx = jx0; jx < jx1; jx += 16) {
+      px(c, jx, cy - halfW, 1, 4, '#1f2429');
+      px(c, jx, cy + halfW - 4, 1, 4, '#1f2429');
+    }
+    // Very thin muted gold decorative inlay (1px)
+    px(c, lx, cy - halfW + 4, rw, 1, '#a1823c');
+    px(c, lx, cy + halfW - 5, rw, 1, '#a1823c');
+    // Inner weathered cobblestones
+    drawCobbleArea(lx, cy - halfW + 5, rw, halfW * 2 - 10);
+
+    // Occasional grass tufts & small flowers along pathway edges
+    const fx0 = Math.max(lx + 12, Math.floor(minX / 24) * 24);
+    const fx1 = Math.min(lx + rw - 12, Math.ceil(maxX));
+    for (let fx = fx0; fx < fx1; fx += 24) {
+      if (Math.abs(fx - roadX) < 36) continue;
+      drawEdgeFoliage(fx, cy - halfW - 1, 1.1);
+      drawEdgeFoliage(fx + 8, cy + halfW + 3, 2.7);
     }
   };
 
-  const drawMarblePathV = (cx, y0, y1, halfW = 28) => {
+  const drawCobblePathV = (cx, y0, y1, halfW = 28) => {
     const ty = Math.min(y0, y1);
     const rh = Math.abs(y1 - y0);
     if (rh <= 0 || cx + halfW < minX - 24 || cx - halfW > maxX + 24 || ty + rh < minY - 24 || ty > maxY + 24) return;
-    px(c, cx - halfW - 2, ty, halfW * 2 + 4, rh, '#0f172a');
-    px(c, cx - halfW, ty, halfW * 2, rh, '#1d4ed8');
-    px(c, cx - halfW + 4, ty, halfW * 2 - 8, rh, '#60a5fa');
-    px(c, cx - halfW + 6, ty, halfW * 2 - 12, rh, '#f5efe0');
-    px(c, cx - halfW + 8, ty, 3, rh, '#fdfbf7');
-    // Subtle marble slab seams
-    const sy0 = Math.max(ty + 16, Math.floor(minY / 32) * 32);
-    const sy1 = Math.min(ty + rh - 8, Math.ceil(maxY));
-    for (let sy = sy0; sy < sy1; sy += 32) {
-      px(c, cx - halfW + 6, sy, halfW * 2 - 12, 1, '#e2d5b8');
-      px(c, cx - halfW + 6, sy + 1, halfW * 2 - 12, 1, 'rgba(255, 255, 255, 0.55)');
+
+    // Dark charcoal stone edging
+    px(c, cx - halfW - 2, ty, halfW * 2 + 4, rh, '#1f2429');
+    px(c, cx - halfW, ty, halfW * 2, rh, '#323840');
+    // Subtle stone joints on the charcoal curb
+    const jy0 = Math.max(ty + 8, Math.floor(minY / 16) * 16);
+    const jy1 = Math.min(ty + rh - 4, Math.ceil(maxY));
+    for (let jy = jy0; jy < jy1; jy += 16) {
+      px(c, cx - halfW, jy, 4, 1, '#1f2429');
+      px(c, cx + halfW - 4, jy, 4, 1, '#1f2429');
+    }
+    // Very thin muted gold decorative inlay (1px)
+    px(c, cx - halfW + 4, ty, 1, rh, '#a1823c');
+    px(c, cx + halfW - 5, ty, 1, rh, '#a1823c');
+    // Inner weathered cobblestones
+    drawCobbleArea(cx - halfW + 5, ty, halfW * 2 - 10, rh);
+
+    // Occasional grass tufts & small flowers along pathway edges
+    const fy0 = Math.max(ty + 12, Math.floor(minY / 24) * 24);
+    const fy1 = Math.min(ty + rh - 12, Math.ceil(maxY));
+    for (let fy = fy0; fy < fy1; fy += 24) {
+      if (Math.abs(fy - roadY) < 34) continue;
+      drawEdgeFoliage(cx - halfW - 2, fy, 3.3);
+      drawEdgeFoliage(cx + halfW + 3, fy + 8, 4.9);
     }
   };
 
-  // Main North-South marble avenue inside Safe Town
-  drawMarblePathV(roadX, sz.y + 4, sz.y + sz.h - 4, 28);
-  // West-East split: West -> Arena/Duel Box, East -> Central Plaza
-  drawMarblePathH(DUEL_BOX.x + DUEL_BOX.w, PX0, roadY, 24);
+  // Main North-South cobblestone avenue & West-East split (exact existing bounds)
+  drawCobblePathV(roadX, sz.y + 4, sz.y + sz.h - 4, 28);
+  drawCobblePathH(DUEL_BOX.x + DUEL_BOX.w, PX0, roadY, 24);
 
-  // Cleanly blended cream marble crossroads medallion at (roadX, roadY)
+  // Seamlessly blend the cobbles at the intersection before drawing the medallion
+  drawCobbleArea(roadX - 23, roadY - 19, 46, 38);
+
+  // Circular medieval stone medallion with compass emblem at (roadX, roadY)
   if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= maxY + 48) {
-    px(c, roadX - 22, roadY - 22, 44, 44, '#f5efe0');
-    px(c, roadX - 16, roadY - 16, 32, 32, '#e2d5b8');
-    px(c, roadX - 14, roadY - 14, 28, 28, '#fdfbf7');
-    px(c, roadX - 8, roadY - 8, 16, 16, '#1d4ed8');
-    px(c, roadX - 6, roadY - 6, 12, 12, '#60a5fa');
-    px(c, roadX - 4, roadY - 4, 8, 8, '#f5efe0');
+    c.save();
+    // Outer charcoal stone ring
+    c.beginPath();
+    c.arc(roadX, roadY, 27, 0, Math.PI * 2);
+    c.fillStyle = '#262b31';
+    c.fill();
+
+    // Carved warm grey-beige stone disc
+    c.beginPath();
+    c.arc(roadX, roadY, 24, 0, Math.PI * 2);
+    c.fillStyle = '#8b8375';
+    c.fill();
+
+    // Subtle radial stone joints around the medallion ring
+    c.strokeStyle = 'rgba(42, 38, 33, 0.45)';
+    c.lineWidth = 1;
+    for (let a = 0; a < 8; a += 1) {
+      const ang = (a * Math.PI) / 4;
+      c.beginPath();
+      c.moveTo(roadX + Math.cos(ang) * 15, roadY + Math.sin(ang) * 15);
+      c.lineTo(roadX + Math.cos(ang) * 24, roadY + Math.sin(ang) * 24);
+      c.stroke();
+    }
+
+    // Thin muted gold decorative ring
+    c.beginPath();
+    c.arc(roadX, roadY, 21.5, 0, Math.PI * 2);
+    c.strokeStyle = '#a1823c';
+    c.lineWidth = 1.2;
+    c.stroke();
+
+    // Inner recessed stone basin
+    c.beginPath();
+    c.arc(roadX, roadY, 15, 0, Math.PI * 2);
+    c.fillStyle = '#6f695e';
+    c.fill();
+    c.strokeStyle = '#323840';
+    c.lineWidth = 1.2;
+    c.stroke();
+
+    // 8-point medieval compass emblem (diagonal slate points + cardinal muted gold points)
+    for (let i = 0; i < 4; i += 1) {
+      const ang = (i * Math.PI) / 2 + Math.PI / 4;
+      c.beginPath();
+      c.moveTo(roadX + Math.cos(ang) * 11, roadY + Math.sin(ang) * 11);
+      c.lineTo(roadX + Math.cos(ang + 0.4) * 4, roadY + Math.sin(ang + 0.4) * 4);
+      c.lineTo(roadX + Math.cos(ang - 0.4) * 4, roadY + Math.sin(ang - 0.4) * 4);
+      c.closePath();
+      c.fillStyle = '#323840';
+      c.fill();
+    }
+    for (let i = 0; i < 4; i += 1) {
+      const ang = (i * Math.PI) / 2;
+      c.beginPath();
+      c.moveTo(roadX + Math.cos(ang) * 14, roadY + Math.sin(ang) * 14);
+      c.lineTo(roadX + Math.cos(ang + 0.35) * 4.5, roadY + Math.sin(ang + 0.35) * 4.5);
+      c.lineTo(roadX + Math.cos(ang - 0.35) * 4.5, roadY + Math.sin(ang - 0.35) * 4.5);
+      c.closePath();
+      c.fillStyle = '#b59449';
+      c.fill();
+    }
+
+    // Center brass-gold boss
+    c.beginPath();
+    c.arc(roadX, roadY, 3.2, 0, Math.PI * 2);
+    c.fillStyle = '#323840';
+    c.fill();
+    c.beginPath();
+    c.arc(roadX, roadY, 1.8, 0, Math.PI * 2);
+    c.fillStyle = '#d4b464';
+    c.fill();
+    c.restore();
   }
   // 2. Clean individual stepping stones from East Plaza toward AFK Zone
   const afkMidY = Math.round(AFK_ZONE.y + AFK_ZONE.h / 2);
