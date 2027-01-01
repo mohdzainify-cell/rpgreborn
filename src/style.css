@@ -2574,3 +2574,47 @@ body.playing-ranged #game-canvas {
 }
 
 }
+
+/* --- 1st-Person Blacksmith Forge Scene Extras --- */
+.bs-scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.bs-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 7px;
+}
+.bs-actions-grid .store-buy-btn {
+  width: 100%;
+  padding: 6px 6px;
+  font-size: 10.5px;
+}
+.bs-btn-upgrade { background: #c2410c !important; border-color: #fb923c !important; }
+.bs-btn-repair { background: #1d4ed8 !important; border-color: #60a5fa !important; }
+.bs-btn-stat { background: #047857 !important; border-color: #34d399 !important; }
+.bs-btn-effect { background: #7e22ce !important; border-color: #c084fc !important; padding: 6px 10px; font-size: 11px; }
+.bs-fx-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bs-fx-select {
+  flex: 1;
+  min-width: 150px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #1e293b;
+  border: 1px solid #475569;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 11px;
+}
+@media (max-width: 640px) {
+  .bs-actions-grid { grid-template-columns: 1fr; }
+}
