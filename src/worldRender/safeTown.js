@@ -16,6 +16,8 @@ import {
   drawTossedCoinsArc,
 } from './fountainArt.js';
 import { drawLanternLight, drawScatteredLight } from './lighting.js';
+import { drawModularSafeTownTerrain } from './tiles/terrainTiles.js';
+const USE_MODULAR_TERRAIN = true;
 
 export { FOUNTAIN_MOSAIC_RADIUS };
 
@@ -966,103 +968,10 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     return true;
   };
 
-  // --- PART A: LAYERED GRASS, 5 GRASS SPRITES, 5 FLOWER VARIETIES & GROUND DETAILS ---
-  const cell = 34;
-  const gx0 = Math.max(Math.ceil((sz.x + 20) / cell) * cell, Math.floor(minX / cell) * cell);
-  const gy0 = Math.max(Math.ceil((sz.y + 20) / cell) * cell, Math.floor(minY / cell) * cell);
-  const gx1 = Math.min(Math.floor((sz.x + sz.w - 20) / cell) * cell, Math.ceil(maxX / cell) * cell);
-  const gy1 = Math.min(Math.floor((sz.y + sz.h - 20) / cell) * cell, Math.ceil(maxY / cell) * cell);
-
-  const drawFlower = (fx, fy, kind) => {
-    px(c, fx - 1, fy + 1, 4, 2, 'rgba(5, 46, 22, 0.28)');
-    px(c, fx, fy - 4, 1, 5, '#15803d');
-    px(c, fx - 1, fy - 1, 1, 1, '#16a34a');
-    px(c, fx + 1, fy, 1, 1, '#22c55e');
-    if (kind === 0) {
-      // White flower with yellow center
-      px(c, fx, fy - 6, 1, 3, '#f8fafc'); px(c, fx - 1, fy - 5, 3, 1, '#f8fafc'); px(c, fx, fy - 5, 1, 1, '#facc15');
-    } else if (kind === 1) {
-      // Red flower
-      px(c, fx - 1, fy - 6, 3, 2, '#be123c'); px(c, fx, fy - 7, 2, 2, '#f43f5e');
-    } else if (kind === 2) {
-      // Purple flower
-      px(c, fx, fy - 7, 1, 3, '#7e22ce'); px(c, fx - 1, fy - 6, 3, 2, '#a855f7');
-    } else if (kind === 3) {
-      // Blue flower
-      px(c, fx - 1, fy - 6, 3, 2, '#0284c7'); px(c, fx, fy - 5, 2, 2, '#38bdf8');
-    } else {
-      // Yellow wildflower
-      px(c, fx - 1, fy - 6, 3, 2, '#ca8a04'); px(c, fx, fy - 6, 2, 1, '#fde047');
-    }
-  };
-
-  for (let gy = gy0; gy <= gy1; gy += cell) {
-    for (let gx = gx0; gx <= gx1; gx += cell) {
-      if (!isClearOuterLawn(gx, gy, 12)) continue;
-      const ix = Math.round(gx / cell), iy = Math.round(gy / cell);
-      const h1 = hash2D(ix * 1.37, iy * 2.19);
-      const h2 = hash2D(iy * 1.91, ix * 2.73);
-      const h3 = hash2D(ix * 3.11, iy * 1.53);
-      const density = hash2D(Math.floor(ix / 3) * 2.41, Math.floor(iy / 3) * 1.87);
-
-      // Organic irregular grass & soil undertones (no grid rectangles)
-      if (h3 > 0.64) {
-        px(c, gx - 10, gy - 6, 18, 10, 'rgba(34, 197, 94, 0.08)');
-        px(c, gx - 4, gy - 9, 12, 8, 'rgba(132, 204, 22, 0.06)');
-      } else if (h3 < 0.24) {
-        px(c, gx - 9, gy - 5, 16, 10, 'rgba(5, 46, 22, 0.13)');
-      } else if (h3 > 0.45 && h3 < 0.51 && h2 < 0.36) {
-        px(c, gx - 7, gy - 4, 14, 8, 'rgba(92, 68, 42, 0.28)');
-        px(c, gx - 4, gy - 2, 8, 5, 'rgba(115, 86, 54, 0.20)');
-      }
-
-      const fx = gx + Math.round((h1 - 0.5) * 24);
-      const fy = gy + Math.round((h2 - 0.5) * 24);
-
-      if (h1 > 0.80 && density > 0.32) {
-        // Natural wildflower group (2-4 blooms)
-        const kA = Math.floor(h1 * 29) % 5, kB = Math.floor(h2 * 31) % 5;
-        drawFlower(fx - 4, fy, kA);
-        drawFlower(fx + 3, fy + 2, kB);
-        if (h3 > 0.42) drawFlower(fx + 1, fy - 3, kA);
-        if (h2 > 0.72) drawFlower(fx - 2, fy + 4, kB);
-      } else if (h1 > 0.74 && density > 0.50) {
-        // Small bush
-        px(c, fx - 6, fy + 2, 14, 4, 'rgba(0,0,0,0.22)');
-        px(c, fx - 5, fy - 4, 12, 8, '#14532d');
-        px(c, fx - 4, fy - 6, 10, 6, '#15803d');
-        px(c, fx - 2, fy - 5, 6, 3, '#22c55e');
-      } else if (h1 > 0.69 && h2 < 0.42) {
-        // Tiny mushrooms
-        px(c, fx - 1, fy - 2, 2, 3, '#e7e5e4');
-        px(c, fx - 3, fy - 4, 6, 3, h3 > 0.5 ? '#dc2626' : '#a16207');
-        if (h3 > 0.5) px(c, fx - 2, fy - 3, 1, 1, '#fef2f2');
-      } else if (h1 > 0.22) {
-        // 4 Distinct pixel grass sprites (2-blade, 3-blade, dense cluster, tall light-tipped)
-        const gType = Math.floor(h2 * 4);
-        if (gType === 0) {
-          px(c, fx - 1, fy - 3, 1, 4, '#15803d'); px(c, fx + 1, fy - 2, 1, 3, '#16a34a');
-        } else if (gType === 1) {
-          px(c, fx - 2, fy - 2, 1, 3, '#14532d'); px(c, fx, fy - 4, 1, 5, '#15803d'); px(c, fx + 2, fy - 3, 1, 4, '#22c55e');
-        } else if (gType === 2) {
-          px(c, fx - 3, fy - 2, 1, 3, '#14532d'); px(c, fx - 1, fy - 3, 1, 4, '#15803d');
-          px(c, fx + 1, fy - 4, 1, 5, '#16a34a'); px(c, fx + 3, fy - 2, 1, 3, '#14532d');
-        } else {
-          px(c, fx - 2, fy - 5, 1, 6, '#15803d'); px(c, fx - 2, fy - 6, 1, 2, '#4ade80');
-          px(c, fx + 1, fy - 4, 1, 5, '#16a34a'); px(c, fx + 1, fy - 5, 1, 1, '#86efac');
-        }
-      } else if (h1 < 0.14) {
-        // Pebbles or occasional larger stone
-        if (h2 > 0.72) {
-          px(c, fx - 4, fy + 1, 10, 4, 'rgba(0,0,0,0.22)');
-          px(c, fx - 4, fy - 3, 9, 5, '#57534e'); px(c, fx - 3, fy - 3, 6, 2, '#a8a29e');
-        } else {
-          px(c, fx - 2, fy - 1, 4, 3, '#57534e'); px(c, fx + 3, fy, 3, 2, '#78716c');
-        }
-      }
-    }
+  // --- STAGE 1: MODULAR 32x32 PIXEL-ART TERRAIN TILE ENGINE ---
+  if (USE_MODULAR_TERRAIN) {
+    drawModularSafeTownTerrain(c, minX, minY, maxX, maxY, sz);
   }
-
   // Subtle worn grass ring around Colosseum perimeter + darker grass & fallen leaves under trees
   if (acx + 335 >= minX && acx - 335 <= maxX && acy + 335 >= minY && acy - 335 <= maxY) {
     c.save();
