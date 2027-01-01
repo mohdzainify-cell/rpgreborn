@@ -122,16 +122,24 @@ const SAFE_TOWN_PROPS = [
   },
 
 
-  // 8 Symmetrical Streetlamps
+  // 12 Symmetrical Streetlamps (4 per side, sharing the 4 corners)
   ...[
+    // 4 Corners
     [PX0 + 28, PY0 + 28],
     [PX1 - 28, PY0 + 28],
     [PX0 + 28, PY1 - 28],
     [PX1 - 28, PY1 - 28],
-    [PX0 + 28, CY],
-    [PX1 - 28, CY],
-    [CX - 180, PY0 + 28],
-    [CX + 180, PY0 + 28],
+    // Top edge (2 inner)
+    [CX - 121, PY0 + 28],
+    [CX + 121, PY0 + 28],
+    // Bottom edge (2 inner)
+    [CX - 121, PY1 - 28],
+    [CX + 121, PY1 - 28],
+    // Left & Right edges (2 inner each, aligned with benches & framing Duel Box)
+    [PX0 + 28, CY - 92],
+    [PX0 + 28, CY + 92],
+    [PX1 - 28, CY - 92],
+    [PX1 - 28, CY + 92],
   ].map(([lx, ly], idx) => ({
     id: `lamp_${idx}`,
     kind: 'lamp',
