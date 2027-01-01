@@ -1,3 +1,4 @@
+import { drawLanternLight } from '../../worldRender/lighting.js';
 export function px(c, x, y, w, h, col) {
   c.fillStyle = col;
   c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
@@ -80,20 +81,20 @@ export function drawBase25DStall(c, shop, theme, isNear, timeSec, drawInterior) 
     px(c, sx, y + 18, sw, 4, isA ? theme.fringeA : theme.fringeB);
   }
 
-  // Hanging side lanterns with subtle warm glow
-  const glow = 0.22 + Math.sin(timeSec * 6 + x * 0.03) * 0.06;
+  // Hanging side lanterns with non-circular scattered volumetric cones
   for (const lx of [x + 2, x + w - 7]) {
-    c.save();
-    c.fillStyle = `rgba(251, 191, 36, ${glow.toFixed(3)})`;
-    c.beginPath();
-    c.arc(lx + 2, y + 25, 11, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
+    px(c, lx - 1, y + 20, 7, 2, '#1e293b');
     px(c, lx, y + 21, 5, 7, '#0f172a');
     px(c, lx + 1, y + 22, 3, 5, '#f59e0b');
-    px(c, lx + 2, y + 23, 1, 3, '#fef08a');
+    px(c, lx + 2, y + 23, 1, 3, '#fffbeb');
+    drawLanternLight(c, lx + 2, y + 25, y + h - 8, '#f59e0b', {
+      intensity: 0.28,
+      coreColor: '#fef9c3',
+      spread: 24,
+      timeSec,
+      seed: lx * 0.19 + y * 0.11,
+    });
   }
-
     // Hover / near-interact highlight (doormat only)
   if (isNear) {
     const matX = x + Math.round(w / 2 - 20);

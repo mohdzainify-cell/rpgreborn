@@ -1,3 +1,4 @@
+import { drawLanternLight, drawScatteredLight } from '../../worldRender/lighting.js';
 ﻿import { ITEM_DEFS, MAX_BAG_ITEMS, getShopStockSorted, isGearUnlocked } from '../../gameData.js';
 import { px } from '../../renderWorldObjects.js';
 
@@ -131,13 +132,15 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
   const edgeShift = isFocused && !isLocked ? Math.round(Math.sin(spinAngle) * 2.5) : 0;
 
   if (isFocused) {
-    c.save();
-    c.globalAlpha = isLocked ? 0.18 : 0.24 + Math.sin(timeSec * 5) * 0.06;
-    c.fillStyle = isLocked ? '#ef4444' : isOwned ? '#4ade80' : def.color || '#facc15';
-    c.beginPath();
-    c.arc(cx, cy - 4 + hoverY, 26, 0, Math.PI * 2);
-    c.fill();
-    c.restore();
+    const auraCol = isLocked ? '#ef4444' : isOwned ? '#4ade80' : def.color || '#facc15';
+    drawScatteredLight(c, cx, cy - 4 + hoverY, 32, auraCol, {
+      intensity: isLocked ? 0.22 : 0.34,
+      coreColor: '#fffbeb',
+      flicker: 0.08,
+      timeSec,
+      seed: cx * 0.11 + 1.7,
+      motes: isLocked ? 0 : 4,
+    });
 
     if (!isLocked) {
       for (let i = 0; i < 4; i += 1) {
@@ -405,13 +408,17 @@ function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
   for (const lx of [62 - par, SCENE_W - 62 - par]) {
     const sway = Math.round(Math.sin(timeSec * 2.5 + lx) * 2);
     px(c, lx + sway, 22, 2, 12, '#1e293b');
-    c.fillStyle = 'rgba(253, 224, 71, 0.14)';
-    c.beginPath();
-    c.arc(lx + sway + 1, 40, 34 + Math.sin(timeSec * 6 + lx) * 2, 0, Math.PI * 2);
-    c.fill();
-    px(c, lx - 4 + sway, 34, 10, 12, '#334155');
-    px(c, lx - 2 + sway, 36, 6, 8, '#facc15');
-    px(c, lx - 1 + sway, 38, 4, 4, '#fef9c3');
+    px(c, lx - 5 + sway, 33, 12, 2, '#1e293b');
+    px(c, lx - 4 + sway, 35, 10, 11, '#334155');
+    px(c, lx - 2 + sway, 37, 6, 7, '#f59e0b');
+    px(c, lx - 1 + sway, 38, 4, 4, '#fffbeb');
+    drawLanternLight(c, lx + sway + 1, 41, 132, '#f59e0b', {
+      intensity: 0.34,
+      coreColor: '#fffbeb',
+      spread: 66,
+      timeSec,
+      seed: lx * 0.13 + 3.1,
+    });
   }
 }
 
