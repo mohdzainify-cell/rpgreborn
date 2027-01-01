@@ -2876,7 +2876,7 @@ function update(dt) {
   } else {
     safeHealAccum = 0;
   }
-  
+
   if (wasSpawnProtected && !shieldedNow) { wasSpawnProtected = false; publishPlayerState(true); updateLobbyStatus(); }
   player.aimAngle = touchMode && (touchAimActive || hasTouchAimed) ? touchAimAngle : Math.atan2(mouseWorldY - (player.y + 20), mouseWorldX - (player.x + 16));
 
