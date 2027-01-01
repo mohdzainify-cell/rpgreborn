@@ -363,17 +363,15 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         } else {
           if (rp.divineBuffed && !rp.dead) drawDivineAura(pctx, remoteEnt.x + 16, remoteEnt.y + 22, timeSec);
           const wDef = rp.weaponId ? ITEM_DEFS[rp.weaponId] : null;
-                    const customBehind = isCustomWep && !rp.dead && remoteEnt.facing === 'up' && (wDef.id !== 'primordial_staff' || !Number.isFinite(remoteEnt.aimAngle) || Math.sin(remoteEnt.aimAngle) < 0.25);
+          const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef) || wDef.id === 'primordial_staff'));
+          const customBehind = isCustomWep && !rp.dead && remoteEnt.facing === 'up' && (wDef.id !== 'primordial_staff' || !Number.isFinite(remoteEnt.aimAngle) || Math.sin(remoteEnt.aimAngle) < 0.25);
           if (customBehind) drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
           drawPlayerPixel(pctx, remoteEnt, { classObj: cls, weaponId: isCustomWep ? null : (rp.weaponId ?? cls.starterWeapon), armorId: rp.armorId ?? cls.starterArmor, blocking: Boolean(rp.block), shielded: Boolean(rp.spawnProtected), speedBoosted: Boolean(rp.speedBoosted), poisoned: Boolean(rp.poisoned), fallProgress: rp.dead ? Math.min(1, (rp.deathAnim || 0) / DEATH_ANIM_SEC) : 0 }, timeSec);
           if (isCustomWep && !customBehind && !rp.dead) drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
-          if (isCustomWep && !rp.dead) drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
         }
       } else {
-                 const customBehind = isCustomWep && !state.isDead && !state.isDying && localEnt.facing === 'up' && (state.equippedWeaponId !== 'primordial_staff' || !Number.isFinite(localEnt.aimAngle) || Math.sin(localEnt.aimAngle) < 0.25);
-          if (customBehind) drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
-          drawPlayerPixel(pctx, localEnt, { classObj: state.activeClass, weaponId: isCustomWep ? null : state.equippedWeaponId, armorId: state.equippedArmorId, blocking: state.isBlockingNow, shielded: !state.isDying && !state.isDead && !state.inActiveDuel && state.isSpawnProtected, speedBoosted: state.speedBoosted, poisoned: state.poisoned, drinkAnim: state.drinkAnim, fallProgress: state.isDying ? Math.min(1, state.deathAnimElapsed / DEATH_ANIM_SEC) : state.isDead ? 1 : 0, hurtFlash: state.player.hurtFlashTimer > 0 }, timeSec);
-          if (isCustomWep && !customBehind && !state.isDead && !state.isDying) drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
+        const localEnt = { ...item.data, useAimAngle: state.touchMode && state.hasTouchAimed };
+        const localInvis = Boolean((state.invisible || state.shadowStepped) && !state.isDead && !state.isDying);
         const wDef = state.equippedWeaponId ? ITEM_DEFS[state.equippedWeaponId] : null;
         const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef) || wDef.id === 'primordial_staff'));
         if (state.divineBuffed && !state.isDead && !state.isDying) drawDivineAura(pctx, localEnt.x + 16, localEnt.y + 22, timeSec);
@@ -386,8 +384,10 @@ export function renderWorld(ctx, canvas, state, nowMs) {
           px(pctx, localEnt.x + 6, spY, 2, 2, state.shadowStepped ? '#fb7185' : '#ddd6fe');
           px(pctx, localEnt.x + 24, spY + 6, 2, 2, state.shadowStepped ? '#c084fc' : '#a5f3fc');
         } else {
+          const customBehind = isCustomWep && !state.isDead && !state.isDying && localEnt.facing === 'up' && (state.equippedWeaponId !== 'primordial_staff' || !Number.isFinite(localEnt.aimAngle) || Math.sin(localEnt.aimAngle) < 0.25);
+          if (customBehind) drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
           drawPlayerPixel(pctx, localEnt, { classObj: state.activeClass, weaponId: isCustomWep ? null : state.equippedWeaponId, armorId: state.equippedArmorId, blocking: state.isBlockingNow, shielded: !state.isDying && !state.isDead && !state.inActiveDuel && state.isSpawnProtected, speedBoosted: state.speedBoosted, poisoned: state.poisoned, drinkAnim: state.drinkAnim, fallProgress: state.isDying ? Math.min(1, state.deathAnimElapsed / DEATH_ANIM_SEC) : state.isDead ? 1 : 0, hurtFlash: state.player.hurtFlashTimer > 0 }, timeSec);
-          if (isCustomWep && !state.isDead && !state.isDying) drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
+          if (isCustomWep && !customBehind && !state.isDead && !state.isDying) drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
         }
       }
     }
