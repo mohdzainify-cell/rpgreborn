@@ -96,14 +96,14 @@ const SAFE_TOWN_PROPS = [
     facing: 'up',
     x: CX - 208,
     y: CY + 92,
-    sortY: CY + 246,
-    collider: { x: CX - 144, y: CY + 240, w: 84, h: 9 },
-    seatHitbox: { x: CX - 156, y: CY + 204, w: 108, h: 66 },
+    sortY: CY + 112,
+    collider: { x: CX - 250, y: CY + 106, w: 84, h: 9 },
+    seatHitbox: { x: CX - 262, y: CY + 70, w: 108, h: 66 },
     seats: [
-      { x: CX - 122, y: CY + 226, facing: 'up' },
-      { x: CX - 82, y: CY + 226, facing: 'up' },
+      { x: CX - 228, y: CY + 92, facing: 'up' },
+      { x: CX - 188, y: CY + 92, facing: 'up' },
     ],
-    exitPos: { x: CX - 102, y: CY + 196 },
+    exitPos: { x: CX - 208, y: CY + 62 },
   },
   {
     id: 'bench_se',
@@ -111,15 +111,16 @@ const SAFE_TOWN_PROPS = [
     facing: 'up',
     x: CX + 208,
     y: CY + 92,
-    sortY: CY + 124,
-    collider: { x: CX + 158, y: CY + 118, w: 84, h: 9 },
-    seatHitbox: { x: CX + 146, y: CY + 82, w: 108, h: 66 },
+    sortY: CY + 112,
+    collider: { x: CX + 166, y: CY + 106, w: 84, h: 9 },
+    seatHitbox: { x: CX + 154, y: CY + 70, w: 108, h: 66 },
     seats: [
-      { x: CX + 180, y: CY + 104, facing: 'up' },
-      { x: CX + 220, y: CY + 104, facing: 'up' },
+      { x: CX + 188, y: CY + 92, facing: 'up' },
+      { x: CX + 228, y: CY + 92, facing: 'up' },
     ],
-    exitPos: { x: CX + 200, y: CY + 74 },
+    exitPos: { x: CX + 208, y: CY + 62 },
   },
+
 
   // 8 Symmetrical Streetlamps
   ...[

@@ -94,12 +94,21 @@ export function drawBase25DStall(c, shop, theme, isNear, timeSec, drawInterior) 
     px(c, lx + 2, y + 23, 1, 3, '#fef08a');
   }
 
-  // Hover / near-interact highlight
+    // Hover / near-interact highlight (doormat only)
   if (isNear) {
+    const matX = x + Math.round(w / 2 - 20);
+    const matY = y + h + 4;
+    const matW = 40;
+    const matH = 12;
+    const pulse = 0.72 + Math.sin(timeSec * 6) * 0.28;
     c.save();
+    c.globalAlpha = 0.22 * pulse;
+    c.fillStyle = theme.highlight || '#fde047';
+    c.fillRect(matX, matY, matW, matH);
+    c.globalAlpha = pulse;
     c.strokeStyle = theme.highlight || '#fde047';
     c.lineWidth = 2;
-    c.strokeRect(x - 5, y - 5, w + 10, h + 10);
+    c.strokeRect(matX - 2, matY - 2, matW + 4, matH + 4);
     c.restore();
   }
 }
