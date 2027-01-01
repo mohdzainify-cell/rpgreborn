@@ -133,25 +133,25 @@ export const SHOPS = [
     id: 'weapon_shop', name: "Garrick's Forge Stall", keeperName: 'Garrick the Forgemaster', keeperKind: 'smith',
     greeting: "Welcome, traveler! I'm Garrick. Forged steel, staffs, holy blades, and twin daggers on the rack—want to buy something?",
     subtitle: 'Upgraded weapons, staffs, holy arms & daggers in increasing strength.',
-    x: 3940, y: 2284, w: 96, h: 68, doorX: 3988, doorY: 2365, interactRadius: 76, roofColor: '#1d4ed8', roofTrim: '#93c5fd', signText: 'WEAPONS',
+    x: 4100, y: 2284, w: 96, h: 68, doorX: 4148, doorY: 2365, interactRadius: 76, roofColor: '#1d4ed8', roofTrim: '#93c5fd', signText: 'WEAPONS',
   },
   {
     id: 'armoury', name: "Thorne's Armoury Stall", keeperName: 'Thorne the Ironclad', keeperKind: 'armourer',
     greeting: "Step right up! I'm Thorne. Plate, cloaks, harnesses, holy armor, and shadow shrouds—want to buy something?",
     subtitle: 'Class armor with unique defense, HP, speed & evasion perks.',
-    x: 4280, y: 2284, w: 96, h: 68, doorX: 4328, doorY: 2365, interactRadius: 76, roofColor: '#475569', roofTrim: '#e2e8f0', signText: 'ARMOURY',
+    x: 4440, y: 2284, w: 96, h: 68, doorX: 4488, doorY: 2365, interactRadius: 76, roofColor: '#475569', roofTrim: '#e2e8f0', signText: 'ARMOURY',
   },
   {
     id: 'potion_shop', name: "Mirella's Apothecary", keeperName: 'Mirella the Apothecary', keeperKind: 'alchemist',
     greeting: "Ah, a customer! I'm Mirella. Health, Speed (LVL 3), and Invisibility (LVL 5) brews—want to buy something?",
     subtitle: 'Health, Speed & Invisibility potions (stacks up to 3 in bag).',
-    x: 3940, y: 2672, w: 96, h: 68, doorX: 3988, doorY: 2753, interactRadius: 76, roofColor: '#be123c', roofTrim: '#fda4af', signText: 'POTIONS',
+    x: 4100, y: 2672, w: 96, h: 68, doorX: 4148, doorY: 2753, interactRadius: 76, roofColor: '#be123c', roofTrim: '#fda4af', signText: 'POTIONS',
   },
   {
     id: 'blacksmith', name: "Vulcan's Anvil", keeperName: 'Vulcan the Master Smith', keeperKind: 'smith',
     greeting: "Heat's up! Upgrade gear, repair durability, temper stats, or imbue special effects.",
     subtitle: 'Unlocks at Level 5 — upgrades, repairs, stat boosts & special effects.',
-    x: 4280, y: 2672, w: 96, h: 68, doorX: 4328, doorY: 2753, interactRadius: 76, roofColor: '#c2410c', roofTrim: '#fdba74', signText: 'BLACKSMITH', minLevel: 5,
+    x: 4440, y: 2672, w: 96, h: 68, doorX: 4488, doorY: 2753, interactRadius: 76, roofColor: '#c2410c', roofTrim: '#fdba74', signText: 'BLACKSMITH', minLevel: 5,
   },
 ].map(shiftObj);
 
