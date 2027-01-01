@@ -770,17 +770,16 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
       const fx = gx + Math.round((h1 - 0.5) * 28);
       const fy = gy + Math.round((h2 - 0.5) * 28);
       if (h1 > 0.62) {
-        // Wildflower cluster
-        const sw = Math.round(Math.sin(timeSec * 2.1 + fx * 0.04) * 0.8);
+        // Static wildflower cluster (locked to world coords, zero frame-pop)
         px(c, fx - 6, fy - 2, 14, 7, 'rgba(21, 128, 61, 0.55)');
         px(c, fx - 4, fy - 4, 10, 6, '#15803d');
         const colA = flowerPalette[Math.floor(h1 * 19) % flowerPalette.length];
         const colB = flowerPalette[Math.floor(h2 * 23) % flowerPalette.length];
-        px(c, fx - 3 + sw, fy - 4, 3, 3, colA);
-        px(c, fx - 2 + sw, fy - 3, 1, 1, '#ffffff');
-        px(c, fx + 3 + sw, fy - 2, 3, 3, colB);
-        px(c, fx + 4 + sw, fy - 1, 1, 1, '#fef9c3');
-        if (h2 > 0.45) px(c, fx + sw, fy + 1, 2, 2, colA);
+        px(c, fx - 3, fy - 4, 3, 3, colA);
+        px(c, fx - 2, fy - 3, 1, 1, '#ffffff');
+        px(c, fx + 3, fy - 2, 3, 3, colB);
+        px(c, fx + 4, fy - 1, 1, 1, '#fef9c3');
+        if (h2 > 0.45) px(c, fx, fy + 1, 2, 2, colA);
       } else if (h1 < 0.34) {
         // Soft clover & grass blades
         px(c, fx - 3, fy, 7, 3, 'rgba(22, 163, 74, 0.45)');

@@ -2200,7 +2200,12 @@ function connectArenaSocket() {
     if (msg.type === 'mob_damaged') { const m = mobs.get(msg.mobId); if (m) { m.hp = Number(msg.hp) || 0; m.hurtTimer = 0.16; if (msg.attackerId !== clientId) spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 22, msg.isCrit ? `CRIT -${msg.amount}!` : `-${msg.amount}`, msg.isCrit ? '#fb7185' : msg.damageType === 'magical' ? '#c084fc' : '#facc15'); } return; }
     if (msg.type === 'mob_regen') { const m = mobs.get(msg.mobId); if (m && m.alive) { m.hp = Number(msg.hp) || m.hp; spawnPopup(m.renderX ?? m.x, (m.renderY ?? m.y) - 24, `+${msg.amount || 1}`, '#4ade80'); } return; }
     if (msg.type === 'mob_killed') { const m = mobs.get(msg.mobId); if (m) { m.alive = false; m.hp = 0; m.deathFade = 0.55; } updateLobbyStatus(); return; }
-    if (msg.type === 'mob_kill_reward') { const xp = Math.max(0, Math.floor(Number(msg.xpGained) || 0)); if (xp > 0 && !isDead && !isDying) spawnPopup(player.x + 16, player.y - 38, `+${xp} XP`, '#4ade80'); return; }
+    if (msg.type === 'mob_kill_reward') {
+      const xp = Math.max(0, Math.floor(Number(msg.xpGained) || 0));
+      if (xp > 0 && !isDead && !isDying) spawnPopup(player.x + 16, player.y - 38, `+${xp} XP`, '#4ade80');
+      updateHpUI();
+      return;
+    }
     if (msg.type === 'mob_hit') {
       if (!isDead && !isDying && !inActiveDuel && !isSpectating && !isSpawnProtected() && !isPlayerInSafeZone()) {
         if (!adminPanel.isGodMode()) tagCombat();
