@@ -1,4 +1,4 @@
-import { drawLanternLight, drawScatteredLight } from '../../worldRender/lighting.js';
+import { drawScatteredLight } from '../../worldRender/lighting.js';
 ﻿import { ITEM_DEFS, MAX_BAG_ITEMS, getShopStockSorted, isGearUnlocked } from '../../gameData.js';
 import { px } from '../../renderWorldObjects.js';
 
@@ -352,6 +352,58 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
   }
 }
 
+function drawShopLanternRays(c, lx, ly, radius, timeSec, seed) {
+  const flicker = 0.94 + Math.sin(timeSec * 7.5 + seed) * 0.05 + Math.sin(timeSec * 15.2 + seed * 1.7) * 0.03;
+  const r = radius * flicker;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+
+  // 12 almost-circular radiating volumetric light rays (compact, stays above counter)
+  const rays = 12;
+  for (let i = 0; i < rays; i += 1) {
+    const baseAng = (i / rays) * Math.PI * 2 + Math.sin(timeSec * 0.8 + seed + i) * 0.05;
+    const downBias = Math.sin(baseAng) > 0 ? 1.08 : 0.90;
+    const len = r * (i % 2 === 0 ? 1.02 : 0.80) * downBias;
+    const halfW = i % 2 === 0 ? 0.17 : 0.13;
+    const ex = lx + Math.cos(baseAng) * len;
+    const ey = ly + Math.sin(baseAng) * len;
+    const x1 = lx + Math.cos(baseAng - halfW) * len;
+    const y1 = ly + Math.sin(baseAng - halfW) * len;
+    const x2 = lx + Math.cos(baseAng + halfW) * len;
+    const y2 = ly + Math.sin(baseAng + halfW) * len;
+
+    const g = c.createLinearGradient(lx, ly, ex, ey);
+    g.addColorStop(0, `rgba(255, 251, 235, ${(0.34 * flicker).toFixed(3)})`);
+    g.addColorStop(0.38, `rgba(245, 158, 11, ${(0.18 * flicker).toFixed(3)})`);
+    g.addColorStop(1, "rgba(245, 158, 11, 0)");
+    c.fillStyle = g;
+    c.beginPath();
+    c.moveTo(lx, ly);
+    c.lineTo(x1, y1);
+    c.lineTo(x2, y2);
+    c.closePath();
+    c.fill();
+  }
+
+  // Crisp warm filament cross-flare + 2 drifting dust motes
+  c.strokeStyle = `rgba(255, 251, 235, ${(0.48 * flicker).toFixed(3)})`;
+  c.lineWidth = 1.2;
+  const f = 7.5 * flicker;
+  c.beginPath();
+  c.moveTo(lx - f, ly); c.lineTo(lx + f, ly);
+  c.moveTo(lx, ly - f * 0.85); c.lineTo(lx, ly + f * 0.95);
+  c.stroke();
+
+  for (let m = 0; m < 2; m += 1) {
+    const a = timeSec * (1.1 + m * 0.5) + seed + m * 2.7;
+    const mx = Math.round(lx + Math.cos(a) * (10 + m * 8));
+    const my = Math.round(ly + Math.sin(a * 1.3) * (8 + m * 6));
+    c.fillStyle = "rgba(254, 249, 195, 0.55)";
+    c.fillRect(mx, my, 2, 2);
+  }
+  c.restore();
+}
+
 function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
   const isWeapons = shop.id === 'weapon_shop';
   const isArmoury = shop.id === 'armoury';
@@ -369,28 +421,175 @@ function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
   px(c, -120, 26, SCENE_W + 240, 4, '#5c3a1a');
 
   if (isWeapons) {
+    // Detailed Stone Forge Hearth + Layered Flickering Flames & Rising Embers
     const fx = 28 - par;
     px(c, fx, 40, 56, 76, '#1e293b');
-    px(c, fx + 4, 44, 48, 68, '#334155');
+    px(c, fx + 3, 43, 50, 70, '#334155');
+    // Stone masonry brick lines & highlights
+    px(c, fx + 3, 52, 50, 2, '#1e293b');
+    px(c, fx + 20, 43, 2, 9, '#1e293b');
+    px(c, fx + 38, 43, 2, 9, '#1e293b');
+    px(c, fx + 5, 45, 13, 2, '#475569');
+    px(c, fx + 23, 45, 13, 2, '#475569');
+    px(c, fx + 8, 58, 40, 4, '#475569');
     px(c, fx + 10, 62, 36, 46, '#090d16');
-    const fh = 14 + Math.floor(Math.sin(timeSec * 12) * 4);
-    px(c, fx + 14, 108 - fh, 28, fh, '#ea580c');
-    px(c, fx + 18, 108 - fh + 4, 20, Math.max(4, fh - 4), '#facc15');
-    px(c, fx + 22, 100, 12, 8, '#fef9c3');
-  } else if (isArmoury) {
-    for (const sx of [38 - par, SCENE_W - 72 - par]) {
-      px(c, sx, 46, 28, 34, '#1e293b');
-      px(c, sx + 3, 49, 22, 28, '#475569');
-      px(c, sx + 6, 52, 16, 22, '#1d4ed8');
-      px(c, sx + 12, 52, 4, 22, '#facc15');
-      px(c, sx + 6, 60, 16, 4, '#facc15');
+    px(c, fx + 12, 64, 32, 42, '#130b0a');
+
+    // Warm firelight wash inside hearth cavity
+    drawScatteredLight(c, fx + 28, 95, 24, '#f97316', {
+      intensity: 0.28,
+      coreColor: '#fef08a',
+      flicker: 0.14,
+      timeSec,
+      seed: 7.3,
+    });
+
+    // Glowing bed of hot coals
+    px(c, fx + 12, 102, 32, 6, '#1c1917');
+    px(c, fx + 14, 103, 28, 4, '#7f1d1d');
+    for (let k = 0; k < 6; k += 1) {
+      const pulse = Math.sin(timeSec * 8 + k * 1.9);
+      px(c, fx + 14 + k * 5, 103 + (k % 2), 3, 2, pulse > 0.2 ? '#facc15' : '#ea580c');
     }
+
+    // 7 animated layered flame tongues (tapered dancing tips)
+    const baseHeights = [10, 16, 22, 26, 21, 15, 9];
+    for (let i = 0; i < baseHeights.length; i += 1) {
+      const wave = Math.sin(timeSec * 12 + i * 1.7) * 3 + Math.sin(timeSec * 21 - i * 2.4) * 1.8;
+      const h = Math.max(6, Math.round(baseHeights[i] + wave));
+      const drift = Math.round(Math.sin(timeSec * 9.5 + i * 2.1) * 1.4);
+      const tx = fx + 13 + i * 4;
+      const ty = 104 - h;
+      // Outer deep red-orange lick & flickering tip
+      px(c, tx + drift, ty, 2, 3, '#dc2626');
+      px(c, tx + Math.round(drift * 0.6), ty + 2, 4, Math.max(3, h - 2), '#ea580c');
+      // Mid bright orange-gold tongue
+      const midH = Math.max(2, Math.round(h * 0.68));
+      px(c, tx + 1 + Math.round(drift * 0.3), 104 - midH, 3, midH, '#f97316');
+      const yelH = Math.max(2, Math.round(h * 0.45));
+      px(c, tx + 1, 104 - yelH, 2, yelH, '#facc15');
+    }
+    // White-hot dancing inner core
+    const coreH = 6 + Math.round(Math.sin(timeSec * 16) * 2);
+    px(c, fx + 22, 104 - coreH, 12, coreH, '#fef08a');
+    px(c, fx + 25, 104 - Math.max(3, coreH - 2), 6, Math.max(3, coreH - 2), '#fffbeb');
+
+    // Rising glowing forge embers/sparks
+    for (let e = 0; e < 5; e += 1) {
+      const p = (timeSec * (0.9 + e * 0.14) + e * 0.23) % 1;
+      const ex = Math.round(fx + 16 + ((e * 7) % 24) + Math.sin(timeSec * 6 + e * 2.3) * 3);
+      const ey = Math.round(98 - p * 32);
+      const ecol = p < 0.35 ? "#fef08a" : p < 0.7 ? "#fb923c" : "#ef4444";
+      px(c, ex, ey, p < 0.5 ? 2 : 1, p < 0.5 ? 2 : 1, ecol);
+    }
+  } else if (isArmoury) {
+    // Hanging Swaying Royal Banners with Iron Crossbars, Gold Finials & Swallowtail Hems
+    const bannerXs = [38 - par, SCENE_W - 68 - par];
+    bannerXs.forEach((sx, bIdx) => {
+      // Mounting iron crossbar + golden end finials
+      px(c, sx - 4, 42, 36, 3, '#1e293b');
+      px(c, sx - 3, 42, 34, 1, '#64748b');
+      px(c, sx - 6, 41, 3, 5, '#facc15');
+      px(c, sx + 31, 41, 3, 5, '#facc15');
+      px(c, sx + 3, 41, 3, 4, '#334155');
+      px(c, sx + 22, 41, 3, 4, '#334155');
+
+      // 14 horizontal cloth slices so banner gently sways from top rod to hem
+      const rows = 14;
+      for (let r = 0; r < rows; r += 1) {
+        const ry = 45 + r * 3;
+        const wave = Math.sin(timeSec * 2.3 + bIdx * 1.7 - r * 0.38);
+        const sway = Math.round(wave * (r * 0.20));
+        const bx = sx + sway;
+        const shade = wave > 0.25 ? "#2563eb" : wave < -0.25 ? "#1e40af" : "#1d4ed8";
+
+        if (r < 11) {
+          // Full banner body with dark edge, gold trim & heraldic cross
+          px(c, bx, ry, 28, 3, '#0f172a');
+          px(c, bx + 2, ry, 24, 3, '#ca8a04');
+          px(c, bx + 4, ry, 20, 3, shade);
+          // Vertical gold cross arm
+          if (r >= 1 && r <= 9) {
+            px(c, bx + 12, ry, 4, 3, '#facc15');
+            px(c, bx + 13, ry, 2, 3, '#fef08a');
+          }
+          // Horizontal gold cross arm
+          if (r === 4 || r === 5) {
+            px(c, bx + 6, ry, 16, 3, '#facc15');
+            if (r === 4) px(c, bx + 7, ry, 14, 1, '#fef08a');
+          }
+        } else {
+          // Swallowtail V-notch bottom hem with golden tassels
+          const notch = (r - 10) * 4;
+          const halfW = Math.max(4, 14 - notch);
+          px(c, bx, ry, halfW, 3, '#0f172a');
+          px(c, bx + 2, ry, Math.max(2, halfW - 3), 3, r === 13 ? "#facc15" : shade);
+          px(c, bx + 28 - halfW, ry, halfW, 3, '#0f172a');
+          px(c, bx + 28 - halfW + 1, ry, Math.max(2, halfW - 3), 3, r === 13 ? "#facc15" : shade);
+        }
+      }
+    });
   } else {
+    // Hanging dried herbs along upper beam
     for (let i = 0; i < 4; i += 1) {
       const hx = 36 + i * 76 - par;
       px(c, hx, 34, 4, 14, '#15803d');
       px(c, hx - 3, 42, 10, 8, '#16a34a');
       px(c, hx - 1, 34, 6, 3, '#facc15');
+    }
+
+    // Small Alchemical Brewing Stand on the shelf beside Mirella + rising particles
+    const bx = 98 - par;
+    const by = 108;
+    // Subtle mystic alchemy glow
+    drawScatteredLight(c, bx + 15, by - 16, 20, '#c084fc', {
+      intensity: 0.24,
+      coreColor: '#e0f2fe',
+      flicker: 0.10,
+      timeSec,
+      seed: 4.2,
+    });
+    // Stone & iron base + mystic burner flame underneath
+    px(c, bx + 2, by - 4, 26, 5, '#0f172a');
+    px(c, bx + 3, by - 3, 24, 3, '#475569');
+    px(c, bx + 4, by - 3, 22, 1, '#94a3b8');
+    const bFlick = Math.sin(timeSec * 14) > 0;
+    px(c, bx + 12, by - 7, 6, 4, bFlick ? '#a855f7' : '#38bdf8');
+    px(c, bx + 14, by - 6, 2, 2, '#fef9c3');
+    // Central brass/blaze stand rod & curved support arms
+    px(c, bx + 13, by - 33, 4, 29, '#78350f');
+    px(c, bx + 14, by - 32, 2, 27, '#f59e0b');
+    px(c, bx + 14, by - 32, 1, 27, '#fef08a');
+    px(c, bx + 11, by - 35, 8, 3, '#b45309');
+    px(c, bx + 12, by - 35, 6, 1, '#fde047');
+    px(c, bx + 6, by - 25, 18, 2, '#d97706');
+    px(c, bx + 6, by - 25, 2, 6, '#92400e');
+    px(c, bx + 22, by - 25, 2, 6, '#92400e');
+
+    // 3 Brewing Flasks (Ruby Red, Violet Arcane, Cyan Speed) with bubbling liquid
+    const flasks = [
+      { x: bx + 3, y: by - 16, main: '#ef4444', hi: '#fda4af', ph: 0.0 },
+      { x: bx + 11, y: by - 21, main: '#a855f7', hi: '#e9d5ff', ph: 2.1 },
+      { x: bx + 19, y: by - 16, main: '#06b6d4', hi: '#a5f3fc', ph: 4.2 },
+    ];
+    for (const fl of flasks) {
+      const lvl = Math.round(Math.sin(timeSec * 4.5 + fl.ph) * 1);
+      px(c, fl.x + 2, fl.y - 3, 4, 3, '#cbd5e1');
+      px(c, fl.x, fl.y, 8, 9, '#0f172a');
+      px(c, fl.x + 1, fl.y + 1, 6, 7, '#1e293b');
+      px(c, fl.x + 1, fl.y + 3 + lvl, 6, 5 - lvl, fl.main);
+      px(c, fl.x + 2, fl.y + 3 + lvl, 2, 2, fl.hi);
+    }
+
+    // Rising potion bubbles & mystical steam particles
+    const pCols = ['#fb7185', '#c084fc', '#38bdf8', '#fde047', '#f472b6', '#a5f3fc', '#d8b4fe'];
+    for (let i = 0; i < 7; i += 1) {
+      const prog = (timeSec * (0.65 + (i % 3) * 0.18) + i * 0.19) % 1;
+      const srcFlask = flasks[i % 3];
+      const ptx = Math.round(srcFlask.x + 3 + Math.sin(timeSec * 4.2 + i * 1.9) * (2.5 + prog * 3));
+      const pty = Math.round(srcFlask.y - 4 - prog * 28);
+      const sz = prog < 0.65 ? 2 : 1;
+      px(c, ptx, pty, sz, sz, pCols[i]);
     }
   }
 
@@ -412,13 +611,7 @@ function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
     px(c, lx - 4 + sway, 35, 10, 11, '#334155');
     px(c, lx - 2 + sway, 37, 6, 7, '#f59e0b');
     px(c, lx - 1 + sway, 38, 4, 4, '#fffbeb');
-    drawLanternLight(c, lx + sway + 1, 41, 132, '#f59e0b', {
-      intensity: 0.34,
-      coreColor: '#fffbeb',
-      spread: 66,
-      timeSec,
-      seed: lx * 0.13 + 3.1,
-    });
+    drawShopLanternRays(c, lx + sway + 1, 40, 42, timeSec, lx * 0.13 + 3.1);
   }
 }
 
