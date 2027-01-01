@@ -293,6 +293,18 @@ const SAFE_TOWN_PROPS = [
   addProp('col_bench_w', 'wood_stool_bench', 6044, 4968, 36, 16, { noCollider: true });
   addProp('col_bench_s', 'wood_stool_bench', acx - 18, 5334, 36, 16, { noCollider: true });
 
+  // Section 2 isolated Colosseum exterior decorations (noCollider: true)
+  addProp('col_ticket_booth', 'ticket_booth', acx - 118, 4614, 56, 38, { noCollider: true });
+  addProp('col_crest_w', 'arena_crest_plinth', acx - 60, 4660, 14, 20, { noCollider: true, color: '#b91c1c' });
+  addProp('col_crest_e', 'arena_crest_plinth', acx + 46, 4660, 14, 20, { noCollider: true, color: '#1d4ed8' });
+  addProp('col_wait_bench_ne', 'wood_stool_bench', acx + 92, 4636, 36, 16, { noCollider: true });
+  addProp('col_wait_planter_ne', 'stone_planter', acx + 134, 4636, 16, 16, { noCollider: true, flower: '#facc15' });
+  addProp('col_wait_bench_se', 'wood_stool_bench', acx + 92, 5306, 36, 16, { noCollider: true });
+  addProp('col_wait_planter_se', 'stone_planter', acx + 134, 5306, 16, 16, { noCollider: true, flower: '#38bdf8' });
+  addProp('col_small_pillar_w', 'small_stone_pillar', acx - 138, 4628, 14, 24, { noCollider: true });
+  addProp('col_small_pillar_e', 'small_stone_pillar', acx + 74, 4628, 14, 24, { noCollider: true });
+  addProp('col_s_banner_red', 'tournament_banner', acx - 46, 5318, 14, 34, { noCollider: true, color: '#b91c1c', trim: '#ca8a04' });
+  addProp('col_s_banner_blue', 'tournament_banner', acx + 32, 5318, 14, 34, { noCollider: true, color: '#1d4ed8', trim: '#ca8a04' });
   // --- PART D: DUEL BOX TOURNAMENT AREA (unobstructed) ---
   addProp('duel_pillar_n', 'stone_pillar', 6822, 4916, 16, 30);
   addProp('duel_pillar_s', 'stone_pillar', 6822, 5056, 16, 30);
