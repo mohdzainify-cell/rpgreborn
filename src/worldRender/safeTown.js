@@ -967,11 +967,6 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     if (Math.abs(x - roadX) < 42 || (Math.abs(y - roadY) < 38 && x >= DUEL_BOX.x && x <= PX0)) return false;
     return true;
   };
-
-  // --- STAGE 1: MODULAR 32x32 PIXEL-ART TERRAIN TILE ENGINE ---
-  if (USE_MODULAR_TERRAIN) {
-    drawModularSafeTownTerrain(c, minX, minY, maxX, maxY, sz);
-  }
   // Subtle worn grass ring around Colosseum perimeter + darker grass & fallen leaves under trees
   if (acx + 335 >= minX && acx - 335 <= maxX && acy + 335 >= minY && acy - 335 <= maxY) {
     c.save();
@@ -1206,11 +1201,15 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
         : performance.now() / 1000;
   if (typeof stateOrTime === 'object' && stateOrTime !== null) lastRenderState = stateOrTime;
 
-  drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec);
-  drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec);
-
   const sz = SAFE_ZONE;
   if (sz.x + sz.w < minX - 40 || sz.x > maxX + 40 || sz.y + sz.h < minY - 40 || sz.y > maxY + 40) return;
+
+  if (USE_MODULAR_TERRAIN) {
+    drawModularSafeTownTerrain(c, minX, minY, maxX, maxY, sz);
+  }
+
+  drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec);
+  drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec);
 
   drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY, state, timeSec);
   drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec);

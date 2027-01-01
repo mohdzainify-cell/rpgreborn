@@ -1,4 +1,4 @@
-// Stage 1: Modular 32x32 Pixel-Art Terrain Tile Atlas (Cached Offscreen Canvases)
+// Stage 1 (Repaired): Seamless 32x32 Pixel-Art Grass Tile Atlas (Zero Square Seams)
 import { hash2D } from '../../renderWorldObjects.js';
 
 export const TILE_SIZE = 32;
@@ -20,24 +20,27 @@ function dot(g, x, y, w, h, col) {
   g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
-function drawBaseGrass(g, base, mid, dark, light, seed) {
-  dot(g, 0, 0, 32, 32, base);
-  // Subtle organic pixel dither (seamless across 32x32 edges)
+// Every tile shares the exact same continuous base color (#1f5432) so tile edges are invisible
+function drawSeamlessGrass(g, seed) {
+  dot(g, 0, 0, 32, 32, '#1f5432');
+
+  // Subtle interior pixel dithering (kept soft so tiles blend continuously)
   for (let y = 0; y < 32; y += 2) {
     for (let x = 0; x < 32; x += 2) {
-      const h = hash2D(x * 0.37 + seed * 11.3, y * 0.53 + seed * 7.1);
-      if (h > 0.78) dot(g, x, y, 2, 2, mid);
-      else if (h < 0.16) dot(g, x, y, 2, 2, dark);
-      else if (h > 0.68 && h < 0.73) dot(g, x, y, 2, 1, light);
+      const h = hash2D(x * 0.41 + seed * 13.7, y * 0.59 + seed * 7.3);
+      if (h > 0.84) dot(g, x, y, 2, 2, '#245e38');
+      else if (h < 0.14) dot(g, x, y, 2, 2, '#1a492b');
+      else if (h > 0.72 && h < 0.76) dot(g, x, y, 2, 1, '#2b6b40');
     }
   }
-  // Small crisp pixel grass blades
-  for (let i = 0; i < 6; i += 1) {
-    const bx = 2 + Math.floor(hash2D(seed + i * 3.1, i * 5.7) * 26);
-    const by = 4 + Math.floor(hash2D(i * 4.3, seed + i * 2.9) * 24);
-    dot(g, bx, by, 1, 3, dark);
-    dot(g, bx + 1, by - 1, 1, 4, mid);
-    dot(g, bx + 2, by + 1, 1, 2, light);
+
+  // Crisp pixel grass blades
+  for (let i = 0; i < 5; i += 1) {
+    const bx = 3 + Math.floor(hash2D(seed + i * 3.1, i * 5.7) * 24);
+    const by = 4 + Math.floor(hash2D(i * 4.3, seed + i * 2.9) * 22);
+    dot(g, bx, by, 1, 3, '#174227');
+    dot(g, bx + 1, by - 1, 1, 4, '#26633b');
+    if (i % 2 === 0) dot(g, bx + 2, by + 1, 1, 2, '#2f7546');
   }
 }
 
@@ -52,68 +55,49 @@ function drawFlowerPixel(g, fx, fy, petal, center) {
 function ensureTerrainAtlas() {
   if (atlasCache) return atlasCache;
 
-  const main = [0, 1, 2, 3].map((s) =>
-    makeTile((g) => drawBaseGrass(g, '#1f5432', '#26633b', '#174227', '#2f7546', s + 1))
-  );
-
-  const dark = [0, 1].map((s) =>
-    makeTile((g) => drawBaseGrass(g, '#184428', '#1f5432', '#11331d', '#26633b', s + 21))
-  );
-
-  const light = [0, 1].map((s) =>
-    makeTile((g) => drawBaseGrass(g, '#256139', '#2e7545', '#1d4f2e', '#3c8a54', s + 41))
+  const main = [0, 1, 2, 3, 4, 5].map((s) =>
+    makeTile((g) => drawSeamlessGrass(g, s + 1))
   );
 
   const flowers = [
     makeTile((g) => {
-      drawBaseGrass(g, '#1f5432', '#26633b', '#174227', '#2f7546', 61);
-      drawFlowerPixel(g, 8, 10, '#f8fafc', '#facc15');
-      drawFlowerPixel(g, 19, 18, '#f8fafc', '#facc15');
-      drawFlowerPixel(g, 24, 9, '#fde047', '#ca8a04');
+      drawSeamlessGrass(g, 61);
+      drawFlowerPixel(g, 9, 11, '#f8fafc', '#facc15');
+      drawFlowerPixel(g, 20, 19, '#f8fafc', '#facc15');
+      drawFlowerPixel(g, 23, 10, '#fde047', '#ca8a04');
     }),
     makeTile((g) => {
-      drawBaseGrass(g, '#1f5432', '#26633b', '#174227', '#2f7546', 62);
-      drawFlowerPixel(g, 10, 14, '#f43f5e', '#1e293b');
-      drawFlowerPixel(g, 22, 11, '#38bdf8', '#e0f2fe');
-      drawFlowerPixel(g, 16, 24, '#f43f5e', '#1e293b');
+      drawSeamlessGrass(g, 62);
+      drawFlowerPixel(g, 11, 15, '#f43f5e', '#1e293b');
+      drawFlowerPixel(g, 21, 12, '#38bdf8', '#e0f2fe');
+      drawFlowerPixel(g, 16, 23, '#f43f5e', '#1e293b');
     }),
     makeTile((g) => {
-      drawBaseGrass(g, '#256139', '#2e7545', '#1d4f2e', '#3c8a54', 63);
-      drawFlowerPixel(g, 9, 20, '#c084fc', '#fef08a');
-      drawFlowerPixel(g, 21, 13, '#fde047', '#a16207');
-      drawFlowerPixel(g, 14, 8, '#f8fafc', '#facc15');
+      drawSeamlessGrass(g, 63);
+      drawFlowerPixel(g, 10, 20, '#c084fc', '#fef08a');
+      drawFlowerPixel(g, 21, 14, '#fde047', '#a16207');
     }),
   ];
 
   const stones = [0, 1].map((s) =>
     makeTile((g) => {
-      drawBaseGrass(g, '#1f5432', '#26633b', '#174227', '#2f7546', s + 81);
-      const sx = s === 0 ? 9 : 16;
-      const sy = s === 0 ? 14 : 10;
-      dot(g, sx - 1, sy + 3, 8, 3, 'rgba(0,0,0,0.22)');
-      dot(g, sx, sy, 6, 4, '#57534e');
-      dot(g, sx + 1, sy, 4, 2, '#a8a29e');
-      dot(g, sx + 9, sy + 5, 4, 3, '#44403c');
-      dot(g, sx + 10, sy + 5, 2, 1, '#78716c');
+      drawSeamlessGrass(g, s + 81);
+      const sx = s === 0 ? 10 : 16;
+      const sy = s === 0 ? 14 : 11;
+      dot(g, sx - 1, sy + 3, 7, 2, 'rgba(0,0,0,0.20)');
+      dot(g, sx, sy, 5, 4, '#57534e');
+      dot(g, sx + 1, sy, 3, 2, '#a8a29e');
+      dot(g, sx + 8, sy + 4, 3, 2, '#44403c');
     })
   );
 
-  const dirt = [0, 1].map((s) =>
-    makeTile((g) => {
-      drawBaseGrass(g, '#1f5432', '#26633b', '#174227', '#2f7546', s + 101);
-      dot(g, 6, 9, 18, 12, 'rgba(101, 74, 48, 0.42)');
-      dot(g, 9, 11, 12, 8, 'rgba(128, 96, 64, 0.36)');
-      dot(g, 12, 13, 4, 2, '#78716c');
-    })
-  );
-
-  atlasCache = { main, dark, light, flowers, stones, dirt };
+  atlasCache = { main, flowers, stones };
   return atlasCache;
 }
 
 /**
- * Renders the modular 32x32 pixel-art grass terrain over Safe Town.
- * Strictly culled to the active camera viewport (minX..maxX, minY..maxY).
+ * Renders continuous, seamless 32x32 pixel-art grass clipped strictly to SAFE_ZONE.
+ * Must be called BEFORE Colosseum, AFK Platform, Perimeter Fence, Roads, and Plaza.
  */
 export function drawModularSafeTownTerrain(c, minX, minY, maxX, maxY, safeZone) {
   const atlas = ensureTerrainAtlas();
@@ -124,25 +108,23 @@ export function drawModularSafeTownTerrain(c, minX, minY, maxX, maxY, safeZone) 
   const tx1 = Math.min(Math.ceil((sz.x + sz.w) / TILE_SIZE), Math.ceil(maxX / TILE_SIZE) + 1);
   const ty1 = Math.min(Math.ceil((sz.y + sz.h) / TILE_SIZE), Math.ceil(maxY / TILE_SIZE) + 1);
 
+  c.save();
+  c.beginPath();
+  c.rect(sz.x, sz.y, sz.w, sz.h);
+  c.clip();
+
   for (let ty = ty0; ty < ty1; ty += 1) {
     const wy = ty * TILE_SIZE;
     for (let tx = tx0; tx < tx1; tx += 1) {
       const wx = tx * TILE_SIZE;
       const h1 = hash2D(tx * 1.37, ty * 2.19);
       const h2 = hash2D(ty * 1.91, tx * 2.73);
-      const zone = hash2D(Math.floor(tx / 4) * 2.31, Math.floor(ty / 4) * 1.79);
 
       let tile;
-      if (h1 > 0.87 && zone > 0.38) {
+      if (h1 > 0.89) {
         tile = atlas.flowers[Math.floor(h2 * atlas.flowers.length) % atlas.flowers.length];
-      } else if (h1 < 0.08) {
+      } else if (h1 < 0.07) {
         tile = atlas.stones[Math.floor(h2 * atlas.stones.length) % atlas.stones.length];
-      } else if (h1 > 0.78 && h1 <= 0.83 && zone < 0.35) {
-        tile = atlas.dirt[Math.floor(h2 * atlas.dirt.length) % atlas.dirt.length];
-      } else if (zone > 0.68) {
-        tile = atlas.light[Math.floor(h2 * atlas.light.length) % atlas.light.length];
-      } else if (zone < 0.24) {
-        tile = atlas.dark[Math.floor(h2 * atlas.dark.length) % atlas.dark.length];
       } else {
         tile = atlas.main[Math.floor(h2 * atlas.main.length) % atlas.main.length];
       }
@@ -150,4 +132,6 @@ export function drawModularSafeTownTerrain(c, minX, minY, maxX, maxY, safeZone) 
       c.drawImage(tile, wx, wy);
     }
   }
+
+  c.restore();
 }
