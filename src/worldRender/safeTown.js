@@ -707,11 +707,7 @@ function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
   drawWallV(sz.x + sz.w, sz.y, roadY - gateHalf);
   drawWallV(sz.x + sz.w, roadY + gateHalf, sz.y + sz.h);
 
-  c.save();
-  c.strokeStyle = 'rgba(74, 222, 128, 0.24)';
-  c.lineWidth = 2;
-  c.strokeRect(sz.x + 2, sz.y + 2, sz.w - 4, sz.h - 4);
-  c.restore();
+
 }
 
 function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
@@ -719,34 +715,6 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
   const roadX = 7000;
   const roadY = 5000;
   const gateHalf = 66;
-
-  // 1. Flagstone approach walkways from the 4 Safe Town perimeter gates toward the plaza
-  const paths = [
-    { x: roadX - 42, y: sz.y + 4, w: 84, h: Math.max(0, PY0 - sz.y) },
-    { x: roadX - 42, y: PY1 - 4, w: 84, h: Math.max(0, sz.y + sz.h - PY1) },
-    { x: sz.x + 4, y: roadY - 42, w: Math.max(0, PX0 - sz.x), h: 84 },
-    { x: PX1 - 4, y: roadY - 42, w: Math.max(0, sz.x + sz.w - PX1), h: 84 },
-  ];
-  for (const p of paths) {
-    if (p.w <= 0 || p.h <= 0 || p.x + p.w < minX || p.x > maxX || p.y + p.h < minY || p.y > maxY) continue;
-    px(c, p.x, p.y, p.w, p.h, 'rgba(90, 82, 68, 0.42)');
-    const step = 28;
-    const sx0 = Math.max(p.x + 4, Math.floor(minX / step) * step);
-    const sy0 = Math.max(p.y + 4, Math.floor(minY / step) * step);
-    const sx1 = Math.min(p.x + p.w - 14, Math.ceil(maxX));
-    const sy1 = Math.min(p.y + p.h - 14, Math.ceil(maxY));
-    for (let ty = sy0; ty < sy1; ty += step) {
-      for (let tx = sx0; tx < sx1; tx += step) {
-        const h = hash2D(tx * 0.13, ty * 0.17);
-        if (h < 0.22) continue;
-        const ox = Math.round((h - 0.5) * 6);
-        const oy = Math.round((hash2D(ty * 0.19, tx * 0.11) - 0.5) * 6);
-        px(c, tx + ox, ty + oy, 16, 12, '#475569');
-        px(c, tx + ox + 1, ty + oy + 1, 14, 10, h > 0.62 ? '#94a3b8' : '#78716c');
-        px(c, tx + ox + 2, ty + oy + 1, 12, 2, 'rgba(255,255,255,0.22)');
-      }
-    }
-  }
 
   // 2. Wildflower patches, clover tufts & soft grass detail in the outer Safe Town lawns
   const cell = 56;
