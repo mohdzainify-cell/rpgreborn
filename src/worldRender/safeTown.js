@@ -756,8 +756,8 @@ function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
 
 function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
   const sz = SAFE_ZONE;
-  const roadX = 7000;
-  const roadY = 5000;
+  const roadX = Math.round(sz.x + sz.w / 2);
+  const roadY = Math.round(sz.y + sz.h / 2);
   const gateHalf = 66;
 
   const drawWallH = (x0, x1, y) => {
@@ -903,6 +903,32 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
         px(c, fx - 3, fy + 1, 3, 1, '#15803d');
       }
     }
+  }
+
+  // Centralized road splitting toward Arena and Plaza
+  const hubY = Math.round((sz.y + PY0) / 2);
+  const arenaTargetX = Math.round(ARENA_CIRCLE.cx + ARENA_CIRCLE.outerRadius - 8);
+  const plazaTargetX = PX0 + 12;
+  // Center trunk from North Gate to junction
+  for (let ty = sz.y + 16; ty <= hubY; ty += 28) {
+    if (ty < minY - 24 || ty > maxY + 24 || roadX < minX - 24 || roadX > maxX + 24) continue;
+    px(c, roadX - 18, ty - 6, 36, 16, 'rgba(0, 0, 0, 0.22)');
+    px(c, roadX - 16, ty - 7, 32, 14, '#64748b');
+    px(c, roadX - 14, ty - 6, 28, 4, '#cbd5e1');
+  }
+  // Left branch -> Arena
+  for (let bx = roadX - 24; bx >= arenaTargetX; bx -= 28) {
+    if (bx < minX - 24 || bx > maxX + 24 || hubY < minY - 24 || hubY > maxY + 24) continue;
+    px(c, bx - 10, hubY - 6, 22, 16, 'rgba(0, 0, 0, 0.22)');
+    px(c, bx - 9, hubY - 7, 20, 14, '#64748b');
+    px(c, bx - 8, hubY - 6, 18, 4, '#cbd5e1');
+  }
+  // Right branch -> Plaza
+  for (let bx = roadX + 24; bx <= plazaTargetX; bx += 28) {
+    if (bx < minX - 24 || bx > maxX + 24 || hubY < minY - 24 || hubY > maxY + 24) continue;
+    px(c, bx - 10, hubY - 6, 22, 16, 'rgba(0, 0, 0, 0.22)');
+    px(c, bx - 9, hubY - 7, 20, 14, '#64748b');
+    px(c, bx - 8, hubY - 6, 18, 4, '#cbd5e1');
   }
 
   // 2. Clean individual stepping stones from East Plaza toward AFK Zone
