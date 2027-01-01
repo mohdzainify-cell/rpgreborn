@@ -488,12 +488,6 @@ export function drawMainlandWildernessGround(c, minX, minY, maxX, maxY, timeSec)
       px(c, wx - rx * 0.72, wy - ry, rx * 1.44, ry * 2, col);
       px(c, wx - rx, wy - ry * 0.68, rx * 2, ry * 1.36, col);
 
-      // Keep road surface clear of foliage/props
-      const onRoad =
-        (wy >= roadY - 22 && wy <= roadY + roadW + 22) ||
-        (wx >= roadX - 22 && wx <= roadX + roadW + 22);
-      if (onRoad) continue;
-
       if (isMarsh) drawCursedMarshDetail(c, wx, wy, seed, seed2, timeSec);
       else if (isRuins) drawStoneRuinsDetail(c, wx, wy, seed, seed2, timeSec);
       else if (isDeep) drawDeepWildsDetail(c, wx, wy, seed, seed2, timeSec);
@@ -502,58 +496,7 @@ export function drawMainlandWildernessGround(c, minX, minY, maxX, maxY, timeSec)
     }
   }
 
-  // Layer 2: Detailed Crossroads Highway (Wagon Tracks, Stepping Stones & Roadside Milestones)
-  const rx = mLeft + 6;
-  const ry = roadY;
-  const vx = roadX;
-  const vy = mTop + 6;
 
-  // Dirt verge & curb shadows
-  px(c, rx, ry - 5, MAINLAND_RECT.w - 12, roadW + 10, '#36271a');
-  px(c, vx - 5, vy, roadW + 10, MAINLAND_RECT.h - 12, '#36271a');
-  px(c, rx, ry, MAINLAND_RECT.w - 12, roadW, '#6b4f35');
-  px(c, vx, vy, roadW, MAINLAND_RECT.h - 12, '#6b4f35');
-  px(c, rx, ry + 7, MAINLAND_RECT.w - 12, roadW - 14, '#876747');
-  px(c, vx + 7, vy, roadW - 14, MAINLAND_RECT.h - 12, '#876747');
-
-  // Subtle cartwheel ruts running down the highway
-  px(c, rx, ry + 16, MAINLAND_RECT.w - 12, 4, 'rgba(69, 44, 24, 0.45)');
-  px(c, rx, ry + roadW - 20, MAINLAND_RECT.w - 12, 4, 'rgba(69, 44, 24, 0.45)');
-  px(c, vx + 16, vy, 4, MAINLAND_RECT.h - 12, 'rgba(69, 44, 24, 0.45)');
-  px(c, vx + roadW - 20, vy, 4, MAINLAND_RECT.h - 12, 'rgba(69, 44, 24, 0.45)');
-
-  // Visible highway stepping stones & stone mile-markers
-  if (ry + roadW + 30 >= minY && ry - 30 <= maxY) {
-    const startX = Math.max(rx + 24, Math.floor(minX / 36) * 36);
-    const endX = Math.min(mRight - 24, Math.ceil(maxX));
-    for (let x = startX; x < endX; x += 36) {
-      if (x >= SAFE_ZONE.x && x <= SAFE_ZONE.x + SAFE_ZONE.w) continue;
-      const s = hash2D(x * 0.23, ry);
-      px(c, x, ry + 10 + Math.floor(s * 30), 14, 8, s > 0.5 ? '#9c7c58' : '#7a5c3f');
-      px(c, x + 2, ry + 10 + Math.floor(s * 30), 10, 2, '#b8966e');
-      if (x % 360 === 0) {
-        // Carved stone roadside milestone
-        px(c, x, ry - 16, 10, 12, '#334155');
-        px(c, x + 1, ry - 17, 8, 9, '#94a3b8');
-        px(c, x + 2, ry - 15, 6, 2, '#e2e8f0');
-      }
-    }
-  }
-  if (vx + roadW + 30 >= minX && vx - 30 <= maxX) {
-    const startY = Math.max(vy + 24, Math.floor(minY / 36) * 36);
-    const endY = Math.min(mBottom - 24, Math.ceil(maxY));
-    for (let y = startY; y < endY; y += 36) {
-      if (y >= SAFE_ZONE.y && y <= SAFE_ZONE.y + SAFE_ZONE.h) continue;
-      const s = hash2D(vx, y * 0.23);
-      px(c, vx + 10 + Math.floor(s * 30), y, 10, 12, s > 0.5 ? '#9c7c58' : '#7a5c3f');
-      px(c, vx + 11 + Math.floor(s * 30), y, 8, 2, '#b8966e');
-      if (y % 360 === 0) {
-        px(c, vx - 16, y, 10, 12, '#334155');
-        px(c, vx - 15, y - 1, 8, 9, '#94a3b8');
-        px(c, vx - 14, y + 1, 6, 2, '#e2e8f0');
-      }
-    }
-  }
 
   // Layer 3: Mainland Towering Stratified Cliff Walls dropping into the Chasm
   drawCliffPlateauEdges(

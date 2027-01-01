@@ -929,24 +929,56 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     }
   }
 
-  // Centered road split at roadY: West branch -> Arena/Duel Box, East branch -> Plaza
-  const splitY = roadY;
-  const westEnd = DUEL_BOX.x + DUEL_BOX.w;
-  const eastEnd = PX0;
-  const drawDirtBranch = (x0, x1, y) => {
+  // Cream-colored marble pathways with royal blue borders (inside Safe Town only)
+  const drawMarblePathH = (x0, x1, cy, halfW = 26) => {
     const lx = Math.min(x0, x1);
     const rw = Math.abs(x1 - x0);
-    if (rw <= 0 || lx + rw < minX - 24 || lx > maxX + 24 || y < minY - 40 || y > maxY + 40) return;
-    px(c, lx, y - 24, rw, 48, '#3b2416');
-    px(c, lx, y - 20, rw, 40, '#6b4c35');
-    px(c, lx, y - 14, rw, 28, '#856046');
+    if (rw <= 0 || lx + rw < minX - 24 || lx > maxX + 24 || cy + halfW < minY - 24 || cy - halfW > maxY + 24) return;
+    px(c, lx, cy - halfW - 2, rw, halfW * 2 + 4, '#0f172a');
+    px(c, lx, cy - halfW, rw, halfW * 2, '#1d4ed8');
+    px(c, lx, cy - halfW + 4, rw, halfW * 2 - 8, '#60a5fa');
+    px(c, lx, cy - halfW + 6, rw, halfW * 2 - 12, '#f5efe0');
+    px(c, lx, cy - halfW + 8, rw, 3, '#fdfbf7');
+    // Subtle marble slab seams
+    const sx0 = Math.max(lx + 16, Math.floor(minX / 32) * 32);
+    const sx1 = Math.min(lx + rw - 8, Math.ceil(maxX));
+    for (let sx = sx0; sx < sx1; sx += 32) {
+      px(c, sx, cy - halfW + 6, 1, halfW * 2 - 12, '#e2d5b8');
+      px(c, sx + 1, cy - halfW + 6, 1, halfW * 2 - 12, 'rgba(255, 255, 255, 0.55)');
+    }
   };
-  drawDirtBranch(westEnd, roadX, splitY);
-  drawDirtBranch(roadX, eastEnd, splitY);
-  // Blend the center crossroads cleanly
-  if (roadX >= minX - 40 && roadX <= maxX + 40 && splitY >= minY - 40 && splitY <= maxY + 40) {
-    px(c, roadX - 20, splitY - 20, 40, 40, '#6b4c35');
-    px(c, roadX - 14, splitY - 14, 28, 28, '#856046');
+
+  const drawMarblePathV = (cx, y0, y1, halfW = 28) => {
+    const ty = Math.min(y0, y1);
+    const rh = Math.abs(y1 - y0);
+    if (rh <= 0 || cx + halfW < minX - 24 || cx - halfW > maxX + 24 || ty + rh < minY - 24 || ty > maxY + 24) return;
+    px(c, cx - halfW - 2, ty, halfW * 2 + 4, rh, '#0f172a');
+    px(c, cx - halfW, ty, halfW * 2, rh, '#1d4ed8');
+    px(c, cx - halfW + 4, ty, halfW * 2 - 8, rh, '#60a5fa');
+    px(c, cx - halfW + 6, ty, halfW * 2 - 12, rh, '#f5efe0');
+    px(c, cx - halfW + 8, ty, 3, rh, '#fdfbf7');
+    // Subtle marble slab seams
+    const sy0 = Math.max(ty + 16, Math.floor(minY / 32) * 32);
+    const sy1 = Math.min(ty + rh - 8, Math.ceil(maxY));
+    for (let sy = sy0; sy < sy1; sy += 32) {
+      px(c, cx - halfW + 6, sy, halfW * 2 - 12, 1, '#e2d5b8');
+      px(c, cx - halfW + 6, sy + 1, halfW * 2 - 12, 1, 'rgba(255, 255, 255, 0.55)');
+    }
+  };
+
+  // Main North-South marble avenue inside Safe Town
+  drawMarblePathV(roadX, sz.y + 4, sz.y + sz.h - 4, 28);
+  // West-East split: West -> Arena/Duel Box, East -> Central Plaza
+  drawMarblePathH(DUEL_BOX.x + DUEL_BOX.w, PX0, roadY, 24);
+
+  // Cleanly blended cream marble crossroads medallion at (roadX, roadY)
+  if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= maxY + 48) {
+    px(c, roadX - 22, roadY - 22, 44, 44, '#f5efe0');
+    px(c, roadX - 16, roadY - 16, 32, 32, '#e2d5b8');
+    px(c, roadX - 14, roadY - 14, 28, 28, '#fdfbf7');
+    px(c, roadX - 8, roadY - 8, 16, 16, '#1d4ed8');
+    px(c, roadX - 6, roadY - 6, 12, 12, '#60a5fa');
+    px(c, roadX - 4, roadY - 4, 8, 8, '#f5efe0');
   }
   // 2. Clean individual stepping stones from East Plaza toward AFK Zone
   const afkMidY = Math.round(AFK_ZONE.y + AFK_ZONE.h / 2);
