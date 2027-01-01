@@ -71,7 +71,7 @@ export const ARENA_SPECTATOR_SEATS = (() => {
   return seats;
 })();
 export const DUEL_BOX = { x: 3678 + MAINLAND_OFFSET_X, y: 2450 + MAINLAND_OFFSET_Y, w: 84, h: 100 };
-export const AFK_ZONE = { x: 4512 + MAINLAND_OFFSET_X, y: 2064 + MAINLAND_OFFSET_Y, w: 104, h: 82 };
+export const AFK_ZONE = { x: 4512 + MAINLAND_OFFSET_X, y: 2064 + MAINLAND_OFFSET_Y, w: 104, h: 104 };
 export const SPAWN_POS = { x: PLAZA_FOUNTAIN.x - 16, y: PLAZA_FOUNTAIN.y + 46 };
 
 export const BRIDGES = [

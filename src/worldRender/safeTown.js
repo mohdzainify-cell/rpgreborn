@@ -606,68 +606,142 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
   }
 }
 
+let afkTileCache = null;
+
+function ensureAfkTileCanvas(size) {
+  if (afkTileCache && afkTileCache.width === size) return afkTileCache;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const g = off.getContext('2d');
+  const s = size;
+  const h = s / 2;
+
+  // Warm golden-ochre ceramic base
+  g.fillStyle = '#fcd174';
+  g.fillRect(0, 0, s, s);
+
+  const bgGrad = g.createRadialGradient(h, h, s * 0.08, h, h, s * 0.72);
+  bgGrad.addColorStop(0, 'rgba(255, 243, 196, 0.35)');
+  bgGrad.addColorStop(1, 'rgba(217, 152, 42, 0.22)');
+  g.fillStyle = bgGrad;
+  g.fillRect(0, 0, s, s);
+
+  const drawQuadrant = (sx, sy) => {
+    g.save();
+    g.translate(h, h);
+    g.scale(sx, sy);
+
+    // Outer corner faceted star tip (light cyan + deep blue)
+    g.fillStyle = '#38d2f7';
+    g.beginPath();
+    g.moveTo(h, h);
+    g.lineTo(h * 0.56, h);
+    g.lineTo(h * 0.79, h * 0.79);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#0277bd';
+    g.beginPath();
+    g.moveTo(h, h);
+    g.lineTo(h, h * 0.56);
+    g.lineTo(h * 0.79, h * 0.79);
+    g.closePath();
+    g.fill();
+
+    // Stepped cobalt-blue geometric frame band
+    g.strokeStyle = '#0277bd';
+    g.lineWidth = Math.max(4, s * 0.072);
+    g.lineJoin = 'miter';
+    g.beginPath();
+    g.moveTo(0, h * 0.96);
+    g.lineTo(h * 0.34, h * 0.62);
+    g.lineTo(h * 0.62, h * 0.62);
+    g.lineTo(h * 0.62, h * 0.34);
+    g.lineTo(h * 0.96, 0);
+    g.stroke();
+
+    g.strokeStyle = 'rgba(56, 210, 247, 0.35)';
+    g.lineWidth = Math.max(1.5, s * 0.02);
+    g.stroke();
+
+    // Central 8-pointed star quadrant (faceted two-tone blue/cyan)
+    g.fillStyle = '#38d2f7';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(h * 0.48, h * 0.19);
+    g.lineTo(h * 0.20, h * 0.20);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#0277bd';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(h * 0.19, h * 0.48);
+    g.lineTo(h * 0.20, h * 0.20);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#0277bd';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(h * 0.48, h * 0.19);
+    g.lineTo(h * 0.34, 0);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#38d2f7';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(h * 0.19, h * 0.48);
+    g.lineTo(0, h * 0.34);
+    g.closePath();
+    g.fill();
+
+    g.restore();
+  };
+
+  drawQuadrant(1, 1);
+  drawQuadrant(-1, 1);
+  drawQuadrant(1, -1);
+  drawQuadrant(-1, -1);
+
+  // Crisp 2x2 ceramic tile grout lines
+  g.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(h, 0); g.lineTo(h, s);
+  g.moveTo(0, h); g.lineTo(s, h);
+  g.stroke();
+
+  afkTileCache = off;
+  return off;
+}
+
 function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
   const af = AFK_ZONE;
   if (af.x + af.w < minX - 20 || af.x > maxX + 20 || af.y + af.h < minY - 20 || af.y > maxY + 20) return;
 
   const active = Boolean(state.inAfkZone);
+  const side = Math.max(af.w, af.h);
 
   px(c, af.x - 8, af.y - 6, af.w + 16, af.h + 16, 'rgba(0, 0, 0, 0.38)');
-  px(c, af.x - 5, af.y - 5, af.w + 10, af.h + 10, '#78350f');
-  px(c, af.x - 3, af.y - 3, af.w + 6, af.h + 6, '#ca8a04');
-  px(c, af.x, af.y, af.w, af.h, active ? '#92400e' : '#57422a');
+  px(c, af.x - 5, af.y - 5, af.w + 10, af.h + 10, '#0f172a');
+  px(c, af.x - 3, af.y - 3, af.w + 6, af.h + 6, active ? '#38bdf8' : '#ca8a04');
 
-  const step = 20;
-  for (let py = af.y + 4; py < af.y + af.h - 4; py += step) {
-    for (let pxPos = af.x + 4; pxPos < af.x + af.w - 4; pxPos += step) {
-      const tw = Math.min(step - 2, af.x + af.w - 4 - pxPos);
-      const th = Math.min(step - 2, af.y + af.h - 4 - py);
-      if (tw <= 0 || th <= 0) continue;
-      const alt = ((Math.floor((pxPos - af.x) / step) + Math.floor((py - af.y) / step)) % 2) === 0;
-      const col = active ? (alt ? '#d97706' : '#b45309') : (alt ? '#8c7252' : '#735b3f');
-      px(c, pxPos, py, tw, th, col);
-      px(c, pxPos, py, tw, 2, 'rgba(254, 243, 199, 0.22)');
-    }
-  }
-
-  const cx = Math.round(af.x + af.w / 2);
-  const cy = Math.round(af.y + af.h / 2);
-  c.save();
-  c.fillStyle = '#78350f';
-  c.beginPath();
-  c.arc(cx, cy, 17, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = active ? '#facc15' : '#eab308';
-  c.beginPath();
-  c.arc(cx, cy, 14, 0, Math.PI * 2);
-  c.fill();
-  c.fillStyle = '#fef08a';
-  c.fillRect(cx - 2, cy - 8, 4, 16);
-  c.fillRect(cx - 5, cy - 5, 10, 3);
-  c.fillRect(cx - 5, cy + 2, 10, 3);
-  c.restore();
-
-  for (const [gx, gy] of [
-    [af.x + 2, af.y + 2],
-    [af.x + af.w - 10, af.y + 2],
-    [af.x + 2, af.y + af.h - 10],
-    [af.x + af.w - 10, af.y + af.h - 10],
-  ]) {
-    px(c, gx, gy, 8, 8, '#451a03');
-    px(c, gx + 1, gy + 1, 6, 6, '#facc15');
-    px(c, gx + 2, gy + 2, 3, 3, Math.sin(timeSec * 5 + gx) > 0 ? '#ffffff' : '#fef08a');
-  }
+  const tileCanvas = ensureAfkTileCanvas(Math.round(side));
+  c.drawImage(tileCanvas, Math.round(af.x), Math.round(af.y), Math.round(af.w), Math.round(af.h));
 
   c.save();
-  c.strokeStyle = active ? '#fef08a' : '#facc15';
-  c.lineWidth = 2.5;
+  c.strokeStyle = active ? `rgba(56, 210, 247, ${(0.75 + Math.sin(timeSec * 5) * 0.25).toFixed(2)})` : '#facc15';
+  c.lineWidth = 2;
   c.strokeRect(af.x + 1, af.y + 1, af.w - 2, af.h - 2);
   c.restore();
 
   if (active) {
     const fillW = Math.round((af.w - 16) * Math.max(0, Math.min(1, state.afkProgress || 0)));
     px(c, af.x + 8, af.y + af.h - 14, af.w - 16, 7, '#0f172a');
-    px(c, af.x + 9, af.y + af.h - 13, Math.max(0, fillW - 2), 5, '#facc15');
+    px(c, af.x + 9, af.y + af.h - 13, Math.max(0, fillW - 2), 5, '#38bdf8');
   }
 }
 
