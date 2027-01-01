@@ -2854,15 +2854,19 @@ function update(dt) {
     if (!nearShop && !nearQuestMaster && !nearAltar) {
       for (const st of tradeUI.getStalls()) if (st.sellerId !== clientId && Math.hypot(px - st.x, py - st.y) <= 72) { nearStall = st; break; }
     }
-    if (!nearShop && !nearQuestMaster && !nearAltar && !nearStall) {
-      nearBench = safeTown.findNearBench(player);
-      if (nearBench && !isAnyMenuOpen() && safeTown.canAutoSit()) {
-        const wDx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-        const wDy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
-        if (wDx !== 0 || wDy !== 0 || Math.hypot(player.vx || 0, player.vy || 0) > 5) {
-          safeTown.sitOnBench(nearBench, player, remotePlayers, { dx: wDx, dy: wDy });
-        }
+    nearBench = safeTown.findNearBench(player);
+    if (nearBench && !isAnyMenuOpen() && safeTown.canAutoSit()) {
+      const wDx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      const wDy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+      if (wDx !== 0 || wDy !== 0 || Math.hypot(player.vx || 0, player.vy || 0) > 5) {
+        safeTown.sitOnBench(nearBench, player, remotePlayers, { dx: wDx, dy: wDy });
       }
+    }
+    if (safeTown.isSitting()) {
+      nearShop = null;
+      nearQuestMaster = false;
+      nearAltar = false;
+      nearStall = null;
     }
   }
   if (nearShop && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden', 'quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to visit <strong>${nearShop.name}</strong>` : `Press <strong>E</strong> to visit ${nearShop.name}`; }
