@@ -7,11 +7,11 @@ export const MAINLAND_OFFSET_Y = 2500;
 export const MAINLAND_RECT = { x: 3200, y: 2500, w: 7600, h: 5000 };
 
 export const TOWN_CENTER = { x: 3800 + MAINLAND_OFFSET_X, y: 2500 + MAINLAND_OFFSET_Y };
-export const SAFE_ZONE = { x: 2960 + MAINLAND_OFFSET_X, y: 2040 + MAINLAND_OFFSET_Y, w: 1680, h: 920 };
+export const SAFE_ZONE = { x: 2800 + MAINLAND_OFFSET_X, y: 2040 + MAINLAND_OFFSET_Y, w: 2000, h: 920 };
 
 // Grey stone courtyard plaza & dead-center fountain + solid basin hitbox
 export const TOWN_COURTYARD = {
-  x: 3810 + MAINLAND_OFFSET_X,
+  x: 3970 + MAINLAND_OFFSET_X,
   y: 2320 + MAINLAND_OFFSET_Y,
   w: 696,
   h: 384,
@@ -27,7 +27,7 @@ export const FOUNTAIN_HITBOX = {
   h: 52,
 };
 
-export const ARENA_ZONE = { x: 3040 + MAINLAND_OFFSET_X, y: 2170 + MAINLAND_OFFSET_Y, w: 620, h: 620 };
+export const ARENA_ZONE = { x: 2880 + MAINLAND_OFFSET_X, y: 2170 + MAINLAND_OFFSET_Y, w: 620, h: 620 };
 export const ARENA_INNER = {
   minX: ARENA_ZONE.x + 20,
   maxX: ARENA_ZONE.x + ARENA_ZONE.w - 52,
@@ -70,8 +70,8 @@ export const ARENA_SPECTATOR_SEATS = (() => {
   }
   return seats;
 })();
-export const DUEL_BOX = { x: 3678 + MAINLAND_OFFSET_X, y: 2450 + MAINLAND_OFFSET_Y, w: 84, h: 100 };
-export const AFK_ZONE = { x: 4512 + MAINLAND_OFFSET_X, y: 2064 + MAINLAND_OFFSET_Y, w: 104, h: 104 };
+export const DUEL_BOX = { x: 3518 + MAINLAND_OFFSET_X, y: 2450 + MAINLAND_OFFSET_Y, w: 84, h: 100 };
+export const AFK_ZONE = { x: 4672 + MAINLAND_OFFSET_X, y: 2064 + MAINLAND_OFFSET_Y, w: 104, h: 104 };
 export const SPAWN_POS = { x: PLAZA_FOUNTAIN.x - 16, y: PLAZA_FOUNTAIN.y + 46 };
 
 export const BRIDGES = [

@@ -929,25 +929,24 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     }
   }
 
-  // Matching dirt-road T-junction splitting West to the Arena and East to the Plaza
-  const hubY = Math.round((sz.y + PY0) / 2);
-  const arenaX = Math.round(ARENA_CIRCLE.cx + ARENA_CIRCLE.outerRadius - 12);
-  const plazaX = PX0 + 8;
+  // Centered road split at roadY: West branch -> Arena/Duel Box, East branch -> Plaza
+  const splitY = roadY;
+  const westEnd = DUEL_BOX.x + DUEL_BOX.w;
+  const eastEnd = PX0;
   const drawDirtBranch = (x0, x1, y) => {
     const lx = Math.min(x0, x1);
     const rw = Math.abs(x1 - x0);
-    if (lx + rw < minX - 24 || lx > maxX + 24 || y < minY - 40 || y > maxY + 40) return;
+    if (rw <= 0 || lx + rw < minX - 24 || lx > maxX + 24 || y < minY - 40 || y > maxY + 40) return;
     px(c, lx, y - 24, rw, 48, '#3b2416');
     px(c, lx, y - 20, rw, 40, '#6b4c35');
     px(c, lx, y - 14, rw, 28, '#856046');
   };
-  drawDirtBranch(arenaX, plazaX, hubY);
-  // Soft stone border markers at the split junction
-  if (roadX >= minX - 40 && roadX <= maxX + 40 && hubY >= minY - 40 && hubY <= maxY + 40) {
-    px(c, roadX - 26, hubY - 26, 6, 6, '#94a3b8');
-    px(c, roadX + 20, hubY - 26, 6, 6, '#94a3b8');
-    px(c, roadX - 26, hubY + 20, 6, 6, '#94a3b8');
-    px(c, roadX + 20, hubY + 20, 6, 6, '#94a3b8');
+  drawDirtBranch(westEnd, roadX, splitY);
+  drawDirtBranch(roadX, eastEnd, splitY);
+  // Blend the center crossroads cleanly
+  if (roadX >= minX - 40 && roadX <= maxX + 40 && splitY >= minY - 40 && splitY <= maxY + 40) {
+    px(c, roadX - 20, splitY - 20, 40, 40, '#6b4c35');
+    px(c, roadX - 14, splitY - 14, 28, 28, '#856046');
   }
   // 2. Clean individual stepping stones from East Plaza toward AFK Zone
   const afkMidY = Math.round(AFK_ZONE.y + AFK_ZONE.h / 2);
