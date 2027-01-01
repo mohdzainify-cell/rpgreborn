@@ -714,6 +714,104 @@ function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
   c.restore();
 }
 
+function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
+  const sz = SAFE_ZONE;
+  const roadX = 7000;
+  const roadY = 5000;
+  const gateHalf = 66;
+
+  // 1. Flagstone approach walkways from the 4 Safe Town perimeter gates toward the plaza
+  const paths = [
+    { x: roadX - 42, y: sz.y + 4, w: 84, h: Math.max(0, PY0 - sz.y) },
+    { x: roadX - 42, y: PY1 - 4, w: 84, h: Math.max(0, sz.y + sz.h - PY1) },
+    { x: sz.x + 4, y: roadY - 42, w: Math.max(0, PX0 - sz.x), h: 84 },
+    { x: PX1 - 4, y: roadY - 42, w: Math.max(0, sz.x + sz.w - PX1), h: 84 },
+  ];
+  for (const p of paths) {
+    if (p.w <= 0 || p.h <= 0 || p.x + p.w < minX || p.x > maxX || p.y + p.h < minY || p.y > maxY) continue;
+    px(c, p.x, p.y, p.w, p.h, 'rgba(90, 82, 68, 0.42)');
+    const step = 28;
+    const sx0 = Math.max(p.x + 4, Math.floor(minX / step) * step);
+    const sy0 = Math.max(p.y + 4, Math.floor(minY / step) * step);
+    const sx1 = Math.min(p.x + p.w - 14, Math.ceil(maxX));
+    const sy1 = Math.min(p.y + p.h - 14, Math.ceil(maxY));
+    for (let ty = sy0; ty < sy1; ty += step) {
+      for (let tx = sx0; tx < sx1; tx += step) {
+        const h = hash2D(tx * 0.13, ty * 0.17);
+        if (h < 0.22) continue;
+        const ox = Math.round((h - 0.5) * 6);
+        const oy = Math.round((hash2D(ty * 0.19, tx * 0.11) - 0.5) * 6);
+        px(c, tx + ox, ty + oy, 16, 12, '#475569');
+        px(c, tx + ox + 1, ty + oy + 1, 14, 10, h > 0.62 ? '#94a3b8' : '#78716c');
+        px(c, tx + ox + 2, ty + oy + 1, 12, 2, 'rgba(255,255,255,0.22)');
+      }
+    }
+  }
+
+  // 2. Wildflower patches, clover tufts & soft grass detail in the outer Safe Town lawns
+  const cell = 56;
+  const gx0 = Math.max(sz.x + 24, Math.floor(minX / cell) * cell);
+  const gy0 = Math.max(sz.y + 24, Math.floor(minY / cell) * cell);
+  const gx1 = Math.min(sz.x + sz.w - 24, Math.ceil(maxX));
+  const gy1 = Math.min(sz.y + sz.h - 24, Math.ceil(maxY));
+  const flowerPalette = ['#f472b6', '#facc15', '#38bdf8', '#c084fc', '#fb7185', '#fef08a'];
+  for (let gy = gy0; gy < gy1; gy += cell) {
+    for (let gx = gx0; gx < gx1; gx += cell) {
+      // Skip central plaza, Colosseum, Duel Box, and AFK platform
+      if (gx >= PX0 - 18 && gx <= PX1 + 18 && gy >= PY0 - 18 && gy <= PY1 + 18) continue;
+      if (Math.hypot(gx - ARENA_CIRCLE.cx, gy - ARENA_CIRCLE.cy) < ARENA_CIRCLE.outerRadius + 24) continue;
+      if (gx >= DUEL_BOX.x - 16 && gx <= DUEL_BOX.x + DUEL_BOX.w + 16 && gy >= DUEL_BOX.y - 16 && gy <= DUEL_BOX.y + DUEL_BOX.h + 16) continue;
+      if (gx >= AFK_ZONE.x - 18 && gx <= AFK_ZONE.x + AFK_ZONE.w + 18 && gy >= AFK_ZONE.y - 18 && gy <= AFK_ZONE.y + AFK_ZONE.h + 18) continue;
+      // Keep main gate roadways clear
+      if (Math.abs(gx - roadX) < 52 || Math.abs(gy - roadY) < 52) continue;
+
+      const h1 = hash2D(gx * 0.071, gy * 0.093);
+      const h2 = hash2D(gy * 0.057, gx * 0.083);
+      const fx = gx + Math.round((h1 - 0.5) * 28);
+      const fy = gy + Math.round((h2 - 0.5) * 28);
+      if (h1 > 0.62) {
+        // Wildflower cluster
+        const sw = Math.round(Math.sin(timeSec * 2.1 + fx * 0.04) * 0.8);
+        px(c, fx - 6, fy - 2, 14, 7, 'rgba(21, 128, 61, 0.55)');
+        px(c, fx - 4, fy - 4, 10, 6, '#15803d');
+        const colA = flowerPalette[Math.floor(h1 * 19) % flowerPalette.length];
+        const colB = flowerPalette[Math.floor(h2 * 23) % flowerPalette.length];
+        px(c, fx - 3 + sw, fy - 4, 3, 3, colA);
+        px(c, fx - 2 + sw, fy - 3, 1, 1, '#ffffff');
+        px(c, fx + 3 + sw, fy - 2, 3, 3, colB);
+        px(c, fx + 4 + sw, fy - 1, 1, 1, '#fef9c3');
+        if (h2 > 0.45) px(c, fx + sw, fy + 1, 2, 2, colA);
+      } else if (h1 < 0.34) {
+        // Soft clover & grass blades
+        px(c, fx - 3, fy, 7, 3, 'rgba(22, 163, 74, 0.45)');
+        px(c, fx - 2, fy - 2, 2, 3, '#16a34a');
+        px(c, fx + 2, fy - 1, 2, 2, '#22c55e');
+      }
+    }
+  }
+
+  // 3. 8 Carved Stone Gate Braziers flanking all 4 Safe Town entrances
+  const gateTorches = [
+    [roadX - gateHalf - 8, sz.y],
+    [roadX + gateHalf + 8, sz.y],
+    [roadX - gateHalf - 8, sz.y + sz.h],
+    [roadX + gateHalf + 8, sz.y + sz.h],
+    [sz.x, roadY - gateHalf - 8],
+    [sz.x, roadY + gateHalf + 8],
+    [sz.x + sz.w, roadY - gateHalf - 8],
+    [sz.x + sz.w, roadY + gateHalf + 8],
+  ];
+  for (const [bx, by] of gateTorches) {
+    if (bx < minX - 48 || bx > maxX + 48 || by < minY - 48 || by > maxY + 48) continue;
+    px(c, bx - 9, by - 9, 18, 18, '#0f172a');
+    px(c, bx - 7, by - 7, 14, 14, '#475569');
+    px(c, bx - 6, by - 6, 12, 3, '#cbd5e1');
+    px(c, bx - 4, by - 5, 8, 8, '#ea580c');
+    px(c, bx - 2, by - 4, 4, 5, Math.sin(timeSec * 11 + bx + by) > 0 ? '#fef08a' : '#ffffff');
+    drawScatteredLight(c, bx, by - 2, 42, '#f97316', { intensity: 0.28, flicker: 0.09, timeSec, motes: 2 });
+  }
+}
+
 export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybeTime) {
   const state = typeof stateOrTime === 'object' && stateOrTime !== null ? stateOrTime : lastRenderState || {};
   const timeSec =
@@ -731,6 +829,7 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
   if (sz.x + sz.w < minX - 40 || sz.x > maxX + 40 || sz.y + sz.h < minY - 40 || sz.y > maxY + 40) return;
 
   drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
+  drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec);
 
   // World-locked river-cobble plaza (Simple Gray, Pure Gray, Corporate Gray, ~1% gap)
   if (PLAZA.x + PLAZA.w >= minX - 16 && PLAZA.x <= maxX + 16 && PLAZA.y + PLAZA.h >= minY - 16 && PLAZA.y <= maxY + 16) {
@@ -1120,5 +1219,119 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     px(c, x - 2, y - 20, 10, 12, '#fde68a');
     px(c, x + 2, y - 21, 3, 2, '#38bdf8');
     px(c, x + 10, y - 19, 7, 9, '#f1f5f9');
+  }
+}
+
+// --- Random-Flight Safe Town Butterflies (True Wandering AI) ---
+const BUTTERFLY_PALETTES = [
+  ['#f97316', '#fed7aa'], // Monarch Orange
+  ['#38bdf8', '#e0f2fe'], // Morpho Blue
+  ['#facc15', '#fef9c3'], // Lemon Yellow
+  ['#c084fc', '#f3e8ff'], // Soft Lavender
+  ['#fb7185', '#ffe4e6'], // Rose Pink
+];
+let safeTownButterflies = null;
+let lastButterflyTimeSec = 0;
+
+function pickRandomSafeTownPoint() {
+  const sz = SAFE_ZONE;
+  for (let tries = 0; tries < 12; tries += 1) {
+    const x = sz.x + 50 + Math.random() * (sz.w - 100);
+    const y = sz.y + 50 + Math.random() * (sz.h - 100);
+    // Keep butterflies out of the Colosseum sand pit
+    if (Math.hypot(x - ARENA_CIRCLE.cx, y - ARENA_CIRCLE.cy) > ARENA_CIRCLE.outerRadius + 16) {
+      return { x, y };
+    }
+  }
+  return { x: CX + (Math.random() - 0.5) * 480, y: CY + (Math.random() - 0.5) * 380 };
+}
+
+function ensureSafeTownButterflies() {
+  if (safeTownButterflies) return safeTownButterflies;
+  safeTownButterflies = [];
+  for (let i = 0; i < 12; i += 1) {
+    const start = pickRandomSafeTownPoint();
+    const target = pickRandomSafeTownPoint();
+    const [colA, colB] = BUTTERFLY_PALETTES[i % BUTTERFLY_PALETTES.length];
+    safeTownButterflies.push({
+      x: start.x,
+      y: start.y,
+      vx: (Math.random() - 0.5) * 20,
+      vy: (Math.random() - 0.5) * 20,
+      targetX: target.x,
+      targetY: target.y,
+      speed: 22 + Math.random() * 20,
+      wingPhase: Math.random() * Math.PI * 2,
+      wingSpeed: 13 + Math.random() * 7,
+      pauseTimer: 0,
+      retargetTimer: 2 + Math.random() * 4,
+      colA,
+      colB,
+    });
+  }
+  return safeTownButterflies;
+}
+
+export function drawSafeTownButterflies(c, minX, minY, maxX, maxY, timeSec) {
+  const sz = SAFE_ZONE;
+  if (sz.x + sz.w < minX - 40 || sz.x > maxX + 40 || sz.y + sz.h < minY - 40 || sz.y > maxY + 40) return;
+
+  const dt = lastButterflyTimeSec > 0 ? Math.min(0.05, Math.max(0.001, timeSec - lastButterflyTimeSec)) : 0.016;
+  lastButterflyTimeSec = timeSec;
+  const list = ensureSafeTownButterflies();
+
+  for (const b of list) {
+    b.wingPhase += dt * (b.pauseTimer > 0 ? b.wingSpeed * 0.45 : b.wingSpeed);
+    b.retargetTimer -= dt;
+
+    if (b.pauseTimer > 0) {
+      b.pauseTimer -= dt;
+      b.vx *= 0.9;
+      b.vy *= 0.9;
+    } else {
+      const dx = b.targetX - b.x;
+      const dy = b.targetY - b.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 16 || b.retargetTimer <= 0) {
+        const next = pickRandomSafeTownPoint();
+        b.targetX = next.x;
+        b.targetY = next.y;
+        b.retargetTimer = 2.5 + Math.random() * 4.5;
+        if (Math.random() < 0.38) b.pauseTimer = 0.4 + Math.random() * 1.1;
+      } else {
+        const desiredVx = (dx / dist) * b.speed;
+        const desiredVy = (dy / dist) * b.speed;
+        // Organic random flutter steering
+        b.vx += (desiredVx - b.vx) * Math.min(1, dt * 2.4) + (Math.random() - 0.5) * 42 * dt;
+        b.vy += (desiredVy - b.vy) * Math.min(1, dt * 2.4) + (Math.random() - 0.5) * 42 * dt;
+        const spd = Math.hypot(b.vx, b.vy);
+        if (spd > b.speed * 1.25) {
+          b.vx = (b.vx / spd) * b.speed * 1.25;
+          b.vy = (b.vy / spd) * b.speed * 1.25;
+        }
+      }
+    }
+
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    if (b.x < minX - 16 || b.x > maxX + 16 || b.y < minY - 16 || b.y > maxY + 16) continue;
+
+    const bob = Math.sin(b.wingPhase * 0.5) * 2.4;
+    const flap = Math.abs(Math.sin(b.wingPhase));
+    const wingW = Math.max(1, Math.round(1 + flap * 3));
+    const bx = Math.round(b.x);
+    const by = Math.round(b.y - 10 + bob);
+
+    // Soft tiny ground shadow directly underneath
+    px(c, bx - 1, Math.round(b.y + 4), 3, 2, 'rgba(0, 0, 0, 0.22)');
+    // Left & right flapping pixel wings + dark body
+    px(c, bx - wingW, by - 2, wingW, 4, b.colA);
+    px(c, bx + 1, by - 2, wingW, 4, b.colA);
+    if (wingW >= 2) {
+      px(c, bx - wingW + 1, by - 1, 1, 2, b.colB);
+      px(c, bx + wingW - 1, by - 1, 1, 2, b.colB);
+    }
+    px(c, bx, by - 1, 1, 3, '#1e293b');
   }
 }

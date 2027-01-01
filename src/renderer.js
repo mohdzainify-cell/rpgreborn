@@ -45,6 +45,7 @@ import {
   drawSafeTownFountain,
   drawSafeTownGround,
   drawSafeTownProp,
+  drawSafeTownButterflies,
   getSafeTownYProps,
 } from './worldRender/safeTown.js';
 import {
@@ -395,6 +396,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
     for (const pr of state.projectiles) { if (pr.kind === 'holy_wave') drawHolyWavePixel(pctx, pr, timeSec); else drawProjectilePixel(pctx, pr, timeSec); }
     for (const b of state.spellBursts) { const r = Math.round(8 + (1 - b.life / b.maxLife) * b.radius); pctx.strokeStyle = b.color; pctx.lineWidth = 3; pctx.strokeRect(Math.round(b.x - r), Math.round(b.y - r), r * 2, r * 2); }
     // Arena shrinking storm removed
+    drawSafeTownButterflies(pctx, minX, minY, maxX, maxY, timeSec);
   }
 
   pctx.restore();
