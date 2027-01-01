@@ -617,14 +617,19 @@ function ensureAfkTileCanvas(size) {
   const s = size;
   const h = s / 2;
 
-  // Warm golden-ochre ceramic base
-  g.fillStyle = '#fcd174';
+  // Rich metallic gold ceramic base (replaces flat yellow)
+  const goldGrad = g.createLinearGradient(0, 0, s, s);
+  goldGrad.addColorStop(0, '#f3ca52');
+  goldGrad.addColorStop(0.5, '#d49b27');
+  goldGrad.addColorStop(1, '#b87d14');
+  g.fillStyle = goldGrad;
   g.fillRect(0, 0, s, s);
 
-  const bgGrad = g.createRadialGradient(h, h, s * 0.08, h, h, s * 0.72);
-  bgGrad.addColorStop(0, 'rgba(255, 243, 196, 0.35)');
-  bgGrad.addColorStop(1, 'rgba(217, 152, 42, 0.22)');
-  g.fillStyle = bgGrad;
+  // Warm golden sheen toward the center
+  const sheenGrad = g.createRadialGradient(h, h, s * 0.05, h, h, s * 0.68);
+  sheenGrad.addColorStop(0, 'rgba(254, 240, 138, 0.42)');
+  sheenGrad.addColorStop(1, 'rgba(146, 94, 14, 0.20)');
+  g.fillStyle = sheenGrad;
   g.fillRect(0, 0, s, s);
 
   const drawQuadrant = (sx, sy) => {
@@ -707,7 +712,7 @@ function ensureAfkTileCanvas(size) {
   drawQuadrant(-1, -1);
 
   // Crisp 2x2 ceramic tile grout lines
-  g.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+  g.strokeStyle = 'rgba(69, 26, 3, 0.55)';
   g.lineWidth = 1.5;
   g.beginPath();
   g.moveTo(h, 0); g.lineTo(h, s);
@@ -725,23 +730,27 @@ function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
   const active = Boolean(state.inAfkZone);
   const side = Math.max(af.w, af.h);
 
+  // Ground shadow + golden outer curb
   px(c, af.x - 8, af.y - 6, af.w + 16, af.h + 16, 'rgba(0, 0, 0, 0.38)');
-  px(c, af.x - 5, af.y - 5, af.w + 10, af.h + 10, '#0f172a');
-  px(c, af.x - 3, af.y - 3, af.w + 6, af.h + 6, active ? '#38bdf8' : '#ca8a04');
+  px(c, af.x - 5, af.y - 5, af.w + 10, af.h + 10, '#451a03');
+  px(c, af.x - 3, af.y - 3, af.w + 6, af.h + 6, active ? '#facc15' : '#b45309');
 
   const tileCanvas = ensureAfkTileCanvas(Math.round(side));
   c.drawImage(tileCanvas, Math.round(af.x), Math.round(af.y), Math.round(af.w), Math.round(af.h));
 
+  // Golden inner border (shimmers brighter gold when active)
   c.save();
-  c.strokeStyle = active ? `rgba(56, 210, 247, ${(0.75 + Math.sin(timeSec * 5) * 0.25).toFixed(2)})` : '#facc15';
-  c.lineWidth = 2;
+  c.strokeStyle = active ? `rgba(254, 240, 138, ${(0.78 + Math.sin(timeSec * 5) * 0.22).toFixed(2)})` : '#eab308';
+  c.lineWidth = 2.5;
   c.strokeRect(af.x + 1, af.y + 1, af.w - 2, af.h - 2);
   c.restore();
 
+  // Golden AFK timer progress bar
   if (active) {
     const fillW = Math.round((af.w - 16) * Math.max(0, Math.min(1, state.afkProgress || 0)));
-    px(c, af.x + 8, af.y + af.h - 14, af.w - 16, 7, '#0f172a');
-    px(c, af.x + 9, af.y + af.h - 13, Math.max(0, fillW - 2), 5, '#38bdf8');
+    px(c, af.x + 8, af.y + af.h - 14, af.w - 16, 7, '#1c1008');
+    px(c, af.x + 9, af.y + af.h - 13, Math.max(0, fillW - 2), 5, '#eab308');
+    if (fillW > 3) px(c, af.x + 9, af.y + af.h - 13, Math.max(0, fillW - 2), 2, '#fef08a');
   }
 }
 
@@ -799,22 +808,56 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     return true;
   };
 
-  // 1. World-locked meadow grass patches, static wildflowers, clover & mossy stones
-  // Align startGx/startGy to exact multiples of `cell` so the grid NEVER shifts with the camera
-  const cell = 56;
-  const minCellX = Math.ceil((sz.x + 28) / cell) * cell;
-  const minCellY = Math.ceil((sz.y + 28) / cell) * cell;
-  const maxCellX = Math.floor((sz.x + sz.w - 28) / cell) * cell;
-  const maxCellY = Math.floor((sz.y + sz.h - 28) / cell) * cell;
+  // 1. World-locked natural grass blades, meadow shading & realistic stemmed wildflowers
+  const cell = 44;
+  const minCellX = Math.ceil((sz.x + 24) / cell) * cell;
+  const minCellY = Math.ceil((sz.y + 24) / cell) * cell;
+  const maxCellX = Math.floor((sz.x + sz.w - 24) / cell) * cell;
+  const maxCellY = Math.floor((sz.y + sz.h - 24) / cell) * cell;
   const gx0 = Math.max(minCellX, Math.floor(minX / cell) * cell);
   const gy0 = Math.max(minCellY, Math.floor(minY / cell) * cell);
   const gx1 = Math.min(maxCellX, Math.ceil(maxX / cell) * cell);
   const gy1 = Math.min(maxCellY, Math.ceil(maxY / cell) * cell);
-  const flowerPalette = ['#f472b6', '#facc15', '#38bdf8', '#c084fc', '#fb7185', '#fef08a'];
+
+  const drawRealisticFlower = (fx, fy, kind) => {
+    // Soft ground shadow + thin stem + pair of small leaves
+    px(c, fx - 2, fy + 2, 5, 2, 'rgba(5, 46, 22, 0.34)');
+    px(c, fx, fy - 4, 1, 6, '#15803d');
+    px(c, fx - 2, fy - 1, 2, 1, '#16a34a');
+    px(c, fx + 1, fy, 2, 1, '#22c55e');
+    if (kind === 0) {
+      // White Daisy (cross petals + golden center)
+      px(c, fx, fy - 7, 1, 2, '#f8fafc');
+      px(c, fx, fy - 4, 1, 1, '#e2e8f0');
+      px(c, fx - 2, fy - 5, 2, 1, '#f8fafc');
+      px(c, fx + 1, fy - 5, 2, 1, '#f1f5f9');
+      px(c, fx, fy - 5, 1, 1, '#facc15');
+    } else if (kind === 1) {
+      // Red Poppy (layered crimson petals + dark core)
+      px(c, fx - 2, fy - 7, 5, 3, '#be123c');
+      px(c, fx - 1, fy - 8, 3, 2, '#f43f5e');
+      px(c, fx, fy - 6, 1, 1, '#1e293b');
+    } else if (kind === 2) {
+      // Tall Lavender Sprig
+      px(c, fx, fy - 8, 1, 4, '#7e22ce');
+      px(c, fx - 1, fy - 7, 3, 2, '#a855f7');
+      px(c, fx, fy - 9, 1, 2, '#d8b4fe');
+    } else if (kind === 3) {
+      // Bluebell (nodding bell petals)
+      px(c, fx - 1, fy - 7, 3, 2, '#0284c7');
+      px(c, fx - 2, fy - 5, 2, 2, '#38bdf8');
+      px(c, fx + 1, fy - 5, 2, 2, '#7dd3fc');
+    } else {
+      // Golden Buttercup
+      px(c, fx - 1, fy - 7, 3, 3, '#ca8a04');
+      px(c, fx - 1, fy - 7, 2, 2, '#facc15');
+      px(c, fx, fy - 6, 1, 1, '#fef9c3');
+    }
+  };
 
   for (let gy = gy0; gy <= gy1; gy += cell) {
     for (let gx = gx0; gx <= gx1; gx += cell) {
-      if (!isClearOuterLawn(gx, gy, 18)) continue;
+      if (!isClearOuterLawn(gx, gy, 16)) continue;
 
       const ix = Math.round(gx / cell);
       const iy = Math.round(gy / cell);
@@ -822,85 +865,47 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
       const h2 = hash2D(iy * 1.91, ix * 2.73);
       const h3 = hash2D(ix * 3.11, iy * 1.53);
 
-      // Subtle world-locked sunlit/shaded meadow patch
-      if (h3 > 0.58) {
-        px(c, gx - 18, gy - 12, 36, 24, 'rgba(34, 197, 94, 0.10)');
-        px(c, gx - 10, gy - 6, 20, 12, 'rgba(74, 222, 128, 0.08)');
-      } else if (h3 < 0.28) {
-        px(c, gx - 16, gy - 10, 32, 20, 'rgba(5, 46, 22, 0.14)');
+      // Subtle world-locked sunlit/shaded meadow tone
+      if (h3 > 0.60) {
+        px(c, gx - 16, gy - 10, 32, 20, 'rgba(34, 197, 94, 0.09)');
+      } else if (h3 < 0.26) {
+        px(c, gx - 14, gy - 9, 28, 18, 'rgba(5, 46, 22, 0.13)');
       }
 
-      const fx = gx + Math.round((h1 - 0.5) * 26);
-      const fy = gy + Math.round((h2 - 0.5) * 26);
+      const fx = gx + Math.round((h1 - 0.5) * 24);
+      const fy = gy + Math.round((h2 - 0.5) * 24);
 
-      if (h1 > 0.62) {
-        // Static multi-layered wildflower cluster
-        px(c, fx - 7, fy - 2, 16, 8, 'rgba(5, 46, 22, 0.38)');
-        px(c, fx - 6, fy - 4, 13, 7, '#15803d');
-        px(c, fx - 4, fy - 5, 9, 4, '#16a34a');
-        const colA = flowerPalette[Math.floor(h1 * 19) % flowerPalette.length];
-        const colB = flowerPalette[Math.floor(h2 * 23) % flowerPalette.length];
-        px(c, fx - 4, fy - 5, 3, 3, colA);
-        px(c, fx - 3, fy - 4, 1, 1, '#ffffff');
-        px(c, fx + 3, fy - 3, 3, 3, colB);
-        px(c, fx + 4, fy - 2, 1, 1, '#fef9c3');
-        if (h2 > 0.42) {
-          px(c, fx, fy + 1, 3, 2, colA);
-          px(c, fx + 1, fy + 1, 1, 1, '#ffffff');
-        }
-      } else if (h1 < 0.22) {
-        // Mossy garden boulder & pebble cluster
-        px(c, fx - 6, fy + 1, 14, 5, 'rgba(0, 0, 0, 0.26)');
-        px(c, fx - 5, fy - 3, 9, 6, '#334155');
-        px(c, fx - 4, fy - 3, 7, 4, '#64748b');
-        px(c, fx - 3, fy - 3, 5, 2, '#94a3b8');
-        px(c, fx + 3, fy - 1, 5, 4, '#475569');
-        px(c, fx + 4, fy - 1, 3, 2, '#94a3b8');
-        px(c, fx - 5, fy + 1, 4, 2, '#15803d');
-        px(c, fx - 4, fy, 2, 1, '#22c55e');
-      } else if (h1 < 0.44) {
-        // Layered clover & grass tufts
-        px(c, fx - 5, fy, 11, 4, 'rgba(21, 128, 61, 0.48)');
-        px(c, fx - 4, fy - 3, 2, 4, '#15803d');
-        px(c, fx - 1, fy - 4, 2, 5, '#16a34a');
-        px(c, fx + 2, fy - 2, 2, 3, '#22c55e');
-        px(c, fx + 4, fy - 3, 2, 4, '#15803d');
+      if (h1 > 0.68) {
+        // Natural wildflower cluster (2 to 3 stemmed blooms nestled in grass blades)
+        px(c, fx - 6, fy + 1, 13, 3, 'rgba(5, 46, 22, 0.25)');
+        px(c, fx - 5, fy - 2, 1, 4, '#15803d');
+        px(c, fx + 5, fy - 1, 1, 3, '#16a34a');
+        const kA = Math.floor(h1 * 29) % 5;
+        const kB = Math.floor(h2 * 31) % 5;
+        drawRealisticFlower(fx - 3, fy, kA);
+        drawRealisticFlower(fx + 4, fy + 2, kB);
+        if (h3 > 0.48) drawRealisticFlower(fx + 1, fy - 3, kA);
+      } else if (h1 > 0.20) {
+        // Natural multi-blade grass tuft (varied heights & sunlit tips)
+        px(c, fx - 4, fy + 1, 9, 2, 'rgba(5, 46, 22, 0.26)');
+        px(c, fx - 4, fy - 2, 1, 4, '#14532d');
+        px(c, fx - 2, fy - 4, 1, 6, '#15803d');
+        px(c, fx - 2, fy - 5, 1, 2, '#22c55e');
+        px(c, fx, fy - 3, 1, 5, '#16a34a');
+        px(c, fx + 2, fy - 5, 1, 6, '#15803d');
+        px(c, fx + 3, fy - 6, 1, 2, '#4ade80');
+        px(c, fx + 4, fy - 2, 1, 3, '#14532d');
+      } else {
+        // Small mossy stone tucked in the grass
+        px(c, fx - 4, fy + 1, 9, 3, 'rgba(0, 0, 0, 0.22)');
+        px(c, fx - 3, fy - 2, 6, 4, '#475569');
+        px(c, fx - 2, fy - 2, 4, 2, '#94a3b8');
+        px(c, fx - 3, fy + 1, 3, 1, '#15803d');
       }
     }
   }
 
-  // 2. Decorative carved-stone flower garden beds in the outer Safe Town lawns
-  const gardens = [
-    { x: PX1 + 56, y: PY0 + 48, w: 72, h: 40 },
-    { x: PX1 + 56, y: PY1 - 88, w: 72, h: 40 },
-    { x: PX0 + 64, y: PY0 - 92, w: 76, h: 38 },
-    { x: PX1 - 140, y: PY0 - 92, w: 76, h: 38 },
-    { x: PX0 + 64, y: PY1 + 54, w: 76, h: 38 },
-    { x: PX1 - 140, y: PY1 + 54, w: 76, h: 38 },
-  ];
-  for (const g of gardens) {
-    if (g.x + g.w < minX - 12 || g.x > maxX + 12 || g.y + g.h < minY - 12 || g.y > maxY + 12) continue;
-    if (!isClearOuterLawn(g.x + g.w / 2, g.y + g.h / 2, 12)) continue;
-    px(c, g.x - 3, g.y + 3, g.w + 6, g.h + 3, 'rgba(0, 0, 0, 0.28)');
-    px(c, g.x - 2, g.y - 2, g.w + 4, g.h + 4, '#1e293b');
-    px(c, g.x, g.y, g.w, g.h, '#64748b');
-    px(c, g.x, g.y, g.w, 3, '#cbd5e1');
-    px(c, g.x + 5, g.y + 5, g.w - 10, g.h - 10, '#27170e');
-    px(c, g.x + 7, g.y + 7, g.w - 14, g.h - 14, '#3b2416');
-    // Lush hedge & flower rows inside the garden bed
-    for (let bx = g.x + 10; bx < g.x + g.w - 14; bx += 14) {
-      px(c, bx, g.y + 9, 10, 9, '#14532d');
-      px(c, bx + 1, g.y + 10, 8, 6, '#16a34a');
-      px(c, bx + 3, g.y + 11, 4, 3, (bx / 14) % 2 === 0 ? '#fb7185' : '#facc15');
-      px(c, bx + 4, g.y + 12, 1, 1, '#ffffff');
-      px(c, bx, g.y + g.h - 18, 10, 9, '#15803d');
-      px(c, bx + 1, g.y + g.h - 17, 8, 6, '#22c55e');
-      px(c, bx + 3, g.y + g.h - 15, 4, 3, (bx / 14) % 2 === 0 ? '#38bdf8' : '#c084fc');
-      px(c, bx + 4, g.y + g.h - 14, 1, 1, '#ffffff');
-    }
-  }
-
-  // 3. Clean individual stepping stones from East Plaza toward AFK Zone
+  // 2. Clean individual stepping stones from East Plaza toward AFK Zone
   const afkMidY = Math.round(AFK_ZONE.y + AFK_ZONE.h / 2);
   for (let sx = PX1 + 18; sx < AFK_ZONE.x - 16; sx += 26) {
     const sy = afkMidY + ((Math.floor(sx / 26) % 2 === 0) ? -4 : 4);
@@ -911,7 +916,7 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     px(c, sx + 2, sy + 1, 10, 2, '#cbd5e1');
   }
 
-  // 4. 8 Carved Stone Gate Braziers flanking all 4 Safe Town entrances
+  // 3. 8 Carved Stone Gate Braziers flanking all 4 Safe Town entrances
   const gateTorches = [
     [roadX - gateHalf - 8, sz.y],
     [roadX + gateHalf + 8, sz.y],
