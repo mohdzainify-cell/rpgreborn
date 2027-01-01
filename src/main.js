@@ -560,7 +560,7 @@ const safeTown = createSafeTownController({
 const blacksmith = createBlacksmithController({
   getState: () => ({ player, inventory: player?.inventory || [], coins: player?.coins || 0 }),
   sendWs,
-  onOpenChange: () => {},
+  onOpenChange: () => refreshCursorState(),
   onPopup: (x, y, text, color) => {
     if (typeof damagePopups !== 'undefined') damagePopups.push({ x, y, text, color, life: 1.4, maxLife: 1.4 });
   },
@@ -1864,7 +1864,7 @@ function damageOwnWeb(rawAmount) {
   player.webHp = Math.max(0, Math.round((player.webHp - dmg) * 10) / 10);
   spawnPopup(player.x + 16, player.y - 36, `-${dmg} WEB`, '#fef08a');
   sendWs({ type: 'web_hit', amount: dmg });
-  if (player.webHp <= 0) spawnPopup(player.x + 16, player.y - 54, 'WEB BROKEN!', '#4ade80');
+  if (player.webHp <= 0) { spawnPopup(player.x + 16, player.y - 54, 'WEB BROKEN!', '#4ade80'); publishPlayerState(true); }
 }
 
 function disconnectArenaSocket() {
@@ -2156,7 +2156,7 @@ function connectArenaSocket() {
     if (msg.type === 'speed_boost') { if (!isDead && !isDying) { speedBoostUntil = Number(msg.until) || Date.now() + SPEED_POTION_DURATION_SEC * 1000; drinkAnim.timer = 0.8; drinkAnim.kind = 'speed'; spawnPopup(player.x + 16, player.y - 42, `SPEED +35% (${msg.durationSec || SPEED_POTION_DURATION_SEC}s)`, '#38bdf8'); } return; }
     if (msg.type === 'invis_boost') { if (!isDead && !isDying) { invisibleUntil = Number(msg.until) || Date.now() + INVIS_POTION_DURATION_SEC * 1000; drinkAnim.timer = 0.8; drinkAnim.kind = 'invisibility'; updateStatusBadgesUI(); spawnPopup(player.x + 16, player.y - 44, `INVISIBLE (${msg.durationSec || INVIS_POTION_DURATION_SEC}s)`, '#c4b5fd'); } return; }
     if (msg.type === 'webbed') { if (!isDead && !isDying && !adminPanel.isGodMode()) { player.webHp = Number(msg.webHp) || 10; tagCombat(); spawnPopup(player.x + 16, player.y - 46, `WEBBED! DEAL ${player.webHp} DMG`, '#fef08a'); } return; }
-    if (msg.type === 'web_update') { player.webHp = Math.max(0, Number(msg.webHp) || 0); return; }
+    if (msg.type === 'web_update') { player.webHp = Math.max(0, Number(msg.webHp) || 0); if (player.webHp <= 0) publishPlayerState(true); return; }
     if (msg.type === 'death_resolved') {
       const keptLvl = Math.max(1, Math.floor(Number(msg.keptLevel) || 1)), keptXp = Math.max(0, Math.floor(Number(msg.keptXp) || 0)), keptCoins = ceilCoins(msg.keptCoins), droppedCoinsCount = ceilCoins(msg.droppedCoins);
       player.level = keptLvl; player.xp = keptXp; player.xpToNext = getXpToNext(keptLvl); player.coins = keptCoins;
