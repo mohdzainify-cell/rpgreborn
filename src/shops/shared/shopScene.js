@@ -353,18 +353,29 @@ function drawDetailedShopItem(c, itemId, cx, cy, spinAngle, isFocused, isLocked,
 }
 
 function drawShopLanternRays(c, lx, ly, radius, timeSec, seed) {
-  const flicker = 0.94 + Math.sin(timeSec * 7.5 + seed) * 0.05 + Math.sin(timeSec * 15.2 + seed * 1.7) * 0.03;
+  const flicker = 0.96 + Math.sin(timeSec * 6.2 + seed) * 0.03 + Math.sin(timeSec * 13.4 + seed * 1.7) * 0.02;
   const r = radius * flicker;
   c.save();
   c.globalCompositeOperation = 'lighter';
 
-  // 12 almost-circular radiating volumetric light rays (compact, stays above counter)
-  const rays = 12;
+  // Soft diffused warm ambient wash (no hard circle edge or harsh hotspot)
+  const halo = c.createRadialGradient(lx, ly, 2, lx, ly, r);
+  halo.addColorStop(0, `rgba(255, 248, 220, ${(0.15 * flicker).toFixed(3)})`);
+  halo.addColorStop(0.32, `rgba(245, 158, 11, ${(0.085 * flicker).toFixed(3)})`);
+  halo.addColorStop(0.68, `rgba(245, 158, 11, ${(0.028 * flicker).toFixed(3)})`);
+  halo.addColorStop(1, "rgba(245, 158, 11, 0)");
+  c.fillStyle = halo;
+  c.beginPath();
+  c.arc(lx, ly, r, 0, Math.PI * 2);
+  c.fill();
+
+  // 10 wide, soft, overlapping radial rays for gentle scattered texture
+  const rays = 10;
   for (let i = 0; i < rays; i += 1) {
-    const baseAng = (i / rays) * Math.PI * 2 + Math.sin(timeSec * 0.8 + seed + i) * 0.05;
-    const downBias = Math.sin(baseAng) > 0 ? 1.08 : 0.90;
-    const len = r * (i % 2 === 0 ? 1.02 : 0.80) * downBias;
-    const halfW = i % 2 === 0 ? 0.17 : 0.13;
+    const baseAng = (i / rays) * Math.PI * 2 + Math.sin(timeSec * 0.6 + seed + i) * 0.04;
+    const downBias = Math.sin(baseAng) > 0 ? 1.06 : 0.92;
+    const len = r * (i % 2 === 0 ? 1.04 : 0.84) * downBias;
+    const halfW = 0.28;
     const ex = lx + Math.cos(baseAng) * len;
     const ey = ly + Math.sin(baseAng) * len;
     const x1 = lx + Math.cos(baseAng - halfW) * len;
@@ -373,8 +384,8 @@ function drawShopLanternRays(c, lx, ly, radius, timeSec, seed) {
     const y2 = ly + Math.sin(baseAng + halfW) * len;
 
     const g = c.createLinearGradient(lx, ly, ex, ey);
-    g.addColorStop(0, `rgba(255, 251, 235, ${(0.34 * flicker).toFixed(3)})`);
-    g.addColorStop(0.38, `rgba(245, 158, 11, ${(0.18 * flicker).toFixed(3)})`);
+    g.addColorStop(0, `rgba(255, 251, 235, ${(0.075 * flicker).toFixed(3)})`);
+    g.addColorStop(0.45, `rgba(245, 158, 11, ${(0.036 * flicker).toFixed(3)})`);
     g.addColorStop(1, "rgba(245, 158, 11, 0)");
     c.fillStyle = g;
     c.beginPath();
@@ -385,23 +396,70 @@ function drawShopLanternRays(c, lx, ly, radius, timeSec, seed) {
     c.fill();
   }
 
-  // Crisp warm filament cross-flare + 2 drifting dust motes
-  c.strokeStyle = `rgba(255, 251, 235, ${(0.48 * flicker).toFixed(3)})`;
-  c.lineWidth = 1.2;
-  const f = 7.5 * flicker;
-  c.beginPath();
-  c.moveTo(lx - f, ly); c.lineTo(lx + f, ly);
-  c.moveTo(lx, ly - f * 0.85); c.lineTo(lx, ly + f * 0.95);
-  c.stroke();
-
+  // Subtle floating dust motes inside the warm haze
   for (let m = 0; m < 2; m += 1) {
-    const a = timeSec * (1.1 + m * 0.5) + seed + m * 2.7;
-    const mx = Math.round(lx + Math.cos(a) * (10 + m * 8));
-    const my = Math.round(ly + Math.sin(a * 1.3) * (8 + m * 6));
-    c.fillStyle = "rgba(254, 249, 195, 0.55)";
+    const a = timeSec * (0.9 + m * 0.45) + seed + m * 2.7;
+    const mx = Math.round(lx + Math.cos(a) * (12 + m * 9));
+    const my = Math.round(ly + Math.sin(a * 1.2) * (10 + m * 7));
+    c.fillStyle = "rgba(254, 249, 195, 0.30)";
     c.fillRect(mx, my, 2, 2);
   }
   c.restore();
+}
+
+function drawCounterBrewingStand(c, bx, by, timeSec) {
+  // Soft alchemical aura behind flasks
+  drawScatteredLight(c, bx + 15, by - 16, 22, '#c084fc', {
+    intensity: 0.16,
+    coreColor: '#e0f2fe',
+    flicker: 0.08,
+    timeSec,
+    seed: 4.2,
+  });
+  // Contact shadow on counter surface + stone & iron base
+  px(c, bx, by - 2, 30, 4, 'rgba(0, 0, 0, 0.38)');
+  px(c, bx + 2, by - 4, 26, 5, '#0f172a');
+  px(c, bx + 3, by - 3, 24, 3, '#475569');
+  px(c, bx + 4, by - 3, 22, 1, '#94a3b8');
+  // Small mystic burner flame
+  const bFlick = Math.sin(timeSec * 14) > 0;
+  px(c, bx + 12, by - 7, 6, 4, bFlick ? '#a855f7' : '#38bdf8');
+  px(c, bx + 14, by - 6, 2, 2, '#fef9c3');
+  // Central brass/blaze stand rod & support arms
+  px(c, bx + 13, by - 33, 4, 29, '#78350f');
+  px(c, bx + 14, by - 32, 2, 27, '#f59e0b');
+  px(c, bx + 14, by - 32, 1, 27, '#fef08a');
+  px(c, bx + 11, by - 35, 8, 3, '#b45309');
+  px(c, bx + 12, by - 35, 6, 1, '#fde047');
+  px(c, bx + 6, by - 25, 18, 2, '#d97706');
+  px(c, bx + 6, by - 25, 2, 6, '#92400e');
+  px(c, bx + 22, by - 25, 2, 6, '#92400e');
+
+  // 3 Brewing Flasks (Ruby Red, Violet Arcane, Cyan Speed) with bubbling liquid
+  const flasks = [
+    { x: bx + 3, y: by - 16, main: '#ef4444', hi: '#fda4af', ph: 0.0 },
+    { x: bx + 11, y: by - 21, main: '#a855f7', hi: '#e9d5ff', ph: 2.1 },
+    { x: bx + 19, y: by - 16, main: '#06b6d4', hi: '#a5f3fc', ph: 4.2 },
+  ];
+  for (const fl of flasks) {
+    const lvl = Math.round(Math.sin(timeSec * 4.5 + fl.ph) * 1);
+    px(c, fl.x + 2, fl.y - 3, 4, 3, '#cbd5e1');
+    px(c, fl.x, fl.y, 8, 9, '#0f172a');
+    px(c, fl.x + 1, fl.y + 1, 6, 7, '#1e293b');
+    px(c, fl.x + 1, fl.y + 3 + lvl, 6, 5 - lvl, fl.main);
+    px(c, fl.x + 2, fl.y + 3 + lvl, 2, 2, fl.hi);
+  }
+
+  // Rising potion bubbles & mystical steam particles
+  const pCols = ['#fb7185', '#c084fc', '#38bdf8', '#fde047', '#f472b6', '#a5f3fc', '#d8b4fe'];
+  for (let i = 0; i < 7; i += 1) {
+    const prog = (timeSec * (0.65 + (i % 3) * 0.18) + i * 0.19) % 1;
+    const srcFlask = flasks[i % 3];
+    const ptx = Math.round(srcFlask.x + 3 + Math.sin(timeSec * 4.2 + i * 1.9) * (2.5 + prog * 3));
+    const pty = Math.round(srcFlask.y - 4 - prog * 28);
+    const sz = prog < 0.65 ? 2 : 1;
+    px(c, ptx, pty, sz, sz, pCols[i]);
+  }
 }
 
 function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
@@ -538,59 +596,6 @@ function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
       px(c, hx - 1, 34, 6, 3, '#facc15');
     }
 
-    // Small Alchemical Brewing Stand on the shelf beside Mirella + rising particles
-    const bx = 98 - par;
-    const by = 108;
-    // Subtle mystic alchemy glow
-    drawScatteredLight(c, bx + 15, by - 16, 20, '#c084fc', {
-      intensity: 0.24,
-      coreColor: '#e0f2fe',
-      flicker: 0.10,
-      timeSec,
-      seed: 4.2,
-    });
-    // Stone & iron base + mystic burner flame underneath
-    px(c, bx + 2, by - 4, 26, 5, '#0f172a');
-    px(c, bx + 3, by - 3, 24, 3, '#475569');
-    px(c, bx + 4, by - 3, 22, 1, '#94a3b8');
-    const bFlick = Math.sin(timeSec * 14) > 0;
-    px(c, bx + 12, by - 7, 6, 4, bFlick ? '#a855f7' : '#38bdf8');
-    px(c, bx + 14, by - 6, 2, 2, '#fef9c3');
-    // Central brass/blaze stand rod & curved support arms
-    px(c, bx + 13, by - 33, 4, 29, '#78350f');
-    px(c, bx + 14, by - 32, 2, 27, '#f59e0b');
-    px(c, bx + 14, by - 32, 1, 27, '#fef08a');
-    px(c, bx + 11, by - 35, 8, 3, '#b45309');
-    px(c, bx + 12, by - 35, 6, 1, '#fde047');
-    px(c, bx + 6, by - 25, 18, 2, '#d97706');
-    px(c, bx + 6, by - 25, 2, 6, '#92400e');
-    px(c, bx + 22, by - 25, 2, 6, '#92400e');
-
-    // 3 Brewing Flasks (Ruby Red, Violet Arcane, Cyan Speed) with bubbling liquid
-    const flasks = [
-      { x: bx + 3, y: by - 16, main: '#ef4444', hi: '#fda4af', ph: 0.0 },
-      { x: bx + 11, y: by - 21, main: '#a855f7', hi: '#e9d5ff', ph: 2.1 },
-      { x: bx + 19, y: by - 16, main: '#06b6d4', hi: '#a5f3fc', ph: 4.2 },
-    ];
-    for (const fl of flasks) {
-      const lvl = Math.round(Math.sin(timeSec * 4.5 + fl.ph) * 1);
-      px(c, fl.x + 2, fl.y - 3, 4, 3, '#cbd5e1');
-      px(c, fl.x, fl.y, 8, 9, '#0f172a');
-      px(c, fl.x + 1, fl.y + 1, 6, 7, '#1e293b');
-      px(c, fl.x + 1, fl.y + 3 + lvl, 6, 5 - lvl, fl.main);
-      px(c, fl.x + 2, fl.y + 3 + lvl, 2, 2, fl.hi);
-    }
-
-    // Rising potion bubbles & mystical steam particles
-    const pCols = ['#fb7185', '#c084fc', '#38bdf8', '#fde047', '#f472b6', '#a5f3fc', '#d8b4fe'];
-    for (let i = 0; i < 7; i += 1) {
-      const prog = (timeSec * (0.65 + (i % 3) * 0.18) + i * 0.19) % 1;
-      const srcFlask = flasks[i % 3];
-      const ptx = Math.round(srcFlask.x + 3 + Math.sin(timeSec * 4.2 + i * 1.9) * (2.5 + prog * 3));
-      const pty = Math.round(srcFlask.y - 4 - prog * 28);
-      const sz = prog < 0.65 ? 2 : 1;
-      px(c, ptx, pty, sz, sz, pCols[i]);
-    }
   }
 
   const stripeA = isWeapons ? '#1d4ed8' : isArmoury ? '#334155' : '#be123c';
@@ -611,7 +616,7 @@ function drawShopInteriorBackground(c, shop, panOffsetX, timeSec) {
     px(c, lx - 4 + sway, 35, 10, 11, '#334155');
     px(c, lx - 2 + sway, 37, 6, 7, '#f59e0b');
     px(c, lx - 1 + sway, 38, 4, 4, '#fffbeb');
-    drawShopLanternRays(c, lx + sway + 1, 40, 42, timeSec, lx * 0.13 + 3.1);
+    drawShopLanternRays(c, lx + sway + 1, 40, 54, timeSec, lx * 0.13 + 3.1);
   }
 }
 
@@ -896,6 +901,9 @@ export function createShopSceneController(opts) {
       px(octx, -80, 144, SCENE_W + 160, 2, '#eab308');
       for (let cx = -60; cx < SCENE_W + 60; cx += 28) {
         px(octx, cx, 150, 2, 30, '#261409');
+      }
+      if (activeShop.id === 'potion_shop') {
+        drawCounterBrewingStand(octx, Math.round(SCENE_W / 2 + 58), 149, timeSec);
       }
       octx.restore();
     }
