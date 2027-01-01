@@ -273,6 +273,12 @@ const SAFE_TOWN_PROPS = [
   addProp('house_sw_2', 'medieval_house', 6848, 5320, 112, 72, { roof: '#7c2d12', trim: '#b45309' });
   addProp('sw2_water_barrel', 'water_barrel', 6948, 5366, 14, 16, { noCollider: true });
 
+  // Section 1 isolated residential accents (noCollider: true ? preserves all collision boundaries)
+  addProp('nw1_birdbath', 'stone_birdbath', 6732, 4698, 12, 16, { noCollider: true });
+  addProp('nw2_watering_can', 'watering_can', 6900, 4696, 10, 10, { noCollider: true });
+  addProp('sw1_bush_l', 'garden_bush', 6706, 5304, 14, 12, { noCollider: true, berry: '#fb7185' });
+  addProp('sw1_bush_r', 'garden_bush', 6808, 5304, 14, 12, { noCollider: true, berry: '#facc15' });
+  addProp('sw2_table', 'garden_table', 6902, 5306, 20, 14, { noCollider: true });
   // --- PART C: COLOSSEUM EXTERIOR (Northern Entrance & Outer Surroundings) ---
   // Northern Entrance (cx=6390, y~4660): 2 tall pillars, red & blue banners, 2 stone braziers
   addProp('col_n_pillar_w', 'tall_stone_pillar', acx - 48, 4620, 18, 38);
