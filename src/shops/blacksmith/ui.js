@@ -624,6 +624,7 @@ export function createBlacksmithController({
     fxSelect.value = selectedEffect;
     fxSelect.addEventListener('change', (e) => {
       selectedEffect = e.target.value;
+      e.target.blur();
       render();
     });
 

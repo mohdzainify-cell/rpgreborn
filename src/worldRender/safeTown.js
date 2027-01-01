@@ -33,6 +33,28 @@ const PY0 = PLAZA.y;
 const PX1 = PLAZA.x + PLAZA.w;
 const PY1 = PLAZA.y + PLAZA.h;
 
+function formatCompactCoins(n) {
+  const v = Math.max(0, Math.floor(Number(n) || 0));
+  if (v < 1000) return `${v}c`;
+  const units = [
+    [1e12, 'T'],
+    [1e9, 'B'],
+    [1e6, 'M'],
+    [1e3, 'K'],
+  ];
+  for (let i = 0; i < units.length; i += 1) {
+    const [div, suf] = units[i];
+    if (v >= div) {
+      const scaled = v / div;
+      const rounded = scaled >= 100 ? Math.round(scaled) : Math.round(scaled * 10) / 10;
+      if (rounded >= 1000 && i > 0) return `1${units[i - 1][1]} c`;
+      const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1).replace(/\.0$/, '');
+      return `${text}${suf} c`;
+    }
+  }
+  return `${v}c`;
+}
+
 // Symmetrical 2.5D shop pairs mirrored around CX:
 // Weapons <-> Armoury, Potions <-> Blacksmith (Curios removed)
 export const SAFE_TOWN_SHOP_PAIRS = {
@@ -598,7 +620,7 @@ export function drawSafeTownFountain(c, arg1, arg2) {
     c.save();
     c.font = 'bold 11px monospace';
     c.textAlign = 'center';
-    const label = `⛲ WISHING FOUNTAIN · ${total.toLocaleString()}c LIFETIME`;
+    const label = `⛲ WISHING FOUNTAIN · ${formatCompactCoins(total)} LIFETIME`;
     const w = c.measureText(label).width + 16;
     c.fillStyle = 'rgba(9, 15, 29, 0.86)';
     c.fillRect(Math.round(CX - w / 2), Math.round(CY - 108), w, 20);

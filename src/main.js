@@ -2234,6 +2234,7 @@ function closeSubMenus() {
   classMenuOpen = false; classMenuFromLogin = false; classMenuEl.classList.add('hidden');
   invMenuOpen = false; invMenuEl.classList.add('hidden');
   storeMenuOpen = false; shopScene.close(true);
+  blacksmith.close();
   questMenuOpen = false; questMenuEl.classList.add('hidden');
   serverMenuOpen = false; serverMenuEl?.classList.add('hidden');
   worldMapOpen = false; worldmapMenuEl?.classList.add('hidden');
@@ -2530,14 +2531,22 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyM' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { setWorldMapOpen(!worldMapOpen); return; }
   if (e.code === 'KeyO' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { if (socialUI.isModalOpen()) socialUI.closeSocialMenu(); else { closeSubMenus(); socialUI.openSocialMenu('friends'); } return; }
   if (e.code === 'KeyB' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { if (tradeUI.isModalOpen()) tradeUI.closeMarketplace(); else { closeSubMenus(); tradeUI.openMarketplace('browse'); } return; }
-  if (e.code === 'KeyE' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) {
-    if (safeTown.isFountainOpen()) safeTown.closeFountain();
-    else if (storeMenuOpen) setStoreOpen(false);
-    else if (questMenuOpen) setQuestOpen(false);
-    else if (invMenuOpen) setInventoryOpen(false);
-    else if (serverMenuOpen) setServerMenuOpen(false);
-    else if (worldMapOpen) setWorldMapOpen(false);
-    else if (!triggerNearbyInteraction()) setInventoryOpen(true);
+  if (e.code === 'KeyE') {
+    if (accountUI.isOpen()) { accountUI.tryClose(); return; }
+    if (adminPanel.isOpen()) { adminPanel.close(); return; }
+    if (blacksmith.isOpen()) { blacksmith.close(); refreshCursorState(); return; }
+    if (safeTown.isFountainOpen()) { safeTown.closeFountain(); return; }
+    if (tradeUI.isModalOpen()) { tradeUI.closeAll(); return; }
+    if (socialUI.isModalOpen()) { socialUI.closeProfileModal(); socialUI.closeSocialMenu(); return; }
+    if (storeMenuOpen) { setStoreOpen(false); return; }
+    if (questMenuOpen) { setQuestOpen(false); return; }
+    if (invMenuOpen) { setInventoryOpen(false); return; }
+    if (serverMenuOpen) { setServerMenuOpen(false); return; }
+    if (worldMapOpen) { setWorldMapOpen(false); return; }
+    if (classMenuOpen && hasChosenClass) { setClassMenuOpen(false); return; }
+    if (isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) {
+      if (!triggerNearbyInteraction()) setInventoryOpen(true);
+    }
     return;
   }
   if (e.code === 'KeyI' && isLoggedIn && !authOpen && !wsKicked && !isDead && !isDying && !duelModal.isOpen() && hasChosenClass) { setInventoryOpen(!invMenuOpen); return; }
