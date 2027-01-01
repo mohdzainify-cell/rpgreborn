@@ -231,6 +231,57 @@ const SAFE_TOWN_PROPS = [
   },
 ];
 
+// --- MEDIEVAL SETTLEMENT PROPS ---
+(() => {
+  const sz = SAFE_ZONE;
+  const rx = Math.round(sz.x + sz.w / 2);
+  const ry = Math.round(sz.y + sz.h / 2);
+  const addProp = (id, kind, x, y, w, h, extra = {}) => {
+    SAFE_TOWN_PROPS.push({
+      id, kind, x, y, w, h,
+      sortY: extra.sortY ?? (y + h),
+      collider: extra.noCollider ? { x: -99999, y: -99999, w: 0, h: 0 } : (extra.collider || { x, y: y + Math.round(h * 0.45), w, h: Math.round(h * 0.55) }),
+      ...extra,
+    });
+  };
+
+  // 1. Colosseum District: Warrior Statues, Tournament Banners & Registration Desk
+  addProp('col_statue_n', 'warrior_statue', 6822, 4872, 28, 42, { facing: 'south' });
+  addProp('col_statue_s', 'warrior_statue', 6822, 5086, 28, 42, { facing: 'north' });
+  addProp('col_banner_nw', 'tournament_banner', 6732, 4876, 14, 34, { color: '#dc2626', trim: '#facc15' });
+  addProp('col_banner_sw', 'tournament_banner', 6732, 5094, 14, 34, { color: '#2563eb', trim: '#facc15' });
+  addProp('col_banner_ne', 'tournament_banner', 6916, 4898, 14, 34, { color: '#dc2626', trim: '#facc15' });
+  addProp('col_banner_se', 'tournament_banner', 6916, 5074, 14, 34, { color: '#2563eb', trim: '#facc15' });
+  addProp('col_reg_desk', 'reg_desk', 6864, 4844, 58, 34);
+
+  // 2. Main Boulevard: Decorative Stone Pillars with Lanterns
+  for (const py of [4645, 4810, 5185, 5350]) {
+    addProp(`blvd_pillar_w_${py}`, 'boulevard_pillar', rx - 46, py, 16, 34);
+    addProp(`blvd_pillar_e_${py}`, 'boulevard_pillar', rx + 30, py, 16, 34);
+  }
+
+  // 3. Residential Medieval Cottages (NW, SW, NE, SE)
+  addProp('house_nw', 'medieval_house', 6750, 4596, 118, 76, { roof: '#7c2d12', trim: '#d97706' });
+  addProp('house_sw', 'medieval_house', 6750, 5326, 118, 76, { roof: '#334155', trim: '#94a3b8' });
+  addProp('house_ne', 'medieval_house', 7168, 4576, 118, 76, { roof: '#7c2d12', trim: '#d97706' });
+  addProp('house_se', 'medieval_house', 7168, 5342, 118, 76, { roof: '#3f6212', trim: '#a3e635' });
+  addProp('house_se2', 'medieval_house', 7635, 5342, 118, 76, { roof: '#7c2d12', trim: '#d97706' });
+
+  // 4. Training Area: Wooden Practice Dummies (SW Yard)
+  addProp('train_dummy_1', 'practice_dummy', 6756, 5204, 22, 34);
+  addProp('train_dummy_2', 'practice_dummy', 6816, 5204, 22, 34);
+  addProp('train_dummy_3', 'practice_dummy', 6876, 5204, 22, 34);
+
+  // 5. Landscaped Town Trees (clear of roads, plaza, arena & AFK zone)
+  const treeSpots = [
+    [6710, 4710], [6900, 4608], [6710, 5355], [6900, 5355],
+    [7340, 4592], [7520, 4592], [7710, 4592],
+    [7340, 5358], [7520, 5358], [7810, 5358],
+  ];
+  treeSpots.forEach(([tx, ty], idx) => {
+    addProp(`town_tree_${idx}`, 'town_tree', tx, ty, 34, 42, { collider: { x: tx + 9, y: ty + 24, w: 16, h: 16 } });
+  });
+})();
 export function getSafeTownColliders() {
   return [
     FOUNTAIN_BASIN_COLLIDER,
@@ -815,6 +866,25 @@ function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY, state, timeSec = 
     c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
   }
   c.restore();
+
+  // 4 Corner Medieval Guard Towers + Main Gatehouse Pillars
+  const drawTower = (tx, ty) => {
+    if (tx + 36 < minX || tx - 36 > maxX || ty + 36 < minY || ty - 36 > maxY) return;
+    px(c, tx - 22, ty - 20, 44, 44, 'rgba(0,0,0,0.32)');
+    px(c, tx - 20, ty - 22, 40, 40, '#1e293b');
+    px(c, tx - 17, ty - 19, 34, 34, '#475569');
+    px(c, tx - 14, ty - 16, 28, 28, '#64748b');
+    px(c, tx - 11, ty - 13, 22, 22, '#94a3b8');
+    // Battlement merlons
+    px(c, tx - 20, ty - 22, 8, 8, '#cbd5e1');
+    px(c, tx + 12, ty - 22, 8, 8, '#cbd5e1');
+    px(c, tx - 20, ty + 10, 8, 8, '#cbd5e1');
+    px(c, tx + 12, ty + 10, 8, 8, '#cbd5e1');
+  };
+  drawTower(sz.x, sz.y);
+  drawTower(sz.x + sz.w, sz.y);
+  drawTower(sz.x, sz.y + sz.h);
+  drawTower(sz.x + sz.w, sz.y + sz.h);
 }
 
 function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
@@ -1148,6 +1218,45 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     c.fill();
     c.restore();
   }
+  // --- COLOSSEUM FORECOURT & TRAINING YARD GROUND ---
+  // Colosseum cobblestone forecourt connecting Arena/Duel Box to the main road
+  {
+    const fx = 6692, fy = 4872, fw = 276, fh = 256;
+    if (fx + fw >= minX - 20 && fx <= maxX + 20 && fy + fh >= minY - 20 && fy <= maxY + 20) {
+      px(c, fx - 2, fy - 2, fw + 4, fh + 4, '#1f2429');
+      px(c, fx, fy, fw, fh, '#323840');
+      px(c, fx + 3, fy + 3, fw - 6, fh - 6, '#a1823c');
+      drawCobbleArea(fx + 4, fy + 4, fw - 8, fh - 8);
+    }
+  }
+  // Southwest Training Yard (packed earth & timber border)
+  {
+    const tx = 6732, ty = 5186, tw = 192, th = 84;
+    if (tx + tw >= minX - 20 && tx <= maxX + 20 && ty + th >= minY - 20 && ty <= maxY + 20) {
+      px(c, tx - 2, ty - 2, tw + 4, th + 4, '#3b2416');
+      px(c, tx, ty, tw, th, '#6b533b');
+      px(c, tx + 4, ty + 4, tw - 8, th - 8, '#7c6246');
+    }
+  }
+  // Subtle stone-edged boulevard flower beds
+  for (const [bx, by] of [[roadX - 58, 4724], [roadX + 36, 4724], [roadX - 58, 5264], [roadX + 36, 5264]]) {
+    if (bx + 26 < minX || bx > maxX || by + 34 < minY || by > maxY) continue;
+    px(c, bx, by, 22, 30, '#323840');
+    px(c, bx + 2, by + 2, 18, 26, '#3b2416');
+    px(c, bx + 4, by + 5, 14, 8, '#15803d');
+    px(c, bx + 4, by + 16, 14, 8, '#16a34a');
+    px(c, bx + 6, by + 7, 3, 3, '#fb7185');
+    px(c, bx + 12, by + 8, 3, 3, '#facc15');
+    px(c, bx + 7, by + 18, 3, 3, '#38bdf8');
+    px(c, bx + 13, by + 19, 3, 3, '#f8fafc');
+  }
+  // Paved stone entrance aprons for Plaza shops
+  for (const [ax, ay] of [[7300, 4852], [7640, 4852], [7300, 5240], [7640, 5240]]) {
+    if (ax + 96 < minX || ax > maxX || ay + 24 < minY || ay > maxY) continue;
+    px(c, ax + 18, ay, 60, 14, '#475569');
+    px(c, ax + 20, ay + 2, 56, 10, '#8f887b');
+    px(c, ax + 20, ay + 2, 56, 2, '#b8b0a0');
+  }
   // 2. Clean individual stepping stones from East Plaza toward AFK Zone
   const afkMidY = Math.round(AFK_ZONE.y + AFK_ZONE.h / 2);
   for (let sx = PX1 + 18; sx < AFK_ZONE.x - 16; sx += 26) {
@@ -1405,7 +1514,89 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
   const x = Math.round(prop.x);
   const y = Math.round(prop.y);
 
-  if (prop.kind === 'blacksmith_shop') {
+    if (prop.kind === 'medieval_house') {
+    const w = prop.w || 118, h = prop.h || 76;
+    px(c, x - 6, y + h - 6, w + 12, 14, 'rgba(0,0,0,0.34)');
+    // Timber-framed plaster walls
+    px(c, x + 4, y + 32, w - 8, h - 32, '#292524');
+    px(c, x + 6, y + 34, w - 12, h - 36, '#e7e0d0');
+    px(c, x + 6, y + h - 10, w - 12, 8, '#64748b');
+    // Dark oak timber beams
+    px(c, x + 6, y + 34, 5, h - 36, '#451a03');
+    px(c, x + w - 11, y + 34, 5, h - 36, '#451a03');
+    px(c, x + Math.round(w / 2) - 2, y + 34, 4, h - 36, '#451a03');
+    // Wooden door & glowing warm windows
+    px(c, x + Math.round(w / 2) - 9, y + h - 24, 18, 22, '#3b2416');
+    px(c, x + Math.round(w / 2) - 7, y + h - 22, 14, 20, '#6b4226');
+    px(c, x + Math.round(w / 2) + 3, y + h - 12, 2, 2, '#facc15');
+    px(c, x + 18, y + 46, 16, 14, '#1e293b');
+    px(c, x + 20, y + 48, 12, 10, '#f59e0b');
+    px(c, x + w - 34, y + 46, 16, 14, '#1e293b');
+    px(c, x + w - 32, y + 48, 12, 10, '#f59e0b');
+    // Pitched shingle roof + stone chimney
+    px(c, x - 2, y + 2, w + 4, 36, '#1c1917');
+    px(c, x, y + 4, w, 32, prop.roof || '#7c2d12');
+    px(c, x + 4, y + 6, w - 8, 6, prop.trim || '#d97706');
+    px(c, x + w - 24, y - 6, 14, 18, '#475569');
+    px(c, x + w - 22, y - 8, 10, 4, '#94a3b8');
+    return;
+  }
+  if (prop.kind === 'warrior_statue') {
+    px(c, x - 4, y + 32, 36, 12, 'rgba(0,0,0,0.32)');
+    px(c, x, y + 24, 28, 18, '#334155');
+    px(c, x + 2, y + 26, 24, 12, '#64748b');
+    px(c, x + 6, y + 6, 16, 22, '#94a3b8');
+    px(c, x + 8, y + 2, 12, 10, '#cbd5e1');
+    px(c, x + 22, y + 4, 3, 22, '#e2e8f0');
+    px(c, x + 20, y + 18, 7, 3, '#a1823c');
+    return;
+  }
+  if (prop.kind === 'tournament_banner') {
+    px(c, x + 4, y + 28, 8, 6, 'rgba(0,0,0,0.28)');
+    px(c, x + 6, y, 3, 34, '#451a03');
+    px(c, x, y + 4, 15, 3, '#a1823c');
+    px(c, x + 2, y + 7, 11, 18, prop.color || '#dc2626');
+    px(c, x + 4, y + 9, 7, 12, prop.trim || '#facc15');
+    return;
+  }
+  if (prop.kind === 'reg_desk') {
+    px(c, x - 3, y + 24, 64, 12, 'rgba(0,0,0,0.30)');
+    px(c, x, y + 10, 58, 22, '#451a03');
+    px(c, x + 2, y + 12, 54, 14, '#78350f');
+    px(c, x + 12, y + 14, 14, 10, '#fef3c7');
+    px(c, x + 34, y + 15, 10, 8, '#dc2626');
+    px(c, x - 2, y, 62, 11, '#1e3a8a');
+    px(c, x, y + 2, 58, 4, '#60a5fa');
+    return;
+  }
+  if (prop.kind === 'boulevard_pillar') {
+    px(c, x - 2, y + 26, 20, 9, 'rgba(0,0,0,0.28)');
+    px(c, x + 1, y + 8, 14, 24, '#334155');
+    px(c, x + 3, y + 10, 10, 20, '#94a3b8');
+    px(c, x, y + 4, 16, 6, '#cbd5e1');
+    px(c, x + 5, y, 6, 5, '#fef08a');
+    drawLanternLight(c, x + 8, y + 4, 48, '#fbbf24', timeSec);
+    return;
+  }
+  if (prop.kind === 'practice_dummy') {
+    px(c, x + 2, y + 26, 18, 8, 'rgba(0,0,0,0.28)');
+    px(c, x + 9, y + 12, 4, 20, '#451a03');
+    px(c, x + 2, y + 12, 18, 4, '#78350f');
+    px(c, x + 5, y + 8, 12, 14, '#d6b285');
+    px(c, x + 7, y + 2, 8, 8, '#e7d3b1');
+    px(c, x + 8, y + 14, 6, 2, '#b91c1c');
+    return;
+  }
+  if (prop.kind === 'town_tree') {
+    px(c, x - 2, y + 30, 38, 14, 'rgba(0,0,0,0.28)');
+    px(c, x + 12, y + 20, 10, 20, '#451a03');
+    px(c, x + 14, y + 20, 6, 18, '#78350f');
+    px(c, x, y + 4, 34, 22, '#14532d');
+    px(c, x + 3, y, 28, 20, '#15803d');
+    px(c, x + 7, y + 2, 18, 10, '#22c55e');
+    return;
+  }
+if (prop.kind === 'blacksmith_shop') {
     const p = lastRenderState?.player;
     const isNear = p
       ? Math.hypot((p.x || 0) + 16 - (prop.x + prop.w / 2), (p.y || 0) + 20 - (prop.y + prop.h / 2)) <= 105
