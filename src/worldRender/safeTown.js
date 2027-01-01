@@ -233,9 +233,6 @@ const SAFE_TOWN_PROPS = [
 
 // --- MEDIEVAL SETTLEMENT PROPS ---
 (() => {
-  const sz = SAFE_ZONE;
-  const rx = Math.round(sz.x + sz.w / 2);
-  const ry = Math.round(sz.y + sz.h / 2);
   const addProp = (id, kind, x, y, w, h, extra = {}) => {
     SAFE_TOWN_PROPS.push({
       id, kind, x, y, w, h,
@@ -245,38 +242,24 @@ const SAFE_TOWN_PROPS = [
     });
   };
 
-  // 1. Colosseum District: Warrior Statues, Tournament Banners & Registration Desk
-  addProp('col_statue_n', 'warrior_statue', 6822, 4872, 28, 42, { facing: 'south' });
-  addProp('col_statue_s', 'warrior_statue', 6822, 5086, 28, 42, { facing: 'north' });
-  addProp('col_banner_nw', 'tournament_banner', 6732, 4876, 14, 34, { color: '#dc2626', trim: '#facc15' });
-  addProp('col_banner_sw', 'tournament_banner', 6732, 5094, 14, 34, { color: '#2563eb', trim: '#facc15' });
-  addProp('col_banner_ne', 'tournament_banner', 6916, 4898, 14, 34, { color: '#dc2626', trim: '#facc15' });
-  addProp('col_banner_se', 'tournament_banner', 6916, 5074, 14, 34, { color: '#2563eb', trim: '#facc15' });
-  addProp('col_reg_desk', 'reg_desk', 6864, 4844, 58, 34);
+  // 1. Colosseum Entrance: 2 modest stone pillars + 2 small tournament banners (unobstructed)
+  addProp('col_pillar_n', 'boulevard_pillar', 6814, 4916, 16, 30);
+  addProp('col_pillar_s', 'boulevard_pillar', 6814, 5054, 16, 30);
+  addProp('col_banner_n', 'tournament_banner', 6702, 4908, 14, 34, { color: '#b91c1c', trim: '#ca8a04' });
+  addProp('col_banner_s', 'tournament_banner', 6702, 5058, 14, 34, { color: '#1d4ed8', trim: '#ca8a04' });
 
-  // 2. Main Boulevard: Decorative Stone Pillars with Lanterns
-  for (const py of [4645, 4810, 5185, 5350]) {
-    addProp(`blvd_pillar_w_${py}`, 'boulevard_pillar', rx - 46, py, 16, 34);
-    addProp(`blvd_pillar_e_${py}`, 'boulevard_pillar', rx + 30, py, 16, 34);
-  }
+  // 2. Residential Cluster A (North-West: 2 parallel cottages with clear walking path)
+  addProp('house_nw_1', 'medieval_house', 6712, 4596, 112, 72, { roof: '#7c2d12', trim: '#b45309' });
+  addProp('house_nw_2', 'medieval_house', 6848, 4596, 112, 72, { roof: '#475569', trim: '#94a3b8' });
 
-  // 3. Residential Medieval Cottages (NW, SW, NE, SE)
-  addProp('house_nw', 'medieval_house', 6750, 4596, 118, 76, { roof: '#7c2d12', trim: '#d97706' });
-  addProp('house_sw', 'medieval_house', 6750, 5326, 118, 76, { roof: '#334155', trim: '#94a3b8' });
-  addProp('house_ne', 'medieval_house', 7168, 4576, 118, 76, { roof: '#7c2d12', trim: '#d97706' });
-  addProp('house_se', 'medieval_house', 7168, 5342, 118, 76, { roof: '#3f6212', trim: '#a3e635' });
-  addProp('house_se2', 'medieval_house', 7635, 5342, 118, 76, { roof: '#7c2d12', trim: '#d97706' });
+  // 3. Residential Cluster B (South-West: 2 parallel cottages with clear walking path)
+  addProp('house_sw_1', 'medieval_house', 6712, 5320, 112, 72, { roof: '#475569', trim: '#94a3b8' });
+  addProp('house_sw_2', 'medieval_house', 6848, 5320, 112, 72, { roof: '#7c2d12', trim: '#b45309' });
 
-  // 4. Training Area: Wooden Practice Dummies (SW Yard)
-  addProp('train_dummy_1', 'practice_dummy', 6756, 5204, 22, 34);
-  addProp('train_dummy_2', 'practice_dummy', 6816, 5204, 22, 34);
-  addProp('train_dummy_3', 'practice_dummy', 6876, 5204, 22, 34);
-
-  // 5. Landscaped Town Trees (clear of roads, plaza, arena & AFK zone)
+  // 4. Restrained trees framing the two residential clusters (preserving open grass)
   const treeSpots = [
-    [6710, 4710], [6900, 4608], [6710, 5355], [6900, 5355],
-    [7340, 4592], [7520, 4592], [7710, 4592],
-    [7340, 5358], [7520, 5358], [7810, 5358],
+    [6668, 4614], [6918, 4684],
+    [6668, 5334], [6918, 5264],
   ];
   treeSpots.forEach(([tx, ty], idx) => {
     addProp(`town_tree_${idx}`, 'town_tree', tx, ty, 34, 42, { collider: { x: tx + 9, y: ty + 24, w: 16, h: 16 } });
@@ -1080,14 +1063,14 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     if (rw <= 0 || lx + rw < minX - 24 || lx > maxX + 24 || cy + halfW < minY - 24 || cy - halfW > maxY + 24) return;
 
     // Dark charcoal stone edging
-    px(c, lx, cy - halfW - 2, rw, halfW * 2 + 4, '#1f2429');
-    px(c, lx, cy - halfW, rw, halfW * 2, '#323840');
+    px(c, lx, cy - halfW - 1, rw, halfW * 2 + 2, 'rgba(41, 37, 36, 0.45)');
+    px(c, lx, cy - halfW, rw, halfW * 2, '#6b655d');
     // Subtle stone joints on the charcoal curb
     const jx0 = Math.max(lx + 8, Math.floor(minX / 16) * 16);
     const jx1 = Math.min(lx + rw - 4, Math.ceil(maxX));
     for (let jx = jx0; jx < jx1; jx += 16) {
-      px(c, jx, cy - halfW, 1, 4, '#1f2429');
-      px(c, jx, cy + halfW - 4, 1, 4, '#1f2429');
+      px(c, jx, cy - halfW, 1, 4, '#57534e');
+      px(c, jx, cy + halfW - 4, 1, 4, '#57534e');
     }
     // Very thin muted gold decorative inlay (1px)
     px(c, lx, cy - halfW + 4, rw, 1, '#a1823c');
@@ -1111,14 +1094,14 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     if (rh <= 0 || cx + halfW < minX - 24 || cx - halfW > maxX + 24 || ty + rh < minY - 24 || ty > maxY + 24) return;
 
     // Dark charcoal stone edging
-    px(c, cx - halfW - 2, ty, halfW * 2 + 4, rh, '#1f2429');
-    px(c, cx - halfW, ty, halfW * 2, rh, '#323840');
+    px(c, cx - halfW - 1, ty, halfW * 2 + 2, rh, 'rgba(41, 37, 36, 0.45)');
+    px(c, cx - halfW, ty, halfW * 2, rh, '#6b655d');
     // Subtle stone joints on the charcoal curb
     const jy0 = Math.max(ty + 8, Math.floor(minY / 16) * 16);
     const jy1 = Math.min(ty + rh - 4, Math.ceil(maxY));
     for (let jy = jy0; jy < jy1; jy += 16) {
-      px(c, cx - halfW, jy, 4, 1, '#1f2429');
-      px(c, cx + halfW - 4, jy, 4, 1, '#1f2429');
+      px(c, cx - halfW, jy, 4, 1, '#57534e');
+      px(c, cx + halfW - 4, jy, 4, 1, '#57534e');
     }
     // Very thin muted gold decorative inlay (1px)
     px(c, cx - halfW + 4, ty, 1, rh, '#a1823c');
@@ -1219,41 +1202,30 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     c.restore();
   }
   // --- COLOSSEUM FORECOURT & TRAINING YARD GROUND ---
-  // Colosseum cobblestone forecourt connecting Arena/Duel Box to the main road
+  // Modest stone-paved entrance apron around the Duel Box, connected naturally to the Colosseum
   {
-    const fx = 6692, fy = 4872, fw = 276, fh = 256;
+    const fx = 6696, fy = 4932, fw = 126, fh = 136;
     if (fx + fw >= minX - 20 && fx <= maxX + 20 && fy + fh >= minY - 20 && fy <= maxY + 20) {
-      px(c, fx - 2, fy - 2, fw + 4, fh + 4, '#1f2429');
-      px(c, fx, fy, fw, fh, '#323840');
-      px(c, fx + 3, fy + 3, fw - 6, fh - 6, '#a1823c');
-      drawCobbleArea(fx + 4, fy + 4, fw - 8, fh - 8);
+      px(c, fx - 1, fy - 1, fw + 2, fh + 2, '#57534e');
+      px(c, fx, fy, fw, fh, '#706a60');
+      drawCobbleArea(fx + 3, fy + 3, fw - 6, fh - 6);
     }
   }
-  // Southwest Training Yard (packed earth & timber border)
-  {
-    const tx = 6732, ty = 5186, tw = 192, th = 84;
-    if (tx + tw >= minX - 20 && tx <= maxX + 20 && ty + th >= minY - 20 && ty <= maxY + 20) {
-      px(c, tx - 2, ty - 2, tw + 4, th + 4, '#3b2416');
-      px(c, tx, ty, tw, th, '#6b533b');
-      px(c, tx + 4, ty + 4, tw - 8, th - 8, '#7c6246');
+  // Small shared garden strips for each residential cluster
+  for (const [gx, gy] of [[6752, 4682], [6752, 5286]]) {
+    if (gx + 164 < minX || gx > maxX || gy + 24 < minY || gy > maxY) continue;
+    px(c, gx, gy, 160, 20, '#57534e');
+    px(c, gx + 2, gy + 2, 156, 16, '#3b2416');
+    for (let sx = gx + 8; sx < gx + 148; sx += 24) {
+      px(c, sx, gy + 5, 16, 10, '#15803d');
+      px(c, sx + 2, gy + 6, 12, 6, '#16a34a');
+      px(c, sx + 5, gy + 7, 3, 3, sx % 48 === 0 ? '#facc15' : '#f8fafc');
     }
   }
-  // Subtle stone-edged boulevard flower beds
-  for (const [bx, by] of [[roadX - 58, 4724], [roadX + 36, 4724], [roadX - 58, 5264], [roadX + 36, 5264]]) {
-    if (bx + 26 < minX || bx > maxX || by + 34 < minY || by > maxY) continue;
-    px(c, bx, by, 22, 30, '#323840');
-    px(c, bx + 2, by + 2, 18, 26, '#3b2416');
-    px(c, bx + 4, by + 5, 14, 8, '#15803d');
-    px(c, bx + 4, by + 16, 14, 8, '#16a34a');
-    px(c, bx + 6, by + 7, 3, 3, '#fb7185');
-    px(c, bx + 12, by + 8, 3, 3, '#facc15');
-    px(c, bx + 7, by + 18, 3, 3, '#38bdf8');
-    px(c, bx + 13, by + 19, 3, 3, '#f8fafc');
-  }
-  // Paved stone entrance aprons for Plaza shops
+  // Modest paved stone entrance aprons for Plaza shops
   for (const [ax, ay] of [[7300, 4852], [7640, 4852], [7300, 5240], [7640, 5240]]) {
     if (ax + 96 < minX || ax > maxX || ay + 24 < minY || ay > maxY) continue;
-    px(c, ax + 18, ay, 60, 14, '#475569');
+    px(c, ax + 18, ay, 60, 14, '#57534e');
     px(c, ax + 20, ay + 2, 56, 10, '#8f887b');
     px(c, ax + 20, ay + 2, 56, 2, '#b8b0a0');
   }
@@ -1570,12 +1542,12 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     return;
   }
   if (prop.kind === 'boulevard_pillar') {
-    px(c, x - 2, y + 26, 20, 9, 'rgba(0,0,0,0.28)');
-    px(c, x + 1, y + 8, 14, 24, '#334155');
-    px(c, x + 3, y + 10, 10, 20, '#94a3b8');
-    px(c, x, y + 4, 16, 6, '#cbd5e1');
-    px(c, x + 5, y, 6, 5, '#fef08a');
-    drawLanternLight(c, x + 8, y + 4, 48, '#fbbf24', timeSec);
+    px(c, x - 2, y + 22, 20, 8, 'rgba(0,0,0,0.24)');
+    px(c, x + 1, y + 6, 14, 22, '#57534e');
+    px(c, x + 3, y + 8, 10, 18, '#8f887b');
+    px(c, x, y + 2, 16, 5, '#a8a29e');
+    px(c, x + 2, y + 2, 12, 2, '#d6d3d1');
+    px(c, x + 4, y + 10, 8, 1, '#a1823c');
     return;
   }
   if (prop.kind === 'practice_dummy') {
