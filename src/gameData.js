@@ -420,7 +420,7 @@ export function ceilCoins(val) { const num = Number(val); return !Number.isFinit
 export function isPointInSafeZone(x, y, pad = 0) { return rectContains(SAFE_ZONE, x, y, pad); }
 export function isPointInAfkZone(x, y) { return rectContains(AFK_ZONE, x, y, 0); }
 export function isPointInDuelBox(x, y, pad = 0) { return rectContains(DUEL_BOX, x, y, pad); }
-export function isPointInArena(x, y, pad = 0) { return rectContains(ARENA_ZONE, x, y, pad); }
+export function isPointInArena(x, y, pad = 0) { return Math.hypot(x - ARENA_CIRCLE.cx, y - ARENA_CIRCLE.cy) <= ARENA_CIRCLE.outerRadius + pad; }
 export function distanceOutsideSafeZone(x, y) {
   const dx = Math.max(SAFE_ZONE.x - x, 0, x - (SAFE_ZONE.x + SAFE_ZONE.w));
   const dy = Math.max(SAFE_ZONE.y - y, 0, y - (SAFE_ZONE.y + SAFE_ZONE.h));

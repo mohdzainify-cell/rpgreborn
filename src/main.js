@@ -10,6 +10,8 @@ import {
   ARCHER_UNLOCK_LEVEL,
   ARENA_INNER,
   ARENA_CIRCLE,
+  ARENA_SPAWN_P1,
+  ARENA_SPAWN_P2,
   ARENA_SPECTATOR_SEATS,
   ARENA_ZONE,
   ASSASSIN_AMBUSH_CRIT_MULT,
@@ -2015,7 +2017,10 @@ function connectArenaSocket() {
       if (isSpectating) exitSpectatorMode(false); closeSubMenus(); duelModal.close(true); clearTransientCombatState();
       inActiveDuel = true; duelDefeatSent = false; duelOpponentId = String(msg.opponentId || ''); duelOpponentName = String(msg.opponentName || 'Opponent');
       duelBetAmount = Math.max(0, Math.floor(Number(msg.betAmount) || 0)); arenaBorder = null;
-      const isWestGate = (Number(msg.spawn?.x) || ARENA_SPAWN_P1.x) < ARENA_CIRCLE.cx;
+      const rawSpawnX = Number(msg.spawn?.x);
+      const isWestGate = Number.isFinite(rawSpawnX) && Math.abs(rawSpawnX - ARENA_CIRCLE.cx) < 400
+        ? rawSpawnX < ARENA_CIRCLE.cx
+        : String(msg.facing || 'right') !== 'left';
       const gateSpawn = isWestGate ? ARENA_SPAWN_P1 : ARENA_SPAWN_P2;
       player.x = gateSpawn.x; player.y = gateSpawn.y;
       player.vx = 0; player.vy = 0; player.facing = isWestGate ? 'right' : 'left'; player.hp = player.maxHp;
@@ -2639,7 +2644,7 @@ function getObstacleBoxes() {
     ...RUIN_PILLARS,
     ...ROCKS.map((r) => getHitbox(r)),
   ];
-  if (!inActiveDuel) list.push({ x: ARENA_ZONE.x, y: ARENA_ZONE.y, w: ARENA_ZONE.w, h: ARENA_ZONE.h });
+  // Circular Colosseum outer wall collision is enforced in canOccupy()
   return list;
 }
 function getSolidBoxes() { return [...getObstacleBoxes(), getHitbox(dummy)]; }
@@ -3054,6 +3059,7 @@ function update(dt) {
     const prevCy = player.y + 20;
     const canOccupy = (nx, ny) => {
       if (inActiveDuel) return Math.hypot(nx + 16 - ARENA_CIRCLE.cx, ny + 20 - ARENA_CIRCLE.cy) <= ARENA_CIRCLE.pitRadius - 14;
+      if (Math.hypot(nx + 16 - ARENA_CIRCLE.cx, ny + 20 - ARENA_CIRCLE.cy) < ARENA_CIRCLE.outerRadius + 10) return false;
       const box = getHitbox({ ...player, x: nx, y: ny });
       if (box.x < WORLD_BORDER.x + 2 || box.x + box.w > WORLD_BORDER.x + WORLD_BORDER.w - 2 || box.y < WORLD_BORDER.y + 2 || box.y + box.h > WORLD_BORDER.y + WORLD_BORDER.h - 2) return false;
       if (!isPointInWalkableLand(nx + 16, ny + 20)) return false;
