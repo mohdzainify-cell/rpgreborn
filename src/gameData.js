@@ -157,7 +157,7 @@ export const SHOPS = [
 
 
 export const QUEST_MASTER = shiftObj({
-  id: 'quest_master', name: 'Elder Aldric', x: 3810, y: 2645, w: 84, h: 42, standX: 3852, standY: 2699, interactRadius: 84, signText: 'QUESTS',
+  id: 'quest_master', name: 'Elder Aldric', x: 3970, y: 2645, w: 84, h: 42, standX: 4012, standY: 2699, interactRadius: 84, signText: 'QUESTS',
 });
 
 export const QUEST_DEFS = {
