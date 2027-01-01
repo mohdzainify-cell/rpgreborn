@@ -1359,30 +1359,40 @@ function renderQuestUI() {
     const def = ALL_QUEST_DEFS[activeQuest.id], pct = Math.min(100, (activeQuest.progress / def.targetCount) * 100);
     questStatusPillEl.textContent = ready ? 'Ready to Claim!' : 'In Progress';
     questActiveBoxEl.classList.remove('hidden'); questActiveBoxEl.classList.toggle('ready', ready); questActiveBoxEl.innerHTML = '';
-    const topRow = document.createElement('div'); topRow.className = 'quest-card'; topRow.style.cssText = 'border:none;background:transparent;padding:0;';
+    const pin = document.createElement('span'); pin.className = 'quest-poster-pin'; pin.style.setProperty('--pin-col', ready ? '#22c55e' : '#f59e0b');
+    const topRow = document.createElement('div'); topRow.className = 'quest-active-row';
     const info = document.createElement('div'); info.className = 'quest-card-info';
-    info.innerHTML = `<div class="quest-card-header"><span class="quest-card-title">${def.title}</span></div><p class="quest-card-desc">${activeQuest.progress} / ${def.targetCount} ${def.targetLabel}</p><span class="quest-card-reward">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span><div class="quest-progress-track"><div class="quest-progress-fill${ready ? ' ready' : ''}" style="width:${pct}%;"></div></div>`;
-    const actions = document.createElement('div'); actions.className = 'quest-card-actions';
+    info.innerHTML = `<span class="quest-active-tag">${ready ? 'Bounty Complete' : 'Active Bounty'}</span><div class="quest-card-header"><span class="quest-card-title">${def.title}</span></div><p class="quest-card-desc" style="margin:3px 0 4px;">${activeQuest.progress} / ${def.targetCount} ${def.targetLabel}</p><span class="quest-card-reward">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span><div class="quest-progress-track"><div class="quest-progress-fill${ready ? ' ready' : ''}" style="width:${pct}%;"></div></div>`;
+    const actions = document.createElement('div'); actions.className = 'quest-card-actions'; actions.style.flexDirection = 'column';
     if (ready) { const b = document.createElement('button'); b.type = 'button'; b.className = 'quest-btn claim'; b.textContent = 'Claim Reward'; b.onclick = () => sendActionOrWarn({ type: 'claim_quest' }, setQuestMsg); actions.appendChild(b); }
     const ab = document.createElement('button'); ab.type = 'button'; ab.className = 'quest-btn abandon'; ab.textContent = 'Abandon'; ab.onclick = () => sendActionOrWarn({ type: 'abandon_quest' }, setQuestMsg); actions.appendChild(ab);
-    topRow.append(info, actions); questActiveBoxEl.appendChild(topRow);
+    topRow.append(info, actions); questActiveBoxEl.append(pin, topRow);
   } else { questStatusPillEl.textContent = `Refresh ${resetInStr}`; questActiveBoxEl.classList.add('hidden'); questActiveBoxEl.innerHTML = ''; }
   questListEl.innerHTML = '';
   const listIds = availableQuests.filter((id) => Boolean(ALL_QUEST_DEFS[id]));
   const defs = (listIds.length > 0 ? listIds : V13_QUEST_IDS).map((id) => ALL_QUEST_DEFS[id]).filter(Boolean);
-  for (const def of defs) {
+  const pinColors = ['#ef4444', '#3b82f6', '#f59e0b', '#a855f7', '#22c55e'];
+  const paperTones = ['#fef3c7', '#fde68a', '#fef9c3', '#fdf1c8', '#fde68a'];
+  const tilts = ['-1.4deg', '1.1deg', '-0.9deg', '1.3deg', '-1.1deg', '0.8deg'];
+  defs.forEach((def, idx) => {
     const isCur = activeQuest?.id === def.id, isDone = completedQuests.includes(def.id);
-    const card = document.createElement('div'); card.className = `quest-card${isCur ? ' active' : ''}${isDone ? ' completed' : ''}`;
-    const regTag = def.region ? `<span style="font-size:9.5px; color:#7dd3fc; font-weight:700;">[${def.region}]</span> ` : '';
-    card.innerHTML = `<div class="quest-card-info"><div class="quest-card-header"><span class="quest-card-title">${regTag}${def.title}</span>${isDone ? '<span class="quest-done-tag">DONE</span>' : ''}</div><p class="quest-card-desc">${def.desc}</p><span class="quest-card-reward">Reward: ${def.coinReward} Coins · ${def.xpReward} XP</span></div>`;
-    const actions = document.createElement('div'); actions.className = 'quest-card-actions';
+    const card = document.createElement('div');
+    card.className = `quest-poster${isCur ? ' active' : ''}${isDone ? ' completed' : ''}`;
+    card.style.setProperty('--pin-col', isDone ? '#22c55e' : pinColors[idx % pinColors.length]);
+    card.style.setProperty('--paper-bg', paperTones[idx % paperTones.length]);
+    card.style.setProperty('--tilt', tilts[idx % tilts.length]);
+    const regTag = def.region ? `<div class="quest-poster-region">${def.region}</div>` : '';
+    card.innerHTML = `<span class="quest-poster-pin"></span>${regTag}<div class="quest-card-header"><span class="quest-card-title">${def.title}</span>${isDone ? '<span class="quest-done-tag">DONE</span>' : ''}</div><div class="quest-poster-rule"></div><p class="quest-card-desc">${def.desc}</p>`;
+    const foot = document.createElement('div'); foot.className = 'quest-poster-foot';
+    const rew = document.createElement('span'); rew.className = 'quest-card-reward'; rew.textContent = `${def.coinReward} Coins · ${def.xpReward} XP`;
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'quest-btn';
-    if (isCur) { btn.disabled = true; btn.textContent = 'Active'; }
-    else if (isDone) { btn.disabled = true; btn.textContent = '20m CD'; }
-    else if (activeQuest) { btn.disabled = true; btn.textContent = 'Busy'; }
-    else { btn.className = 'quest-btn accept'; btn.textContent = 'Accept'; btn.onclick = () => sendActionOrWarn({ type: 'accept_quest', questId: def.id }, setQuestMsg); }
-    actions.appendChild(btn); card.appendChild(actions); questListEl.appendChild(card);
-  }
+    if (isCur && ready) { btn.className = 'quest-btn claim'; btn.textContent = 'Claim Reward'; btn.onclick = () => sendActionOrWarn({ type: 'claim_quest' }, setQuestMsg); }
+    else if (isCur) { btn.disabled = true; btn.textContent = 'Pinned · Active'; }
+    else if (isDone) { btn.disabled = true; btn.textContent = 'Completed (20m)'; }
+    else if (activeQuest) { btn.disabled = true; btn.textContent = 'Finish Active'; }
+    else { btn.className = 'quest-btn accept'; btn.textContent = 'Take Bounty'; btn.onclick = () => sendActionOrWarn({ type: 'accept_quest', questId: def.id }, setQuestMsg); }
+    foot.append(rew, btn); card.appendChild(foot); questListEl.appendChild(card);
+  });
 }
 
 function renderPetPanel() {

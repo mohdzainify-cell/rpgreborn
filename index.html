@@ -242,21 +242,37 @@
       </div>
     </div>
 
-    <!-- Quest Board Modal -->
+    <!-- First-Person Quest Board Modal -->
     <div id="quest-menu" class="modal-backdrop inv-backdrop hidden">
       <div class="modal-card quest-modal">
-        <div class="inv-header">
-          <div>
-            <h2>Elder Aldric's Board</h2>
-            <p class="inv-subtitle">Randomized bounties refresh every <strong>20 minutes</strong>. Press <strong>E</strong> to close.</p>
+        <div class="shop-scene-topbar quest-board-topbar">
+          <h2>Elder Aldric's Quest Board</h2>
+          <div class="shop-scene-top-right">
+            <span id="quest-status-pill" class="inv-count-pill quest-pill">No Active Quest</span>
+            <button type="button" id="close-quest-btn" class="hud-btn shop-x-btn" aria-label="Close Quest Board">✕</button>
           </div>
-          <span id="quest-status-pill" class="inv-count-pill quest-pill">No Active Quest</span>
         </div>
-        <div id="quest-active-box" class="quest-active-box hidden"></div>
-        <div class="inv-section-label">Available Bounties</div>
-        <div id="quest-list" class="quest-list"></div>
-        <p id="quest-msg" class="inv-msg"></p>
-        <button type="button" id="close-quest-btn" class="hud-btn">Close</button>
+        <div class="quest-board-stage">
+          <div class="quest-board-eave" aria-hidden="true">
+            <div class="quest-board-ridge"></div>
+            <div class="quest-board-shingles"></div>
+            <div class="quest-board-lantern">
+              <span class="quest-lantern-hook"></span>
+              <span class="quest-lantern-body"><span class="quest-lantern-core"></span></span>
+            </div>
+          </div>
+          <div class="quest-board-frame">
+            <div class="quest-board-wood">
+              <div class="quest-lantern-cone" aria-hidden="true"></div>
+              <div id="quest-active-box" class="quest-active-box hidden"></div>
+              <div id="quest-list" class="quest-list"></div>
+            </div>
+          </div>
+        </div>
+        <div class="quest-board-footer">
+          <span class="quest-board-hint">Bounties refresh every <strong>20m</strong> · Press <strong>E</strong> or <strong>Esc</strong> to step back</span>
+          <p id="quest-msg" class="inv-msg quest-board-msg"></p>
+        </div>
       </div>
     </div>
 
