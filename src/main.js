@@ -1654,7 +1654,7 @@ function renderInventoryDetail() {
     } else if (isEq) {
       const b = document.createElement('button'); b.className = 'inv-action-btn'; b.textContent = 'Unequip'; b.onclick = () => sendInventoryAction({ type: 'unequip_slot', slot: def.type }); invDetailActionsEl.appendChild(b);
     } else {
-      const b = document.createElement('button'); b.className = 'inv-action-btn equip'; b.textContent = def.type === 'armor' ? 'Wear' : 'Equip'; b.onclick = () => sendInventoryAction({ type: 'equip_item', uid: entry.uid, slot: def.type }); invDetailActionsEl.appendChild(b);
+      const b = document.createElement('button'); b.className = 'inv-action-btn equip'; b.textContent = def.type === 'armor' ? 'Wear' : 'Equip'; b.onclick = () => sendInventoryAction({ type: 'equip_item', uid: entry.uid, itemId: entry.itemId, slot: def.type }); invDetailActionsEl.appendChild(b);
     }
   }
   if (!wrongClass && (def.type === 'weapon' || def.type === 'armor' || def.type === 'consumable')) {
