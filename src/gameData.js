@@ -1,3 +1,4 @@
+import { CLASSES } from './classes/index.js';
 import {
   AFK_ZONE,
   ANCIENT_SEAL_ALTAR,
@@ -230,14 +231,7 @@ export const DUMMY_INIT = shiftObj({ x: 4720, y: 2480, w: 32, h: 42, hit: { ox: 
 export const EYE_OPEN_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
 export const EYE_OFF_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 19c-7 0-11-7-11-7a21.77 21.77 0 0 1 5.06-5.94"/><path d="M9.9 4.24A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a21.77 21.77 0 0 1-3.17 4.49"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
 
-export const CLASSES = {
-  basic_swordsman: { id: 'basic_swordsman', name: 'Basic Swordsman', shortName: 'Swordsman', baseLevel: 1, speed: 235, starterWeapon: 'wooden_sword', starterArmor: 'swordsman_leather', blockColor: 'rgba(96, 165, 250, 0.92)' },
-  archer: { id: 'archer', name: 'Archer', shortName: 'Archer', baseLevel: 2, speed: 205, starterWeapon: 'wooden_bow', starterArmor: 'archer_leather', blockColor: 'rgba(96, 165, 250, 0.92)' },
-  wizard: { id: 'wizard', name: 'Wizard', shortName: 'Wizard', baseLevel: 5, speed: 188, starterWeapon: 'oak_staff', starterArmor: 'apprentice_robe', blockColor: 'rgba(192, 132, 252, 0.92)' },
-  tamer: { id: 'tamer', name: 'Tamer', shortName: 'Tamer', baseLevel: 10, speed: 198, starterWeapon: 'basic_tamer_staff', starterArmor: 'beast_hide', blockColor: 'rgba(52, 211, 153, 0.92)' },
-  paladin: { id: 'paladin', name: 'Paladin', shortName: 'Paladin', baseLevel: 15, speed: 204, starterWeapon: 'initiate_mace', starterArmor: 'paladin_mail', blockColor: 'rgba(250, 204, 21, 0.94)' },
-  assassin: { id: 'assassin', name: 'Assassin', shortName: 'Assassin', baseLevel: 20, speed: 252, starterWeapon: 'iron_daggers', starterArmor: 'shadow_garb', blockColor: 'rgba(244, 63, 94, 0.92)' },
-};
+export { CLASSES };
 
 export const ITEM_DEFS = {
   // Swordsman Weapons
