@@ -748,11 +748,19 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
         px(c, fx + 3, fy - 2, 3, 3, colB);
         px(c, fx + 4, fy - 1, 1, 1, '#fef9c3');
         if (h2 > 0.45) px(c, fx, fy + 1, 2, 2, colA);
-      } else if (h1 < 0.34) {
-        // Soft clover & grass blades
-        px(c, fx - 3, fy, 7, 3, 'rgba(22, 163, 74, 0.45)');
-        px(c, fx - 2, fy - 2, 2, 3, '#16a34a');
-        px(c, fx + 2, fy - 1, 2, 2, '#22c55e');
+      } else if (h1 < 0.20) {
+        // Mossy garden pebble cluster
+        px(c, fx - 5, fy, 11, 5, 'rgba(0, 0, 0, 0.22)');
+        px(c, fx - 4, fy - 2, 7, 5, '#475569');
+        px(c, fx - 3, fy - 2, 5, 2, '#94a3b8');
+        px(c, fx + 2, fy, 4, 3, '#64748b');
+        px(c, fx - 4, fy + 1, 3, 2, '#15803d');
+      } else if (h1 < 0.40) {
+        // Layered clover & grass tufts
+        px(c, fx - 4, fy, 9, 4, 'rgba(21, 128, 61, 0.48)');
+        px(c, fx - 3, fy - 3, 2, 4, '#15803d');
+        px(c, fx, fy - 2, 2, 3, '#16a34a');
+        px(c, fx + 3, fy - 3, 2, 4, '#22c55e');
       }
     }
   }
@@ -829,6 +837,36 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
       for (let col = startCol; col < endCol; col += 1) {
         c.drawImage(cobbleCanvas, PLAZA.x + col * tileW, PLAZA.y + row * tileH);
       }
+    }
+    c.restore();
+
+    // Carved beveled granite plaza curbing & corner medallions
+    c.save();
+    c.strokeStyle = 'rgba(241, 245, 249, 0.28)';
+    c.lineWidth = 2;
+    c.strokeRect(PLAZA.x + 1, PLAZA.y + 1, PLAZA.w - 2, PLAZA.h - 2);
+    c.strokeStyle = 'rgba(15, 23, 42, 0.42)';
+    c.lineWidth = 2;
+    c.strokeRect(PLAZA.x + 4, PLAZA.y + 4, PLAZA.w - 8, PLAZA.h - 8);
+    for (let sx = PLAZA.x + 32; sx < PLAZA.x + PLAZA.w - 24; sx += 32) {
+      px(c, sx, PLAZA.y - 4, 2, 6, '#334155');
+      px(c, sx, PLAZA.y + PLAZA.h - 2, 2, 6, '#334155');
+    }
+    for (let sy = PLAZA.y + 32; sy < PLAZA.y + PLAZA.h - 24; sy += 32) {
+      px(c, PLAZA.x - 4, sy, 6, 2, '#334155');
+      px(c, PLAZA.x + PLAZA.w - 2, sy, 6, 2, '#334155');
+    }
+    const corners = [
+      [PLAZA.x, PLAZA.y],
+      [PLAZA.x + PLAZA.w, PLAZA.y],
+      [PLAZA.x, PLAZA.y + PLAZA.h],
+      [PLAZA.x + PLAZA.w, PLAZA.y + PLAZA.h],
+    ];
+    for (const [mx, my] of corners) {
+      px(c, mx - 8, my - 8, 16, 16, '#1e293b');
+      px(c, mx - 6, my - 6, 12, 12, '#94a3b8');
+      px(c, mx - 4, my - 4, 8, 8, '#475569');
+      px(c, mx - 2, my - 2, 4, 4, '#facc15');
     }
     c.restore();
   }
@@ -1300,5 +1338,15 @@ export function drawSafeTownButterflies(c, minX, minY, maxX, maxY, timeSec) {
       px(c, bx + wingW - 1, by - 1, 1, 2, b.colB);
     }
     px(c, bx, by - 1, 1, 3, '#1e293b');
+  }
+
+  // Drifting golden sunlight motes across Safe Town
+  for (let i = 0; i < 18; i += 1) {
+    const mx = sz.x + 80 + hash2D(i * 3.17, 1.9) * (sz.w - 160) + Math.sin(timeSec * (0.45 + (i % 4) * 0.12) + i * 2.1) * 26;
+    const my = sz.y + 80 + hash2D(2.7, i * 4.31) * (sz.h - 160) + Math.cos(timeSec * (0.38 + (i % 3) * 0.14) + i * 1.7) * 18;
+    if (mx < minX - 8 || mx > maxX + 8 || my < minY - 8 || my > maxY + 8) continue;
+    const alpha = 0.22 + 0.24 * Math.sin(timeSec * 2.2 + i * 1.9);
+    if (alpha <= 0.08) continue;
+    px(c, Math.round(mx), Math.round(my), 2, 2, `rgba(254, 240, 138, ${alpha.toFixed(2)})`);
   }
 }
