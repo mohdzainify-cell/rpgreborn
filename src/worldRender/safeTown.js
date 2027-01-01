@@ -1103,19 +1103,19 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     px(c, x + 12, y - 5, 3, 5, '#15803d');
     px(c, x + 13, y - 3, 2, 2, '#4ade80');
     // Detailed multi-tone flower clusters (rose, marigold, lavender, bluebell)
-    px(c, x - 13 + sw, y - 14, 5, 5, '#be123c');
-    px(c, x - 12 + sw, y - 13, 3, 3, '#fb7185');
-    px(c, x - 11 + sw, y - 12, 1, 1, '#ffe4e6');
-    px(c, x - 2 + sw, y - 18, 6, 5, '#ca8a04');
-    px(c, x - 1 + sw, y - 17, 4, 3, '#facc15');
-    px(c, x + sw, y - 16, 2, 1, '#fef9c3');
-    px(c, x + 8 + sw, y - 14, 5, 5, '#7e22ce');
-    px(c, x + 9 + sw, y - 13, 3, 3, '#c084fc');
-    px(c, x + 10 + sw, y - 12, 1, 1, '#f3e8ff');
-    px(c, x - 6 + sw, y - 10, 4, 3, '#0284c7');
-    px(c, x - 5 + sw, y - 9, 2, 1, '#bae6fd');
-    px(c, x + 3 + sw, y - 10, 4, 3, '#e11d48');
-    px(c, x + 4 + sw, y - 9, 2, 1, '#fecdd3');
+    px(c, x - 13, y - 14, 5, 5, '#be123c');
+    px(c, x - 12, y - 13, 3, 3, '#fb7185');
+    px(c, x - 11, y - 12, 1, 1, '#ffe4e6');
+    px(c, x - 2, y - 18, 6, 5, '#ca8a04');
+    px(c, x - 1, y - 17, 4, 3, '#facc15');
+    px(c, x, y - 16, 2, 1, '#fef9c3');
+    px(c, x + 8, y - 14, 5, 5, '#7e22ce');
+    px(c, x + 9, y - 13, 3, 3, '#c084fc');
+    px(c, x + 10, y - 12, 1, 1, '#f3e8ff');
+    px(c, x - 6, y - 10, 4, 3, '#0284c7');
+    px(c, x - 5, y - 9, 2, 1, '#bae6fd');
+    px(c, x + 3, y - 10, 4, 3, '#e11d48');
+    px(c, x + 4, y - 9, 2, 1, '#fecdd3');
   } else if (prop.kind === 'hedge') {
     const sw = Math.round(Math.sin(timeSec * 2.0 + x * 0.07) * 1);
     // Ground shadow + low cut-stone garden curb
@@ -1154,14 +1154,14 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     px(c, x - 19, y + 2, 3, 2, '#3b2416');
     px(c, x + 14, y + 2, 3, 2, '#3b2416');
     // Tiny blossoms & buds tucked into the hedge
-    px(c, x - 20 + sw, y - 8, 3, 3, '#f472b6');
-    px(c, x - 19 + sw, y - 7, 1, 1, '#fce7f3');
-    px(c, x - 3 + sw, y - 10, 3, 3, '#fde047');
-    px(c, x - 2 + sw, y - 9, 1, 1, '#fef9c3');
-    px(c, x + 14 + sw, y - 8, 3, 3, '#f472b6');
-    px(c, x + 15 + sw, y - 7, 1, 1, '#fce7f3');
-    px(c, x + 4 + sw, y - 5, 2, 2, '#fef9c3');
-    px(c, x - 13 + sw, y - 4, 2, 2, '#fef9c3');
+    px(c, x - 20, y - 8, 3, 3, '#f472b6');
+    px(c, x - 19, y - 7, 1, 1, '#fce7f3');
+    px(c, x - 3, y - 10, 3, 3, '#fde047');
+    px(c, x - 2, y - 9, 1, 1, '#fef9c3');
+    px(c, x + 14, y - 8, 3, 3, '#f472b6');
+    px(c, x + 15, y - 7, 1, 1, '#fce7f3');
+    px(c, x + 4, y - 5, 2, 2, '#fef9c3');
+    px(c, x - 13, y - 4, 2, 2, '#fef9c3');
   } else if (prop.kind === 'crates') {
     px(c, x - 24, y + 10, 48, 8, 'rgba(0, 0, 0, 0.35)');
     px(c, x - 22, y - 14, 24, 24, '#29170a');
