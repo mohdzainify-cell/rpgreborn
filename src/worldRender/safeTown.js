@@ -716,56 +716,128 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
   const roadY = 5000;
   const gateHalf = 66;
 
-  // 2. Wildflower patches, clover tufts & soft grass detail in the outer Safe Town lawns
-  const cell = 56;
-  const gx0 = Math.max(sz.x + 24, Math.floor(minX / cell) * cell);
-  const gy0 = Math.max(sz.y + 24, Math.floor(minY / cell) * cell);
-  const gx1 = Math.min(sz.x + sz.w - 24, Math.ceil(maxX));
-  const gy1 = Math.min(sz.y + sz.h - 24, Math.ceil(maxY));
-  const flowerPalette = ['#f472b6', '#facc15', '#38bdf8', '#c084fc', '#fb7185', '#fef08a'];
-  for (let gy = gy0; gy < gy1; gy += cell) {
-    for (let gx = gx0; gx < gx1; gx += cell) {
-      // Skip central plaza, Colosseum, Duel Box, and AFK platform
-      if (gx >= PX0 - 18 && gx <= PX1 + 18 && gy >= PY0 - 18 && gy <= PY1 + 18) continue;
-      if (Math.hypot(gx - ARENA_CIRCLE.cx, gy - ARENA_CIRCLE.cy) < ARENA_CIRCLE.outerRadius + 24) continue;
-      if (gx >= DUEL_BOX.x - 16 && gx <= DUEL_BOX.x + DUEL_BOX.w + 16 && gy >= DUEL_BOX.y - 16 && gy <= DUEL_BOX.y + DUEL_BOX.h + 16) continue;
-      if (gx >= AFK_ZONE.x - 18 && gx <= AFK_ZONE.x + AFK_ZONE.w + 18 && gy >= AFK_ZONE.y - 18 && gy <= AFK_ZONE.y + AFK_ZONE.h + 18) continue;
-      // Keep main gate roadways clear
-      if (Math.abs(gx - roadX) < 52 || Math.abs(gy - roadY) < 52) continue;
+  const isClearOuterLawn = (x, y, pad = 20) => {
+    if (x >= PX0 - pad && x <= PX1 + pad && y >= PY0 - pad && y <= PY1 + pad) return false;
+    if (Math.hypot(x - ARENA_CIRCLE.cx, y - ARENA_CIRCLE.cy) < ARENA_CIRCLE.outerRadius + pad + 12) return false;
+    if (x >= DUEL_BOX.x - pad && x <= DUEL_BOX.x + DUEL_BOX.w + pad && y >= DUEL_BOX.y - pad && y <= DUEL_BOX.y + DUEL_BOX.h + pad) return false;
+    if (x >= AFK_ZONE.x - pad && x <= AFK_ZONE.x + AFK_ZONE.w + pad && y >= AFK_ZONE.y - pad && y <= AFK_ZONE.y + AFK_ZONE.h + pad) return false;
+    if (Math.abs(x - roadX) < 56 || Math.abs(y - roadY) < 56) return false;
+    return true;
+  };
 
-      const h1 = hash2D(gx * 0.071, gy * 0.093);
-      const h2 = hash2D(gy * 0.057, gx * 0.083);
-      const fx = gx + Math.round((h1 - 0.5) * 28);
-      const fy = gy + Math.round((h2 - 0.5) * 28);
+  // 1. World-locked meadow grass patches, static wildflowers, clover & mossy stones
+  // Align startGx/startGy to exact multiples of `cell` so the grid NEVER shifts with the camera
+  const cell = 56;
+  const minCellX = Math.ceil((sz.x + 28) / cell) * cell;
+  const minCellY = Math.ceil((sz.y + 28) / cell) * cell;
+  const maxCellX = Math.floor((sz.x + sz.w - 28) / cell) * cell;
+  const maxCellY = Math.floor((sz.y + sz.h - 28) / cell) * cell;
+  const gx0 = Math.max(minCellX, Math.floor(minX / cell) * cell);
+  const gy0 = Math.max(minCellY, Math.floor(minY / cell) * cell);
+  const gx1 = Math.min(maxCellX, Math.ceil(maxX / cell) * cell);
+  const gy1 = Math.min(maxCellY, Math.ceil(maxY / cell) * cell);
+  const flowerPalette = ['#f472b6', '#facc15', '#38bdf8', '#c084fc', '#fb7185', '#fef08a'];
+
+  for (let gy = gy0; gy <= gy1; gy += cell) {
+    for (let gx = gx0; gx <= gx1; gx += cell) {
+      if (!isClearOuterLawn(gx, gy, 18)) continue;
+
+      const ix = Math.round(gx / cell);
+      const iy = Math.round(gy / cell);
+      const h1 = hash2D(ix * 1.37, iy * 2.19);
+      const h2 = hash2D(iy * 1.91, ix * 2.73);
+      const h3 = hash2D(ix * 3.11, iy * 1.53);
+
+      // Subtle world-locked sunlit/shaded meadow patch
+      if (h3 > 0.58) {
+        px(c, gx - 18, gy - 12, 36, 24, 'rgba(34, 197, 94, 0.10)');
+        px(c, gx - 10, gy - 6, 20, 12, 'rgba(74, 222, 128, 0.08)');
+      } else if (h3 < 0.28) {
+        px(c, gx - 16, gy - 10, 32, 20, 'rgba(5, 46, 22, 0.14)');
+      }
+
+      const fx = gx + Math.round((h1 - 0.5) * 26);
+      const fy = gy + Math.round((h2 - 0.5) * 26);
+
       if (h1 > 0.62) {
-        // Static wildflower cluster (locked to world coords, zero frame-pop)
-        px(c, fx - 6, fy - 2, 14, 7, 'rgba(21, 128, 61, 0.55)');
-        px(c, fx - 4, fy - 4, 10, 6, '#15803d');
+        // Static multi-layered wildflower cluster
+        px(c, fx - 7, fy - 2, 16, 8, 'rgba(5, 46, 22, 0.38)');
+        px(c, fx - 6, fy - 4, 13, 7, '#15803d');
+        px(c, fx - 4, fy - 5, 9, 4, '#16a34a');
         const colA = flowerPalette[Math.floor(h1 * 19) % flowerPalette.length];
         const colB = flowerPalette[Math.floor(h2 * 23) % flowerPalette.length];
-        px(c, fx - 3, fy - 4, 3, 3, colA);
-        px(c, fx - 2, fy - 3, 1, 1, '#ffffff');
-        px(c, fx + 3, fy - 2, 3, 3, colB);
-        px(c, fx + 4, fy - 1, 1, 1, '#fef9c3');
-        if (h2 > 0.45) px(c, fx, fy + 1, 2, 2, colA);
-      } else if (h1 < 0.20) {
-        // Mossy garden pebble cluster
-        px(c, fx - 5, fy, 11, 5, 'rgba(0, 0, 0, 0.22)');
-        px(c, fx - 4, fy - 2, 7, 5, '#475569');
-        px(c, fx - 3, fy - 2, 5, 2, '#94a3b8');
-        px(c, fx + 2, fy, 4, 3, '#64748b');
-        px(c, fx - 4, fy + 1, 3, 2, '#15803d');
-      } else if (h1 < 0.40) {
+        px(c, fx - 4, fy - 5, 3, 3, colA);
+        px(c, fx - 3, fy - 4, 1, 1, '#ffffff');
+        px(c, fx + 3, fy - 3, 3, 3, colB);
+        px(c, fx + 4, fy - 2, 1, 1, '#fef9c3');
+        if (h2 > 0.42) {
+          px(c, fx, fy + 1, 3, 2, colA);
+          px(c, fx + 1, fy + 1, 1, 1, '#ffffff');
+        }
+      } else if (h1 < 0.22) {
+        // Mossy garden boulder & pebble cluster
+        px(c, fx - 6, fy + 1, 14, 5, 'rgba(0, 0, 0, 0.26)');
+        px(c, fx - 5, fy - 3, 9, 6, '#334155');
+        px(c, fx - 4, fy - 3, 7, 4, '#64748b');
+        px(c, fx - 3, fy - 3, 5, 2, '#94a3b8');
+        px(c, fx + 3, fy - 1, 5, 4, '#475569');
+        px(c, fx + 4, fy - 1, 3, 2, '#94a3b8');
+        px(c, fx - 5, fy + 1, 4, 2, '#15803d');
+        px(c, fx - 4, fy, 2, 1, '#22c55e');
+      } else if (h1 < 0.44) {
         // Layered clover & grass tufts
-        px(c, fx - 4, fy, 9, 4, 'rgba(21, 128, 61, 0.48)');
-        px(c, fx - 3, fy - 3, 2, 4, '#15803d');
-        px(c, fx, fy - 2, 2, 3, '#16a34a');
-        px(c, fx + 3, fy - 3, 2, 4, '#22c55e');
+        px(c, fx - 5, fy, 11, 4, 'rgba(21, 128, 61, 0.48)');
+        px(c, fx - 4, fy - 3, 2, 4, '#15803d');
+        px(c, fx - 1, fy - 4, 2, 5, '#16a34a');
+        px(c, fx + 2, fy - 2, 2, 3, '#22c55e');
+        px(c, fx + 4, fy - 3, 2, 4, '#15803d');
       }
     }
   }
 
-  // 3. 8 Carved Stone Gate Braziers flanking all 4 Safe Town entrances
+  // 2. Decorative carved-stone flower garden beds in the outer Safe Town lawns
+  const gardens = [
+    { x: PX1 + 56, y: PY0 + 48, w: 72, h: 40 },
+    { x: PX1 + 56, y: PY1 - 88, w: 72, h: 40 },
+    { x: PX0 + 64, y: PY0 - 92, w: 76, h: 38 },
+    { x: PX1 - 140, y: PY0 - 92, w: 76, h: 38 },
+    { x: PX0 + 64, y: PY1 + 54, w: 76, h: 38 },
+    { x: PX1 - 140, y: PY1 + 54, w: 76, h: 38 },
+  ];
+  for (const g of gardens) {
+    if (g.x + g.w < minX - 12 || g.x > maxX + 12 || g.y + g.h < minY - 12 || g.y > maxY + 12) continue;
+    if (!isClearOuterLawn(g.x + g.w / 2, g.y + g.h / 2, 12)) continue;
+    px(c, g.x - 3, g.y + 3, g.w + 6, g.h + 3, 'rgba(0, 0, 0, 0.28)');
+    px(c, g.x - 2, g.y - 2, g.w + 4, g.h + 4, '#1e293b');
+    px(c, g.x, g.y, g.w, g.h, '#64748b');
+    px(c, g.x, g.y, g.w, 3, '#cbd5e1');
+    px(c, g.x + 5, g.y + 5, g.w - 10, g.h - 10, '#27170e');
+    px(c, g.x + 7, g.y + 7, g.w - 14, g.h - 14, '#3b2416');
+    // Lush hedge & flower rows inside the garden bed
+    for (let bx = g.x + 10; bx < g.x + g.w - 14; bx += 14) {
+      px(c, bx, g.y + 9, 10, 9, '#14532d');
+      px(c, bx + 1, g.y + 10, 8, 6, '#16a34a');
+      px(c, bx + 3, g.y + 11, 4, 3, (bx / 14) % 2 === 0 ? '#fb7185' : '#facc15');
+      px(c, bx + 4, g.y + 12, 1, 1, '#ffffff');
+      px(c, bx, g.y + g.h - 18, 10, 9, '#15803d');
+      px(c, bx + 1, g.y + g.h - 17, 8, 6, '#22c55e');
+      px(c, bx + 3, g.y + g.h - 15, 4, 3, (bx / 14) % 2 === 0 ? '#38bdf8' : '#c084fc');
+      px(c, bx + 4, g.y + g.h - 14, 1, 1, '#ffffff');
+    }
+  }
+
+  // 3. Clean individual stepping stones from East Plaza toward AFK Zone
+  const afkMidY = Math.round(AFK_ZONE.y + AFK_ZONE.h / 2);
+  for (let sx = PX1 + 18; sx < AFK_ZONE.x - 16; sx += 26) {
+    const sy = afkMidY + ((Math.floor(sx / 26) % 2 === 0) ? -4 : 4);
+    if (sx < minX - 20 || sx > maxX + 20 || sy < minY - 20 || sy > maxY + 20) continue;
+    px(c, sx - 1, sy + 1, 16, 11, 'rgba(0, 0, 0, 0.24)');
+    px(c, sx, sy, 14, 10, '#475569');
+    px(c, sx + 1, sy + 1, 12, 8, '#94a3b8');
+    px(c, sx + 2, sy + 1, 10, 2, '#cbd5e1');
+  }
+
+  // 4. 8 Carved Stone Gate Braziers flanking all 4 Safe Town entrances
   const gateTorches = [
     [roadX - gateHalf - 8, sz.y],
     [roadX + gateHalf + 8, sz.y],
