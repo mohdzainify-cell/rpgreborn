@@ -260,7 +260,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
   const isSpectating = Boolean(state.isSpectating);
   const isCompact = cssW < 780 || cssH < 520 || state.touchMode;
   const screenScale = isSpectating
-    ? Math.max(0.35, Math.min(1.4, Math.min(cssW / (ARENA_ZONE.w + 130), cssH / (ARENA_ZONE.h + 160))))
+    ? Math.max(0.35, Math.min(1.4, Math.min(cssW / (ARENA_ZONE.w + 90), cssH / (ARENA_ZONE.h + 110))))
     : isCompact
       ? Math.max(0.88, Math.min(1.65, Math.min(cssW / 520, cssH / 340)))
       : Math.max(0.6, Math.min(1.9, Math.min(cssW / 960, cssH / 540)));
@@ -394,7 +394,7 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
     for (const pr of state.projectiles) { if (pr.kind === 'holy_wave') drawHolyWavePixel(pctx, pr, timeSec); else drawProjectilePixel(pctx, pr, timeSec); }
     for (const b of state.spellBursts) { const r = Math.round(8 + (1 - b.life / b.maxLife) * b.radius); pctx.strokeStyle = b.color; pctx.lineWidth = 3; pctx.strokeRect(Math.round(b.x - r), Math.round(b.y - r), r * 2, r * 2); }
-    if (state.arenaBusy && state.arenaBorder) drawArenaRedBorder(pctx, ARENA_ZONE, state.arenaBorder, timeSec);
+    // Arena shrinking storm removed
   }
 
   pctx.restore();
@@ -405,9 +405,8 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
   drawBiomeAtmosphereVignette(ctx, cssW, cssH, state, timeSec);
 
-  const inRedStorm = Boolean(state.isLoggedIn && state.inActiveDuel && !state.isDead && !state.isDying && state.arenaBorder?.active && state.arenaBorder.stage > 0 && state.arenaBorder.safeRect && (state.player.x + 16 < state.arenaBorder.safeRect.minX || state.player.x + 16 > state.arenaBorder.safeRect.maxX || state.player.y + 20 < state.arenaBorder.safeRect.minY || state.player.y + 20 > state.arenaBorder.safeRect.maxY));
-  if (inRedStorm || (state.isLoggedIn && !state.isDead && !state.isDying && (state.poisoned || state.shadowStepped || state.divineBuffed || state.invisible))) {
-    const vigColor = inRedStorm ? `rgba(220,38,38,${(0.28 + Math.sin(timeSec * 8) * 0.08).toFixed(3)})` : state.poisoned ? `rgba(101,163,13,${(0.22 + Math.sin(timeSec * 6) * 0.08).toFixed(3)})` : state.shadowStepped ? `rgba(159,18,57,${(0.22 + Math.sin(timeSec * 5.5) * 0.06).toFixed(3)})` : state.divineBuffed ? `rgba(234,179,8,${(0.14 + Math.sin(timeSec * 5) * 0.05).toFixed(3)})` : `rgba(109,40,217,${(0.14 + Math.sin(timeSec * 4) * 0.04).toFixed(3)})`;
+  if (state.isLoggedIn && !state.isDead && !state.isDying && (state.poisoned || state.shadowStepped || state.divineBuffed || state.invisible)) {
+    const vigColor = state.poisoned ? `rgba(101,163,13,${(0.22 + Math.sin(timeSec * 6) * 0.08).toFixed(3)})` : state.shadowStepped ? `rgba(159,18,57,${(0.22 + Math.sin(timeSec * 5.5) * 0.06).toFixed(3)})` : state.divineBuffed ? `rgba(234,179,8,${(0.14 + Math.sin(timeSec * 5) * 0.05).toFixed(3)})` : `rgba(109,40,217,${(0.14 + Math.sin(timeSec * 4) * 0.04).toFixed(3)})`;
     const grad = ctx.createRadialGradient(cssW / 2, cssH / 2, Math.min(cssW, cssH) * 0.28, cssW / 2, cssH / 2, Math.max(cssW, cssH) * 0.72);
     grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, vigColor);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, cssW, cssH);
@@ -427,19 +426,22 @@ export function renderWorld(ctx, canvas, state, nowMs) {
 
     const arX = toScreenX(ARENA_ZONE.x + ARENA_ZONE.w / 2), arY = toScreenY(ARENA_ZONE.y - 10);
     if (arX >= -160 && arX <= cssW + 160 && arY >= -40 && arY <= cssH + 40) {
-      const b = state.arenaBorder, shrinkSec = b?.active && b.nextShrinkAt ? Math.max(0, Math.ceil((b.nextShrinkAt - wallNow) / 1000)) : 0;
-      let arenaText = 'DUEL ARENA · KEEP GEAR';
-      if (state.arenaBusy && b?.active) arenaText = `${isSpectating ? 'SPECTATING · ' : ''}${b.stage > 0 ? `RED BORDER LVL ${b.stage} (${b.dps}/s) · SHRINK ${shrinkSec}s` : `LIVE FIGHT · BORDER IN ${shrinkSec}s`}`;
-      else if (isSpectating) arenaText = 'TOP VIEW · SPECTATING';
-      else if (state.arenaBusy) arenaText = 'DUEL ARENA · LIVE FIGHT';
-      const isStorm = Boolean(state.arenaBusy && b?.stage > 0);
-      drawFloatingSign(ctx, arX, arY, arenaText, isStorm ? '#ef4444' : isSpectating ? '#38bdf8' : state.arenaBusy ? '#f87171' : '#facc15', isStorm ? '#fecaca' : isSpectating ? '#bae6fd' : state.arenaBusy ? '#fecaca' : '#fde047', 175);
+      let arenaText = 'COLOSSEUM ARENA · KEEP GEAR';
+      if (isSpectating) arenaText = 'COLOSSEUM STANDS · SPECTATING';
+      else if (state.arenaBusy) arenaText = 'COLOSSEUM ARENA · LIVE DUEL';
+      drawFloatingSign(ctx, arX, arY, arenaText, isSpectating ? '#38bdf8' : state.arenaBusy ? '#f87171' : '#facc15', isSpectating ? '#bae6fd' : state.arenaBusy ? '#fecaca' : '#fde047', 175);
     }
 
     const dbX = toScreenX(DUEL_BOX.x + DUEL_BOX.w / 2), dbY = toScreenY(DUEL_BOX.y - 10);
     if (dbX >= -120 && dbX <= cssW + 120 && dbY >= -40 && dbY <= cssH + 40) {
       const q = Number(state.arenaQueueCount) || 0;
-      drawFloatingSign(ctx, dbX, dbY, state.arenaBusy ? 'SPECTATE MATCH' : q >= 2 ? 'DUEL READY (2/2)' : q === 1 ? 'WAITING (1/2)' : 'DUEL BOX (0/2)', state.arenaBusy ? '#38bdf8' : q >= 2 ? '#4ade80' : '#facc15', state.arenaBusy ? '#bae6fd' : q >= 2 ? '#bbf7d0' : '#fde047', 118);
+      const used = Number(state.spectatorSeatsUsed) || 0;
+      const cap = Number(state.spectatorSeatsCap) || 24;
+      const standsFull = state.arenaBusy && used >= cap;
+      const dbLabel = standsFull ? `ARENA FULL (${used}/${cap})` : state.arenaBusy ? `SPECTATE (${used}/${cap})` : q >= 2 ? 'DUEL READY (2/2)' : q === 1 ? 'WAITING (1/2)' : 'DUEL BOX (0/2)';
+      const dbBorder = standsFull ? '#f87171' : state.arenaBusy ? '#38bdf8' : q >= 2 ? '#4ade80' : '#facc15';
+      const dbCol = standsFull ? '#fecaca' : state.arenaBusy ? '#bae6fd' : q >= 2 ? '#bbf7d0' : '#fde047';
+      drawFloatingSign(ctx, dbX, dbY, dbLabel, dbBorder, dbCol, 126);
     }
 
     const qx = toScreenX(QUEST_MASTER.x + 68), qy = toScreenY(QUEST_MASTER.y - 24);

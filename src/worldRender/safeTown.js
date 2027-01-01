@@ -1,5 +1,7 @@
 import {
   AFK_ZONE,
+  ARENA_CIRCLE,
+  ARENA_SPECTATOR_SEATS,
   ARENA_ZONE,
   DUEL_BOX,
   PLAZA_FOUNTAIN,
@@ -330,82 +332,277 @@ function ensurePlazaCobbleCanvas() {
   return off;
 }
 
-function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
-  const ar = ARENA_ZONE;
-  if (ar.x + ar.w < minX - 24 || ar.x > maxX + 24 || ar.y + ar.h < minY - 24 || ar.y > maxY + 24) return;
+let arenaColosseumCache = null;
 
-  px(c, ar.x - 8, ar.y - 8, ar.w + 16, ar.h + 16, 'rgba(0, 0, 0, 0.36)');
-  px(c, ar.x - 4, ar.y - 4, ar.w + 8, ar.h + 8, '#1e293b');
-  px(c, ar.x, ar.y, ar.w, ar.h, '#475569');
-  px(c, ar.x + 4, ar.y + 4, ar.w - 8, ar.h - 8, '#64748b');
+function ensureArenaColosseumCanvas() {
+  if (arenaColosseumCache) return arenaColosseumCache;
+  const size = ARENA_ZONE.w + 24;
+  const half = size / 2;
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const g = off.getContext('2d');
+  g.imageSmoothingEnabled = false;
 
-  px(c, ar.x + 14, ar.y + 14, ar.w - 28, ar.h - 28, '#29170a');
-  px(c, ar.x + 18, ar.y + 18, ar.w - 36, ar.h - 36, '#78350f');
+  const pitR = ARENA_CIRCLE.pitRadius;
+  const wallR = ARENA_CIRCLE.wallRadius;
+  const outerR = ARENA_CIRCLE.outerRadius;
 
-  const sx0 = ar.x + 22;
-  const sy0 = ar.y + 22;
-  const sw = ar.w - 44;
-  const sh = ar.h - 44;
-  px(c, sx0, sy0, sw, sh, '#c89b5e');
-  px(c, sx0 + 4, sy0 + 4, sw - 8, sh - 8, '#d4a96a');
+  // 1. Soft exterior ground shadow + stone outer foundation
+  g.fillStyle = 'rgba(0, 0, 0, 0.40)';
+  g.beginPath(); g.arc(half, half + 4, outerR + 9, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#242936';
+  g.beginPath(); g.arc(half, half, outerR + 4, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#9f9789';
+  g.beginPath(); g.arc(half, half, outerR, 0, Math.PI * 2); g.fill();
 
-  const tx0 = Math.max(sx0, Math.floor(minX / 48) * 48);
-  const ty0 = Math.max(sy0, Math.floor(minY / 48) * 48);
-  const tx1 = Math.min(sx0 + sw, Math.ceil(maxX / 48) * 48);
-  const ty1 = Math.min(sy0 + sh, Math.ceil(maxY / 48) * 48);
-  for (let ty = ty0; ty < ty1; ty += 48) {
-    for (let tx = tx0; tx < tx1; tx += 48) {
-      const h = hash2D(tx * 0.13, ty * 0.17);
-      if (h > 0.55) px(c, tx + 6, ty + 8, 22, 10, '#c29252');
-      else if (h < 0.28) px(c, tx + 14, ty + 20, 14, 6, '#dfb97e');
+  // 2. Stepped Amphitheater Grandstands (5 concentric stone seating tiers)
+  const tierRings = [
+    { r: outerR - 3, col: '#c6beb0', edge: '#6d665b' },
+    { r: outerR - 16, col: '#d4ccc0', edge: '#7b7366' },
+    { r: outerR - 30, col: '#c9c0b2', edge: '#6d665b' },
+    { r: outerR - 44, col: '#dad3c7', edge: '#7f776a' },
+    { r: outerR - 58, col: '#cfc7b9', edge: '#686156' },
+  ];
+  for (const tr of tierRings) {
+    g.fillStyle = tr.edge;
+    g.beginPath(); g.arc(half, half, tr.r + 2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = tr.col;
+    g.beginPath(); g.arc(half, half, tr.r, 0, Math.PI * 2); g.fill();
+  }
+
+  // 3. Textured upper-stand masonry & subtle mosaic bench flecks (like reference amphitheater)
+  const crowdCols = ['#7c6a58', '#5b534a', '#8d6e53', '#64748b', '#9a5b42', '#b49a78', '#475569', '#a8a29e'];
+  for (let ring = 0; ring < 4; ring += 1) {
+    const rr = wallR + 12 + ring * 15;
+    const steps = 76 + ring * 14;
+    for (let i = 0; i < steps; i += 1) {
+      const ang = (i / steps) * Math.PI * 2;
+      const deg = ((ang * 180) / Math.PI + 360) % 360;
+      // Keep North Imperial Box & West/East gate tunnels clear
+      if ((deg > 248 && deg < 292) || (deg > 165 && deg < 195) || deg < 15 || deg > 345) continue;
+      const h1 = hash2D(i * 1.7 + ring * 5.3, ring * 9.1 + i * 0.4);
+      if (h1 < 0.28) continue;
+      const sx = Math.round(half + Math.cos(ang) * rr);
+      const sy = Math.round(half + Math.sin(ang) * rr);
+      g.fillStyle = crowdCols[Math.floor(h1 * crowdCols.length) % crowdCols.length];
+      g.fillRect(sx - 2, sy - 2, 4, 4);
     }
   }
 
-  const acx = ar.x + ar.w / 2;
-  const acy = ar.y + ar.h / 2;
-  c.save();
-  c.strokeStyle = 'rgba(120, 53, 15, 0.55)';
-  c.lineWidth = 4;
-  c.beginPath();
-  c.arc(acx, acy, 128, 0, Math.PI * 2);
-  c.stroke();
+  // 4. Radial marble stairways & section dividers
+  g.save();
+  g.strokeStyle = 'rgba(241, 236, 226, 0.72)';
+  g.lineWidth = 4;
+  for (let i = 0; i < 12; i += 1) {
+    const a = (i / 12) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(half + Math.cos(a) * (wallR + 1), half + Math.sin(a) * (wallR + 1));
+    g.lineTo(half + Math.cos(a) * (outerR - 1), half + Math.sin(a) * (outerR - 1));
+    g.stroke();
+    g.strokeStyle = 'rgba(51, 65, 85, 0.42)';
+    g.lineWidth = 1.5;
+    g.stroke();
+    g.strokeStyle = 'rgba(241, 236, 226, 0.72)';
+    g.lineWidth = 4;
+  }
+  g.restore();
 
-  c.strokeStyle = 'rgba(254, 240, 138, 0.5)';
-  c.lineWidth = 2;
-  c.beginPath();
-  c.arc(acx, acy, 118, 0, Math.PI * 2);
-  c.stroke();
-  c.beginPath();
-  c.moveTo(acx, sy0 + 8);
-  c.lineTo(acx, sy0 + sh - 8);
-  c.stroke();
+  // 5. Designated 24 Spectator Seats (clean carved marble benches with royal cushions)
+  for (const s of ARENA_SPECTATOR_SEATS) {
+    const sx = Math.round(half + (s.x - ARENA_CIRCLE.cx));
+    const sy = Math.round(half + (s.y - ARENA_CIRCLE.cy));
+    g.save();
+    g.translate(sx, sy);
+    g.rotate(s.angle + Math.PI / 2);
+    g.fillStyle = '#1e293b';
+    g.fillRect(-10, -7, 20, 14);
+    g.fillStyle = '#e7e1d5';
+    g.fillRect(-9, -6, 18, 12);
+    g.fillStyle = s.tier === 1 ? '#991b1b' : '#1e3a8a';
+    g.fillRect(-7, -4, 14, 8);
+    g.fillStyle = s.tier === 1 ? '#dc2626' : '#2563eb';
+    g.fillRect(-6, -3, 12, 3);
+    g.fillStyle = '#facc15';
+    g.fillRect(-7, -4, 2, 2);
+    g.fillRect(5, -4, 2, 2);
+    g.restore();
+  }
 
-  c.strokeStyle = 'rgba(56, 189, 248, 0.55)';
-  c.beginPath();
-  c.arc(ar.x + 116, acy, 26, 0, Math.PI * 2);
-  c.stroke();
-  c.strokeStyle = 'rgba(244, 63, 94, 0.55)';
-  c.beginPath();
-  c.arc(ar.x + ar.w - 116, acy, 26, 0, Math.PI * 2);
-  c.stroke();
-  c.restore();
+  // 6. Bright Ivory Marble Balustrade Ring & Dark Slate Inner Podium Wall
+  g.fillStyle = '#78716c';
+  g.beginPath(); g.arc(half, half, wallR + 3, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#f2ede2';
+  g.beginPath(); g.arc(half, half, wallR + 1, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#d6cfc2';
+  g.beginPath(); g.arc(half, half, wallR - 5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#2a3142';
+  g.beginPath(); g.arc(half, half, wallR - 7, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#3c4559';
+  g.beginPath(); g.arc(half, half, wallR - 11, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#1e2433';
+  g.beginPath(); g.arc(half, half, pitR + 3, 0, Math.PI * 2); g.fill();
 
-  px(c, ar.x + ar.w - 22, acy - 44, 26, 88, '#334155');
-  px(c, ar.x + ar.w - 18, acy - 36, 18, 72, '#92400e');
-  px(c, ar.x + ar.w - 14, acy - 36, 10, 72, '#78350f');
+  // Wall bays & terracotta/bronze decorative plaques around the podium wall
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2;
+    g.save();
+    g.translate(half + Math.cos(a) * (pitR + 9), half + Math.sin(a) * (pitR + 9));
+    g.rotate(a + Math.PI / 2);
+    if (i % 3 === 1) {
+      // Warm terracotta & bronze plaque (matching reference arena rim)
+      g.fillStyle = '#431407';
+      g.fillRect(-10, -4, 20, 8);
+      g.fillStyle = '#b45309';
+      g.fillRect(-9, -3, 18, 6);
+      g.fillStyle = '#ea580c';
+      g.fillRect(-6, -2, 12, 4);
+      g.fillStyle = '#fde68a';
+      g.fillRect(-2, -1, 4, 2);
+    } else {
+      // Dark recessed stone wall alcove
+      g.fillStyle = '#141926';
+      g.fillRect(-8, -3, 16, 6);
+      g.fillStyle = '#475569';
+      g.fillRect(-8, -4, 16, 1);
+    }
+    g.restore();
+  }
 
-  const braziers = [
-    [ar.x + 12, ar.y + 12],
-    [ar.x + ar.w - 12, ar.y + 12],
-    [ar.x + 12, ar.y + ar.h - 12],
-    [ar.x + ar.w - 12, ar.y + ar.h - 12],
+  // 7. Luminous Cream-Sand Circular Combat Floor with Soft Rim Shadow
+  const sandGrad = g.createRadialGradient(half, half - 6, 16, half, half, pitR);
+  sandGrad.addColorStop(0, '#f3ecd8');
+  sandGrad.addColorStop(0.56, '#e8dec4');
+  sandGrad.addColorStop(0.84, '#cbbda1');
+  sandGrad.addColorStop(0.95, '#9d907b');
+  sandGrad.addColorStop(1, '#6e6559');
+  g.fillStyle = sandGrad;
+  g.beginPath(); g.arc(half, half, pitR, 0, Math.PI * 2); g.fill();
+
+  // Subtle sand texture ripples & faint ceremonial center ring
+  g.save();
+  g.beginPath(); g.arc(half, half, pitR - 2, 0, Math.PI * 2); g.clip();
+  for (let y = half - pitR; y < half + pitR; y += 18) {
+    for (let x = half - pitR; x < half + pitR; x += 18) {
+      const h = hash2D(x * 0.19, y * 0.23);
+      if (h > 0.68) {
+        g.fillStyle = 'rgba(148, 132, 106, 0.14)';
+        g.fillRect(x, y, 8, 3);
+      } else if (h < 0.22) {
+        g.fillStyle = 'rgba(255, 252, 240, 0.22)';
+        g.fillRect(x + 3, y + 4, 6, 2);
+      }
+    }
+  }
+  g.strokeStyle = 'rgba(166, 146, 114, 0.22)';
+  g.lineWidth = 2;
+  g.beginPath(); g.arc(half, half, 72, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(half, half, pitR - 14, 0, Math.PI * 2); g.stroke();
+  g.restore();
+
+  // 8. North Imperial Viewing Box (top-center architectural tribunal from reference)
+  const bx = Math.round(half - 56);
+  const by = Math.round(half - outerR + 2);
+  g.fillStyle = 'rgba(0, 0, 0, 0.42)';
+  g.fillRect(bx - 4, by + 6, 120, 82);
+  g.fillStyle = '#292524';
+  g.fillRect(bx, by, 112, 82);
+  g.fillStyle = '#57534e';
+  g.fillRect(bx + 3, by + 3, 106, 76);
+  g.fillStyle = '#d6d3d1';
+  g.fillRect(bx + 6, by + 6, 100, 32);
+  g.fillStyle = '#a8a29e';
+  g.fillRect(bx + 12, by + 12, 88, 22);
+  // Carved wood & bronze balustrade overlooking the sand
+  g.fillStyle = '#3b2416';
+  g.fillRect(bx + 4, by + 40, 104, 38);
+  g.fillStyle = '#5c3a1a';
+  g.fillRect(bx + 8, by + 44, 96, 28);
+  g.fillStyle = '#78350f';
+  g.fillRect(bx + 14, by + 50, 84, 18);
+  // Two crimson-wood imperial pillars
+  g.fillStyle = '#7c2d12';
+  g.fillRect(bx + 24, by + 38, 10, 36);
+  g.fillRect(bx + 78, by + 38, 10, 36);
+  g.fillStyle = '#b45309';
+  g.fillRect(bx + 26, by + 40, 4, 32);
+  g.fillRect(bx + 80, by + 40, 4, 32);
+  g.fillStyle = '#e7e1d5';
+  g.fillRect(bx + 2, by + 74, 108, 6);
+
+  // 9. Opposite Fighter Entry Gates (West Gate & East Gate with iron portcullises)
+  const drawFighterGate = (side) => {
+    const isWest = side === 'west';
+    const gx = isWest ? Math.round(half - outerR + 6) : Math.round(half + pitR - 4);
+    const gw = outerR - pitR - 2;
+    const gy = Math.round(half - 34);
+    const gh = 68;
+    // Heavy stone gatehouse walls & arch frame
+    g.fillStyle = '#1e293b';
+    g.fillRect(gx, gy - 4, gw, gh + 8);
+    g.fillStyle = '#64748b';
+    g.fillRect(gx + 2, gy - 2, gw - 4, 10);
+    g.fillRect(gx + 2, gy + gh - 8, gw - 4, 10);
+    g.fillStyle = '#cbd5e1';
+    g.fillRect(gx + 3, gy - 1, gw - 6, 3);
+    g.fillRect(gx + 3, gy + gh - 7, gw - 6, 3);
+    // Dark recessed stone tunnel passage
+    g.fillStyle = '#0f172a';
+    g.fillRect(gx + 4, gy + 8, gw - 8, gh - 16);
+    g.fillStyle = '#1e293b';
+    g.fillRect(gx + 6, gy + 11, gw - 12, gh - 22);
+    // Flagstone threshold extending slightly onto the sand pit
+    const threshX = isWest ? Math.round(half - pitR - 4) : Math.round(half + pitR - 14);
+    g.fillStyle = '#57534e';
+    g.fillRect(threshX, gy + 10, 18, gh - 20);
+    g.fillStyle = '#78716c';
+    g.fillRect(threshX + 2, gy + 12, 14, gh - 24);
+    // Raised iron portcullis grate & bronze trim right at the mouth of the gate
+    const barX = isWest ? Math.round(half - pitR - 10) : Math.round(half + pitR + 2);
+    g.fillStyle = '#475569';
+    g.fillRect(barX, gy + 8, 8, gh - 16);
+    for (let byOff = gy + 10; byOff <= gy + gh - 14; byOff += 8) {
+      g.fillStyle = '#0f172a';
+      g.fillRect(barX + 1, byOff, 6, 3);
+      g.fillStyle = '#94a3b8';
+      g.fillRect(barX + 2, byOff + 3, 4, 2);
+    }
+    // Team-accent bronze banner strip (Sky Blue West vs Crimson East)
+    const accentX = isWest ? gx + gw - 16 : gx + 10;
+    g.fillStyle = isWest ? '#0284c7' : '#dc2626';
+    g.fillRect(accentX, gy + 1, 6, 6);
+    g.fillRect(accentX, gy + gh - 7, 6, 6);
+  };
+  drawFighterGate('west');
+  drawFighterGate('east');
+
+  arenaColosseumCache = off;
+  return off;
+}
+
+function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
+  const ar = ARENA_ZONE;
+  if (ar.x + ar.w < minX - 30 || ar.x > maxX + 30 || ar.y + ar.h < minY - 30 || ar.y > maxY + 30) return;
+
+  const colosseum = ensureArenaColosseumCanvas();
+  c.drawImage(colosseum, Math.round(ar.x - 12), Math.round(ar.y - 12));
+
+  // Live flickering bronze braziers flanking the West & East fighter gates
+  const acx = ARENA_CIRCLE.cx;
+  const acy = ARENA_CIRCLE.cy;
+  const r = ARENA_CIRCLE.pitRadius + 10;
+  const torches = [
+    [acx - r, acy - 36],
+    [acx - r, acy + 36],
+    [acx + r, acy - 36],
+    [acx + r, acy + 36],
   ];
-  for (const [bx, by] of braziers) {
-    px(c, bx - 9, by - 9, 18, 18, '#1e293b');
-    px(c, bx - 6, by - 6, 12, 12, '#475569');
-    px(c, bx - 4, by - 5, 8, 8, '#f97316');
-    px(c, bx - 2, by - 4, 4, 5, Math.sin(timeSec * 11 + bx) > 0 ? '#fef08a' : '#ffffff');
-    drawScatteredLight(c, bx, by - 2, 54, '#f97316', { intensity: 0.34, flicker: 0.08, timeSec, motes: 2 });
+  for (const [tx, ty] of torches) {
+    px(c, tx - 5, ty - 5, 10, 10, '#1e293b');
+    px(c, tx - 4, ty - 4, 8, 8, '#475569');
+    px(c, tx - 3, ty - 3, 6, 6, '#f97316');
+    px(c, tx - 1, ty - 2, 3, 3, Math.sin(timeSec * 12 + tx + ty) > 0 ? '#fef08a' : '#ffffff');
+    drawScatteredLight(c, tx, ty - 1, 36, '#f97316', { intensity: 0.28, flicker: 0.09, timeSec, motes: 2 });
   }
 }
 

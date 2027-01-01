@@ -34,8 +34,42 @@ export const ARENA_INNER = {
   minY: ARENA_ZONE.y + 20,
   maxY: ARENA_ZONE.y + ARENA_ZONE.h - 60,
 };
-export const ARENA_SPAWN_P1 = { x: ARENA_ZONE.x + 100, y: ARENA_ZONE.y + 290 };
-export const ARENA_SPAWN_P2 = { x: ARENA_ZONE.x + ARENA_ZONE.w - 132, y: ARENA_ZONE.y + 290 };
+export const ARENA_CIRCLE = {
+  cx: ARENA_ZONE.x + ARENA_ZONE.w / 2,
+  cy: ARENA_ZONE.y + ARENA_ZONE.h / 2,
+  pitRadius: 216,
+  wallRadius: 236,
+  outerRadius: 306,
+};
+export const ARENA_SPAWN_P1 = { x: Math.round(ARENA_CIRCLE.cx - 190 - 16), y: Math.round(ARENA_CIRCLE.cy - 20) };
+export const ARENA_SPAWN_P2 = { x: Math.round(ARENA_CIRCLE.cx + 190 - 16), y: Math.round(ARENA_CIRCLE.cy - 20) };
+export const ARENA_SPECTATOR_SEATS = (() => {
+  const seats = [];
+  const angleGroups = [
+    204, 219, 234, // NW Grandstand
+    306, 321, 336, // NE Grandstand
+    120, 135, 150, // SW Grandstand
+    30, 45, 60,    // SE Grandstand
+  ];
+  const tiers = [
+    { tier: 1, r: 256 },
+    { tier: 2, r: 284 },
+  ];
+  let idx = 1;
+  for (const { tier, r } of tiers) {
+    for (const deg of angleGroups) {
+      const rad = (deg * Math.PI) / 180;
+      const sx = Math.round(ARENA_CIRCLE.cx + Math.cos(rad) * r);
+      const sy = Math.round(ARENA_CIRCLE.cy + Math.sin(rad) * r);
+      const dx = ARENA_CIRCLE.cx - sx;
+      const dy = ARENA_CIRCLE.cy - sy;
+      const facing = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up';
+      seats.push({ id: `seat_${idx}`, num: idx, tier, angle: rad, x: sx, y: sy, facing });
+      idx += 1;
+    }
+  }
+  return seats;
+})();
 export const DUEL_BOX = { x: 3678 + MAINLAND_OFFSET_X, y: 2450 + MAINLAND_OFFSET_Y, w: 84, h: 100 };
 export const AFK_ZONE = { x: 4512 + MAINLAND_OFFSET_X, y: 2064 + MAINLAND_OFFSET_Y, w: 104, h: 82 };
 export const SPAWN_POS = { x: PLAZA_FOUNTAIN.x - 16, y: PLAZA_FOUNTAIN.y + 46 };

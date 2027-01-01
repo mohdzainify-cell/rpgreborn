@@ -9,6 +9,8 @@ import {
   ARCHER_UNLOCK_COINS,
   ARCHER_UNLOCK_LEVEL,
   ARENA_INNER,
+  ARENA_CIRCLE,
+  ARENA_SPECTATOR_SEATS,
   ARENA_ZONE,
   ASSASSIN_AMBUSH_CRIT_MULT,
   ASSASSIN_BASE_EVASION,
@@ -193,8 +195,9 @@ let duelDefeatSent = false;
 let duelOpponentId = '';
 let duelOpponentName = '';
 let duelBetAmount = 0;
-let isSpectating = false;
+let isSpectating = false; spectatorSeat = null;
 let spectatorCooldownUntil = 0;
+let spectatorSeat = null;
 
 let isLoggedIn = Boolean(profile?.googleVerified && profile?.credentialsReady);
 let authOpen = !isLoggedIn;
@@ -776,7 +779,7 @@ const accountUI = createAccountUIController({
     isLoggedIn = false;
     isDying = false;
     isDead = false;
-    isSpectating = false;
+    isSpectating = false; spectatorSeat = null;
     adminAutoBypass = false;
     activeQuest = null;
     completedQuests = [];
@@ -842,17 +845,31 @@ function setAuthOpen(open) { accountUI.setOpen(open); }
 function setAuthError(msg) { accountUI.setError(msg); }
 function syncAuthStageUI() { accountUI.syncUI(); }
 
-// --- Spectator Mode Controllers ---
+// --- Spectator Mode Controllers (Random Colosseum Seat + Full-Stands Blocking) ---
+function getOccupiedSpectatorSeatIds() {
+  const occupied = new Set();
+  if (isSpectating && spectatorSeat?.id) occupied.add(spectatorSeat.id);
+  for (const rp of remotePlayers.values()) {
+    if (rp.dead || rp.inDuel) continue;
+    const rx = (rp.renderX ?? rp.x ?? 0) + 16;
+    const ry = (rp.renderY ?? rp.y ?? 0) + 20;
+    for (const s of ARENA_SPECTATOR_SEATS) {
+      if (Math.hypot(rx - s.x, ry - s.y) <= 22) {
+        occupied.add(s.id);
+        break;
+      }
+    }
+  }
+  return occupied;
+}
+
 function updateSpectatorUI() {
   if (!spectatorBannerEl || !spectatorTextEl) return;
   if (isSpectating && isLoggedIn && !isDead && !isDying) {
     const duelists = [];
     for (const rp of remotePlayers.values()) if (rp.inDuel && !rp.dead) duelists.push(rp.username || 'Fighter');
-    let text = duelists.length >= 2 ? `SPECTATING: ${duelists[0]} vs ${duelists[1]}` : 'SPECTATING ARENA MATCH';
-    if (arenaBorder?.active && arenaBorder.nextShrinkAt) {
-      const sec = Math.max(0, Math.ceil((arenaBorder.nextShrinkAt - Date.now()) / 1000));
-      text += arenaBorder.stage > 0 ? ` · BORDER LVL ${arenaBorder.stage} (${sec}s)` : ` · BORDER IN ${sec}s`;
-    }
+    const seatTag = spectatorSeat ? ` · SEAT #${spectatorSeat.num}` : '';
+    const text = (duelists.length >= 2 ? `SPECTATING: ${duelists[0]} vs ${duelists[1]}` : 'SPECTATING COLOSSEUM MATCH') + seatTag;
     spectatorTextEl.textContent = text;
     spectatorBannerEl.classList.remove('hidden');
   } else {
@@ -862,18 +879,36 @@ function updateSpectatorUI() {
 
 function enterSpectatorMode() {
   if (isSpectating || inActiveDuel || isDead || isDying || !isLoggedIn) return;
+  const occupied = getOccupiedSpectatorSeatIds();
+  const freeSeats = ARENA_SPECTATOR_SEATS.filter((s) => !occupied.has(s.id));
+  if (freeSeats.length === 0) {
+    spectatorCooldownUntil = Date.now() + 2400;
+    player.x = DUEL_BOX.x + DUEL_BOX.w + 18;
+    player.y = DUEL_BOX.y + 30;
+    player.vx = 0; player.vy = 0;
+    spawnPopup(player.x + player.w / 2, player.y - 42, 'ARENA STANDS FULL!', '#f87171');
+    publishPlayerState(true);
+    return;
+  }
+  const chosen = freeSeats[Math.floor(Math.random() * freeSeats.length)];
   safeTown.unsit(true);
   closeSubMenus();
+  spectatorSeat = chosen;
   isSpectating = true;
+  player.x = Math.round(chosen.x - 16);
+  player.y = Math.round(chosen.y - 20);
+  player.facing = chosen.facing;
   player.vx = 0; player.vy = 0; player.walkPhase = 0; player.chargeSec = 0; player.swingTimer = 0;
   input.up = false; input.down = false; input.left = false; input.right = false; input.attack = false; input.block = false;
   aimStickPulled = false; touchAimActive = false;
   updateSpectatorUI(); refreshCursorState(); publishPlayerState(true);
+  spawnPopup(player.x + player.w / 2, player.y - 36, `SEATED IN STANDS (#${chosen.num})`, '#38bdf8');
 }
 
 function exitSpectatorMode(stepOut = true, popupText = '') {
   if (!isSpectating) return;
-  isSpectating = false;
+  isSpectating = false; spectatorSeat = null;
+  spectatorSeat = null;
   spectatorCooldownUntil = Date.now() + 2500;
   if (stepOut && !inActiveDuel && !isDead && !isDying) {
     player.x = DUEL_BOX.x + DUEL_BOX.w + 18;
@@ -1002,11 +1037,7 @@ function updateDuelBannerUI() {
   if (!duelLiveBannerEl || !duelLiveTextEl) return;
   if (inActiveDuel && isLoggedIn) {
     duelLiveBannerEl.classList.remove('hidden');
-    const baseTxt = duelBetAmount > 0 ? `DUEL vs ${duelOpponentName} · POT: ${duelBetAmount * 2}c` : `DUEL vs ${duelOpponentName} · FRIENDLY`;
-    if (arenaBorder?.active && arenaBorder.nextShrinkAt) {
-      const sec = Math.max(0, Math.ceil((arenaBorder.nextShrinkAt - Date.now()) / 1000));
-      duelLiveTextEl.textContent = `${baseTxt}${arenaBorder.stage > 0 ? ` · RED BORDER LVL ${arenaBorder.stage} (${arenaBorder.dps}/s) · ${sec}s` : ` · BORDER IN ${sec}s`}`;
-    } else duelLiveTextEl.textContent = baseTxt;
+    duelLiveTextEl.textContent = duelBetAmount > 0 ? `DUEL vs ${duelOpponentName} · POT: ${duelBetAmount * 2}c` : `DUEL vs ${duelOpponentName} · FRIENDLY`;
   } else duelLiveBannerEl.classList.add('hidden');
 }
 
@@ -1757,7 +1788,7 @@ function publishPlayerState(force = false) {
     type: 'state', id: clientId, accountId: profile.accountId, username: profile.username,
     x: Math.round(player.x), y: Math.round(player.y), vx: Number(player.vx.toFixed(1)), vy: Number(player.vy.toFixed(1)),
     hp: Number(player.hp.toFixed(1)), maxHp: player.maxHp, level: player.level, xp: player.xp, coins: ceilCoins(player.coins),
-    dead: isDead || isDying, sitting: safeTown.isSitting(), facing: player.facing, classId: activeClass.id,
+    dead: isDead || isDying, sitting: safeTown.isSitting() || isSpectating, facing: player.facing, classId: activeClass.id,
     weaponId: eqW ? eqW.itemId : null, armorId: eqA ? eqA.itemId : null,
     walkPhase: Number(player.walkPhase.toFixed(2)), aimAngle: Number(player.aimAngle.toFixed(3)),
     useAimAngle: Boolean(touchMode && hasTouchAimed), swingTimer: Number(player.swingTimer.toFixed(2)),
@@ -1837,7 +1868,7 @@ function disconnectArenaSocket() {
   if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
   if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
   if (ws) { ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.onopen = null; try { ws.close(1000, 'Client disconnect'); } catch {} ws = null; }
-  wsConnected = false; inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false;
+  wsConnected = false; inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false; spectatorSeat = null;
   duelModal.close(true); updateDuelBannerUI(); updateSpectatorUI();
 }
 
@@ -1875,7 +1906,7 @@ function connectArenaSocket() {
       if (msg.serverName) { currentServerName = msg.serverName; updateServerButtonUI(); }
       if (msg.roomId) selectedServerId = msg.roomId;
       if (Array.isArray(msg.availableQuests) && msg.availableQuests.length > 0) availableQuests = msg.availableQuests;
-      arenaBorder = msg.arenaBorder || null;
+      arenaBorder = null;
       if (msg.worldBosses) {
         worldBosses = {
           regions: msg.worldBosses.regions || {},
@@ -1964,17 +1995,11 @@ function connectArenaSocket() {
     }
 
     if (msg.type === 'arena_meta') {
-      arenaQueueCount = Number(msg.queueCount) || 0; arenaBusy = Boolean(msg.busy); arenaBorder = msg.border || null;
+      arenaQueueCount = Number(msg.queueCount) || 0; arenaBusy = Boolean(msg.busy); arenaBorder = null;
       if (!arenaBusy && isSpectating) exitSpectatorMode(true, 'ARENA MATCH ENDED');
       return;
     }
     if (msg.type === 'arena_border_hit') {
-      if (inActiveDuel && !isDead && !isDying && !adminPanel.isGodMode()) {
-        const dmg = Math.max(1, Math.round((Number(msg.amount) || 5) * 10) / 10);
-        player.hp = Math.max(0, Math.round((player.hp - dmg) * 10) / 10); player.hurtFlashTimer = 0.16;
-        updateHpUI(); spawnPopup(player.x + 16, player.y - 38, `-${dmg} RED BORDER`, '#ef4444'); publishPlayerState(true);
-        if (player.hp <= 0 && !duelDefeatSent) { duelDefeatSent = true; sendWs({ type: 'duel_defeat' }); }
-      }
       return;
     }
     if (msg.type === 'duel_state') { if (isSpectating) exitSpectatorMode(false); closeSubMenus(); duelModal.updateState(msg, clientId); refreshCursorState(); return; }
@@ -1989,9 +2014,11 @@ function connectArenaSocket() {
       safeTown.unsit(true);
       if (isSpectating) exitSpectatorMode(false); closeSubMenus(); duelModal.close(true); clearTransientCombatState();
       inActiveDuel = true; duelDefeatSent = false; duelOpponentId = String(msg.opponentId || ''); duelOpponentName = String(msg.opponentName || 'Opponent');
-      duelBetAmount = Math.max(0, Math.floor(Number(msg.betAmount) || 0)); arenaBorder = msg.border || null;
-      player.x = Number(msg.spawn?.x) || ARENA_ZONE.x + 100; player.y = Number(msg.spawn?.y) || ARENA_ZONE.y + 290;
-      player.vx = 0; player.vy = 0; player.facing = String(msg.facing || 'right'); player.hp = player.maxHp;
+      duelBetAmount = Math.max(0, Math.floor(Number(msg.betAmount) || 0)); arenaBorder = null;
+      const isWestGate = (Number(msg.spawn?.x) || ARENA_SPAWN_P1.x) < ARENA_CIRCLE.cx;
+      const gateSpawn = isWestGate ? ARENA_SPAWN_P1 : ARENA_SPAWN_P2;
+      player.x = gateSpawn.x; player.y = gateSpawn.y;
+      player.vx = 0; player.vy = 0; player.facing = isWestGate ? 'right' : 'left'; player.hp = player.maxHp;
       player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; player.blockTimer = 0; player.blockCooldownTimer = 0;
       combatUntil = 0; spawnProtectedUntil = 0; wasSpawnProtected = false;
       updateHpUI(); updateStatusBadgesUI(); syncPaladinSkillUI(); syncAssassinSkillUI(); refreshCursorState(); publishPlayerState(true);
@@ -2190,7 +2217,7 @@ function connectArenaSocket() {
   socket.onerror = () => { if (ws === socket) { mpLastError = 'WS error'; setPingDisplay(null); updateLobbyStatus(); } };
   socket.onclose = (event) => {
     if (ws !== socket) return;
-    wsConnected = false; setPingDisplay(null); inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false; duelModal.close(true);
+    wsConnected = false; setPingDisplay(null); inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false; spectatorSeat = null; duelModal.close(true);
     updateDuelBannerUI(); updateSpectatorUI();
     if (event.code === 4001) { wsKicked = true; setAuthError('Signed in on another device.'); setAuthOpen(true); updateLobbyStatus(); return; }
     if (document.visibilityState === 'visible' && isLoggedIn && profile?.username) wsReconnectTimer = setTimeout(connectArenaSocket, 1200);
@@ -2304,7 +2331,7 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   syncLocalUnlockedGear(); syncMaxHpFromArmor(false); player.hp = player.maxHp;
   player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false;
   isDying = false; isDead = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0;
-  inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false;
+  inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false; spectatorSeat = null;
   deathMenuEl.classList.add('hidden'); isLoggedIn = true;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; clearLockoutState(); persistAccount(acct);
   adminPanel.syncProfile(profile, isLoggedIn);
@@ -2368,7 +2395,7 @@ interactPromptEl.addEventListener('click', triggerNearbyInteraction);
 respawnBtn.addEventListener('click', () => {
   if (!isLoggedIn || !isDead) return;
   safeTown.unsit(true);
-  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; paladinSkillReadyAt = 0; shadowStepUntil = 0; assassinSkillReadyAt = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; iceVx = 0; iceVy = 0; deathMenuEl.classList.add('hidden');
+  isDead = false; isDying = false; deathAnimElapsed = 0; pendingDeathSummary = null; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; paladinSkillReadyAt = 0; shadowStepUntil = 0; assassinSkillReadyAt = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; spectatorSeat = null; player.webHp = 0; iceVx = 0; iceVy = 0; deathMenuEl.classList.add('hidden');
   player.x = SPAWN_POS.x; player.y = SPAWN_POS.y; player.vx = 0; player.vy = 0; player.cooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; player.blockTimer = 0; player.blockCooldownTimer = 0;
   input.block = false; input.attack = false; aimStickPulled = false; lastAttackerId = ''; lastAttackerName = ''; lastAttackerAt = 0;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
@@ -2458,7 +2485,7 @@ function startPlayerDeath(killerId, killerName) {
   const displayKiller = killerName || lastAttackerName || 'Wilderness Hazard';
   const keptInventory = player.inventory.filter((e) => ITEM_DEFS[e.itemId] && ITEM_DEFS[e.itemId].type !== 'consumable');
   const keptIds = new Set(keptInventory.map((i) => i.uid));
-  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; shadowStepUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; player.webHp = 0; iceVx = 0; iceVy = 0; closeSubMenus(); selectedInvKey = null;
+  isDying = true; deathAnimElapsed = 0; combatUntil = 0; speedBoostUntil = 0; invisibleUntil = 0; divineBuffUntil = 0; shadowStepUntil = 0; poisonUntil = 0; afkElapsedSec = 0; isSpectating = false; spectatorSeat = null; player.webHp = 0; iceVx = 0; iceVy = 0; closeSubMenus(); selectedInvKey = null;
   player.hp = 0; player.vx = 0; player.vy = 0; player.blockTimer = 0; player.blockCooldownTimer = 0; player.chargeSec = 0; player.swingTimer = 0; input.block = false; input.attack = false; aimStickPulled = false;
   player.level = keptProg.level; player.xp = keptProg.xp; player.xpToNext = keptProg.xpToNext; player.coins = keptCoins;
   player.inventory = keptInventory; player.equipped = { weapon: keptIds.has(player.equipped.weapon) ? player.equipped.weapon : null, armor: keptIds.has(player.equipped.armor) ? player.equipped.armor : null }; player.hotbar = player.hotbar.map((uid) => (uid && keptIds.has(uid) ? uid : null));
@@ -2698,7 +2725,7 @@ function updateProjectiles(dt, shieldedNow) {
     const isSpell = pr.kind !== 'arrow';
 
     if (pr.inDuel) {
-      if (pr.x < ARENA_ZONE.x + 14 || pr.x > ARENA_ZONE.x + ARENA_ZONE.w - 14 || pr.y < ARENA_ZONE.y + 14 || pr.y > ARENA_ZONE.y + ARENA_ZONE.h - 14 || pr.traveled >= pr.maxDist) {
+      if (Math.hypot(pr.x - ARENA_CIRCLE.cx, pr.y - ARENA_CIRCLE.cy) > ARENA_CIRCLE.pitRadius - 4 || pr.traveled >= pr.maxDist) {
         if (isSpell && pr.splashRadius) spawnBurst(pr.x, pr.y, pr.splashRadius * (own ? 1 : 0.7), getSpellColor(pr.kind));
         if (isSpell && own) triggerSpellSplash(pr);
         projectiles.splice(i, 1); continue;
@@ -3026,7 +3053,7 @@ function update(dt) {
     const prevCx = player.x + 16;
     const prevCy = player.y + 20;
     const canOccupy = (nx, ny) => {
-      if (inActiveDuel) return nx >= ARENA_INNER.minX && nx <= ARENA_INNER.maxX && ny >= ARENA_INNER.minY && ny <= ARENA_INNER.maxY;
+      if (inActiveDuel) return Math.hypot(nx + 16 - ARENA_CIRCLE.cx, ny + 20 - ARENA_CIRCLE.cy) <= ARENA_CIRCLE.pitRadius - 14;
       const box = getHitbox({ ...player, x: nx, y: ny });
       if (box.x < WORLD_BORDER.x + 2 || box.x + box.w > WORLD_BORDER.x + WORLD_BORDER.w - 2 || box.y < WORLD_BORDER.y + 2 || box.y + box.h > WORLD_BORDER.y + WORLD_BORDER.h - 2) return false;
       if (!isPointInWalkableLand(nx + 16, ny + 20)) return false;
@@ -3063,7 +3090,7 @@ function render(nowMs, dt) {
     inSafeZone: isPlayerInSafeZone(), inAfkZone: isPlayerInAfkZone(),
     afkProgress: Math.min(1, afkElapsedSec / AFK_COIN_INTERVAL_SEC),
     afkRemainingSec: Math.max(0, AFK_COIN_INTERVAL_SEC - afkElapsedSec),
-    inDuelBox: isPlayerInDuelBox(), inActiveDuel, isSpectating, arenaQueueCount, arenaBusy, arenaBorder,
+    inDuelBox: isPlayerInDuelBox(), inActiveDuel, isSpectating, arenaQueueCount, arenaBusy, arenaBorder: null, spectatorSeatsUsed: getOccupiedSpectatorSeatIds().size, spectatorSeatsCap: ARENA_SPECTATOR_SEATS.length,
     inCombat: isInCombat(), isDying, isDead, deathAnimElapsed,
     sitting: safeTown.isSitting(), nearBenchId: nearBench?.id || '', inFountainCircle,
     fountain: safeTown.getFountainStats(), tossedCoins: safeTown.getTossedCoins(),
