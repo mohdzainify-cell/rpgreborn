@@ -79,16 +79,16 @@ let plazaCobbleCache = null;
 
 // --- Safe Town Props (Full Detail, Solid Hitboxes, Clear of Shop Mats) ---
 const SAFE_TOWN_PROPS = [
-  // Top 2 Large Park Benches — Facing DOWN
+  // Top 2 Large Park Benches ? Facing DOWN (walk-in seat, player renders in front)
   {
     id: 'bench_nw',
     kind: 'bench',
     facing: 'down',
     x: CX - 208,
     y: CY - 92,
-    sortY: CY - 84,
+    sortY: CY - 96,
     collider: { x: CX - 250, y: CY - 112, w: 84, h: 9 },
-    seatHitbox: { x: CX - 262, y: CY - 120, w: 108, h: 66 },
+    seatHitbox: { x: CX - 244, y: CY - 104, w: 72, h: 24 },
     seats: [
       { x: CX - 228, y: CY - 92, facing: 'down' },
       { x: CX - 188, y: CY - 92, facing: 'down' },
@@ -101,9 +101,9 @@ const SAFE_TOWN_PROPS = [
     facing: 'down',
     x: CX + 208,
     y: CY - 92,
-    sortY: CY - 84,
+    sortY: CY - 96,
     collider: { x: CX + 166, y: CY - 112, w: 84, h: 9 },
-    seatHitbox: { x: CX + 154, y: CY - 120, w: 108, h: 66 },
+    seatHitbox: { x: CX + 172, y: CY - 104, w: 72, h: 24 },
     seats: [
       { x: CX + 188, y: CY - 92, facing: 'down' },
       { x: CX + 228, y: CY - 92, facing: 'down' },
@@ -111,7 +111,7 @@ const SAFE_TOWN_PROPS = [
     exitPos: { x: CX + 208, y: CY - 56 },
   },
 
-  // Bottom 2 Large Park Benches — Facing UP (clear of buy mats)
+  // Bottom 2 Large Park Benches ? Facing UP (walk-in seat, backrest renders in front)
   {
     id: 'bench_sw',
     kind: 'bench',
@@ -120,12 +120,12 @@ const SAFE_TOWN_PROPS = [
     y: CY + 92,
     sortY: CY + 112,
     collider: { x: CX - 250, y: CY + 106, w: 84, h: 9 },
-    seatHitbox: { x: CX - 262, y: CY + 70, w: 108, h: 66 },
+    seatHitbox: { x: CX - 244, y: CY + 78, w: 72, h: 24 },
     seats: [
       { x: CX - 228, y: CY + 92, facing: 'up' },
       { x: CX - 188, y: CY + 92, facing: 'up' },
     ],
-    exitPos: { x: CX - 208, y: CY + 62 },
+    exitPos: { x: CX - 208, y: CY + 60 },
   },
   {
     id: 'bench_se',
@@ -135,14 +135,13 @@ const SAFE_TOWN_PROPS = [
     y: CY + 92,
     sortY: CY + 112,
     collider: { x: CX + 166, y: CY + 106, w: 84, h: 9 },
-    seatHitbox: { x: CX + 154, y: CY + 70, w: 108, h: 66 },
+    seatHitbox: { x: CX + 172, y: CY + 78, w: 72, h: 24 },
     seats: [
       { x: CX + 188, y: CY + 92, facing: 'up' },
       { x: CX + 228, y: CY + 92, facing: 'up' },
     ],
-    exitPos: { x: CX + 208, y: CY + 62 },
+    exitPos: { x: CX + 208, y: CY + 60 },
   },
-
 
   // 12 Symmetrical Streetlamps (4 per side, sharing the 4 corners)
   ...[
@@ -728,15 +727,6 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
   if (prop.kind === 'bench') {
     const isNear = activeBenchId === prop.id;
     const facingDown = prop.facing === 'down';
-
-    if (isNear) {
-      c.save();
-      c.strokeStyle = 'rgba(250, 204, 21, 0.72)';
-      c.lineWidth = 1.5;
-      c.setLineDash([4, 3]);
-      c.strokeRect(prop.seatHitbox.x, prop.seatHitbox.y, prop.seatHitbox.w, prop.seatHitbox.h);
-      c.restore();
-    }
 
     if (facingDown) {
       px(c, x - 44, y + 11, 88, 9, 'rgba(0, 0, 0, 0.34)');

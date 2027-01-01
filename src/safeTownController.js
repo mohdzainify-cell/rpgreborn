@@ -32,6 +32,10 @@ export function createSafeTownController({
 }) {
   let sitting = false;
   let sittingBench = null;
+  let waitForMoveRelease = false;
+  let sitStartedAt = 0;
+  let sitEntryDir = { dx: 0, dy: 0 };
+  let sitCooldownUntil = 0;
   const tossedCoins = [];
 
   const fountainUI = createFountainUIController({
@@ -54,7 +58,28 @@ export function createSafeTownController({
     return null;
   }
 
-  function sitOnBench(bench, player, remotePlayers) {
+  function canAutoSit(nowMs = performance.now()) {
+    return !sitting && nowMs >= sitCooldownUntil;
+  }
+
+  function shouldUnsitOnMove(dx, dy, nowMs = performance.now()) {
+    if (!sitting) return false;
+    if (dx === 0 && dy === 0) {
+      waitForMoveRelease = false;
+      return false;
+    }
+    if (waitForMoveRelease) {
+      const changedDir = dx !== sitEntryDir.dx || dy !== sitEntryDir.dy;
+      if (changedDir && nowMs - sitStartedAt > 140) {
+        waitForMoveRelease = false;
+        return true;
+      }
+      return false;
+    }
+    return true;
+  }
+
+  function sitOnBench(bench, player, remotePlayers, entryDir = null) {
     if (!bench || !player) return false;
     const cx = player.x + 16;
     const cy = player.y + 20;
@@ -80,9 +105,9 @@ export function createSafeTownController({
     }
     if (!chosen) return false;
 
-    // Snap squarely onto the oak bench seat (clear of the narrow backrest collider)
+    // Snap squarely onto the wooden seat planks (in front for down-facing, behind backrest for up-facing)
     player.x = Math.round(chosen.x - 16);
-    player.y = bench.facing === 'down' ? Math.round(bench.y - 30) : Math.round(bench.y - 34);
+    player.y = bench.facing === 'down' ? Math.round(bench.y - 26) : Math.round(bench.y - 34);
     player.vx = 0;
     player.vy = 0;
     player.walkPhase = 0;
@@ -90,6 +115,14 @@ export function createSafeTownController({
 
     sitting = true;
     sittingBench = bench;
+    sitStartedAt = performance.now();
+    if (entryDir && (entryDir.dx !== 0 || entryDir.dy !== 0)) {
+      waitForMoveRelease = true;
+      sitEntryDir = { dx: entryDir.dx, dy: entryDir.dy };
+    } else {
+      waitForMoveRelease = false;
+      sitEntryDir = { dx: 0, dy: 0 };
+    }
     onPopup?.(player.x + 16, player.y - 34, 'SITTING (Move to stand)', '#fde68a');
     onStateChanged?.();
     return true;
@@ -100,9 +133,10 @@ export function createSafeTownController({
     const bench = sittingBench;
     sitting = false;
     sittingBench = null;
-    // Step cleanly off the bench edge so walking away never snags on the backrest hitbox
+    waitForMoveRelease = false;
+    sitCooldownUntil = performance.now() + 850;
+    // Step cleanly off the front of the bench keeping seat X alignment
     if (player && bench?.exitPos) {
-      player.x = Math.round(bench.exitPos.x - 16);
       player.y = Math.round(bench.exitPos.y - 20);
     }
     if (!silent) onStateChanged?.();
@@ -168,6 +202,8 @@ export function createSafeTownController({
     getTossedCoins: () => tossedCoins,
     isPointInFountainCircle,
     findNearBench,
+    canAutoSit,
+    shouldUnsitOnMove,
     sitOnBench,
     unsit,
     handleServerMessage,

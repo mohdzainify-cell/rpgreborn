@@ -2360,7 +2360,6 @@ function triggerNearbyInteraction() {
   if (nearQuestMaster) { setQuestOpen(true); return true; }
   if (nearAltar) { sendWs({ type: 'altar_socket_gem' }); return true; }
   if (nearStall) { closeSubMenus(); tradeUI.openStallViewer(nearStall); return true; }
-  if (nearBench && !safeTown.isSitting()) { return safeTown.sitOnBench(nearBench, player, remotePlayers); }
   if (inFountainCircle) { closeSubMenus(); safeTown.openFountainLedger(); return true; }
   return false;
 }
@@ -2857,13 +2856,19 @@ function update(dt) {
     }
     if (!nearShop && !nearQuestMaster && !nearAltar && !nearStall) {
       nearBench = safeTown.findNearBench(player);
+      if (nearBench && !isAnyMenuOpen() && safeTown.canAutoSit()) {
+        const wDx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        const wDy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
+        if (wDx !== 0 || wDy !== 0 || Math.hypot(player.vx || 0, player.vy || 0) > 5) {
+          safeTown.sitOnBench(nearBench, player, remotePlayers, { dx: wDx, dy: wDy });
+        }
+      }
     }
   }
   if (nearShop && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden', 'quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to visit <strong>${nearShop.name}</strong>` : `Press <strong>E</strong> to visit ${nearShop.name}`; }
   else if (nearQuestMaster && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); const act = isActiveQuestReady() ? 'claim reward from' : 'talk to'; interactPromptEl.innerHTML = touchMode ? `Tap to ${act} <strong>${QUEST_MASTER.name}</strong>` : `Press <strong>E</strong> to ${act} ${QUEST_MASTER.name}`; }
   else if (nearAltar && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); const cnt = worldBosses.altar?.socketedGems?.length || 0; interactPromptEl.innerHTML = touchMode ? `Tap to socket Guardian Gems (${cnt}/5)` : `Press <strong>E</strong> to socket Guardian Gems (${cnt}/5)`; }
   else if (nearStall && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden', 'quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to browse <strong>${nearStall.title}</strong>` : `Press <strong>E</strong> to browse ${nearStall.title}`; }
-  else if (nearBench && !safeTown.isSitting() && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap to <strong>Sit on Bench</strong>` : `Press <strong>E</strong> to sit on Bench`; }
   else if (inFountainCircle && !isAnyMenuOpen()) { interactPromptEl.classList.remove('hidden'); interactPromptEl.classList.add('quest-prompt'); interactPromptEl.innerHTML = touchMode ? `Tap for <strong>Wishing Fountain</strong>` : `Press <strong>E</strong> for Wishing Fountain · Drop coins to wish!`; }
   else { interactPromptEl.classList.add('hidden'); interactPromptEl.classList.remove('quest-prompt'); }
 
@@ -2979,7 +2984,7 @@ function update(dt) {
 
   const dx = (input.right ? 1 : 0) - (input.left ? 1 : 0), dy = (input.down ? 1 : 0) - (input.up ? 1 : 0);
   if (safeTown.isSitting()) {
-    if (dx !== 0 || dy !== 0) {
+    if (safeTown.shouldUnsitOnMove(dx, dy)) {
       safeTown.unsit(false, player);
     } else {
       player.vx = 0;
