@@ -754,30 +754,31 @@ function drawAfkPlatform(c, minX, minY, maxX, maxY, state, timeSec) {
   }
 }
 
-function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
+function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY, state, timeSec = 0) {
   const sz = SAFE_ZONE;
   const roadX = Math.round(sz.x + sz.w / 2);
   const roadY = Math.round(sz.y + sz.h / 2);
   const gateHalf = 66;
+  const inCombat = Boolean(state?.inCombat);
 
   const drawWallH = (x0, x1, y) => {
-    if (x1 < minX || x0 > maxX || y + 16 < minY || y - 16 > maxY || x1 <= x0) return;
-    px(c, x0, y - 4, x1 - x0, 10, '#1e293b');
-    px(c, x0, y - 2, x1 - x0, 6, '#64748b');
-    px(c, x0, y - 2, x1 - x0, 2, '#94a3b8');
-    for (let x = x0; x <= x1; x += 48) {
-      px(c, x - 4, y - 7, 8, 14, '#334155');
-      px(c, x - 3, y - 6, 6, 4, '#cbd5e1');
+    if (x1 < minX - 24 || x0 > maxX + 24 || y < minY - 32 || y > maxY + 32) return;
+    px(c, x0, y - 5, x1 - x0, 14, 'rgba(0, 0, 0, 0.25)');
+    px(c, x0, y - 7, x1 - x0, 14, '#334155');
+    px(c, x0, y - 5, x1 - x0, 5, '#94a3b8');
+    for (let px0 = Math.floor(x0 / 32) * 32; px0 < x1; px0 += 32) {
+      px(c, px0 - 4, y - 9, 8, 18, '#1e293b');
+      px(c, px0 - 3, y - 8, 6, 4, '#cbd5e1');
     }
   };
-
   const drawWallV = (x, y0, y1) => {
-    if (x + 16 < minX || x - 16 > maxX || y1 < minY || y0 > maxY || y1 <= y0) return;
-    px(c, x - 4, y0, 10, y1 - y0, '#1e293b');
-    px(c, x - 2, y0, 6, y1 - y0, '#64748b');
-    for (let y = y0; y <= y1; y += 48) {
-      px(c, x - 5, y - 4, 10, 8, '#334155');
-      px(c, x - 4, y - 3, 8, 3, '#cbd5e1');
+    if (y1 < minY - 24 || y0 > maxY + 24 || x < minX - 32 || x > maxX + 32) return;
+    px(c, x - 5, y0, 14, y1 - y0, 'rgba(0, 0, 0, 0.25)');
+    px(c, x - 7, y0, 14, y1 - y0, '#334155');
+    px(c, x - 5, y0, 5, y1 - y0, '#94a3b8');
+    for (let py0 = Math.floor(y0 / 32) * 32; py0 < y1; py0 += 32) {
+      px(c, x - 9, py0 - 4, 18, 8, '#1e293b');
+      px(c, x - 8, py0 - 3, 4, 6, '#cbd5e1');
     }
   };
 
@@ -790,7 +791,30 @@ function drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY) {
   drawWallV(sz.x + sz.w, sz.y, roadY - gateHalf);
   drawWallV(sz.x + sz.w, roadY + gateHalf, sz.y + sz.h);
 
-
+  // Glowing green (safe) / pulsing red (in combat) barrier line across all 4 gate openings
+  const t = Number.isFinite(timeSec) ? timeSec : 0;
+  const pulse = 0.65 + 0.35 * Math.sin(t * (inCombat ? 9.5 : 3.2));
+  const coreColor = inCombat ? '#ef4444' : '#22c55e';
+  const glowColor = inCombat
+    ? `rgba(239, 68, 68, ${(pulse * 0.45).toFixed(2)})`
+    : `rgba(34, 197, 94, ${(pulse * 0.38).toFixed(2)})`;
+  c.save();
+  c.lineCap = 'round';
+  const gates = [
+    [roadX - gateHalf + 4, sz.y, roadX + gateHalf - 4, sz.y],
+    [roadX - gateHalf + 4, sz.y + sz.h, roadX + gateHalf - 4, sz.y + sz.h],
+    [sz.x, roadY - gateHalf + 4, sz.x, roadY + gateHalf - 4],
+    [sz.x + sz.w, roadY - gateHalf + 4, sz.x + sz.w, roadY + gateHalf - 4],
+  ];
+  for (const [x0, y0, x1, y1] of gates) {
+    c.strokeStyle = glowColor;
+    c.lineWidth = 12;
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.strokeStyle = coreColor;
+    c.lineWidth = 4;
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+  }
+  c.restore();
 }
 
 function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
@@ -905,32 +929,26 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
     }
   }
 
-  // Centralized road splitting toward Arena and Plaza
+  // Matching dirt-road T-junction splitting West to the Arena and East to the Plaza
   const hubY = Math.round((sz.y + PY0) / 2);
-  const arenaTargetX = Math.round(ARENA_CIRCLE.cx + ARENA_CIRCLE.outerRadius - 8);
-  const plazaTargetX = PX0 + 12;
-  // Center trunk from North Gate to junction
-  for (let ty = sz.y + 16; ty <= hubY; ty += 28) {
-    if (ty < minY - 24 || ty > maxY + 24 || roadX < minX - 24 || roadX > maxX + 24) continue;
-    px(c, roadX - 18, ty - 6, 36, 16, 'rgba(0, 0, 0, 0.22)');
-    px(c, roadX - 16, ty - 7, 32, 14, '#64748b');
-    px(c, roadX - 14, ty - 6, 28, 4, '#cbd5e1');
+  const arenaX = Math.round(ARENA_CIRCLE.cx + ARENA_CIRCLE.outerRadius - 12);
+  const plazaX = PX0 + 8;
+  const drawDirtBranch = (x0, x1, y) => {
+    const lx = Math.min(x0, x1);
+    const rw = Math.abs(x1 - x0);
+    if (lx + rw < minX - 24 || lx > maxX + 24 || y < minY - 40 || y > maxY + 40) return;
+    px(c, lx, y - 24, rw, 48, '#3b2416');
+    px(c, lx, y - 20, rw, 40, '#6b4c35');
+    px(c, lx, y - 14, rw, 28, '#856046');
+  };
+  drawDirtBranch(arenaX, plazaX, hubY);
+  // Soft stone border markers at the split junction
+  if (roadX >= minX - 40 && roadX <= maxX + 40 && hubY >= minY - 40 && hubY <= maxY + 40) {
+    px(c, roadX - 26, hubY - 26, 6, 6, '#94a3b8');
+    px(c, roadX + 20, hubY - 26, 6, 6, '#94a3b8');
+    px(c, roadX - 26, hubY + 20, 6, 6, '#94a3b8');
+    px(c, roadX + 20, hubY + 20, 6, 6, '#94a3b8');
   }
-  // Left branch -> Arena
-  for (let bx = roadX - 24; bx >= arenaTargetX; bx -= 28) {
-    if (bx < minX - 24 || bx > maxX + 24 || hubY < minY - 24 || hubY > maxY + 24) continue;
-    px(c, bx - 10, hubY - 6, 22, 16, 'rgba(0, 0, 0, 0.22)');
-    px(c, bx - 9, hubY - 7, 20, 14, '#64748b');
-    px(c, bx - 8, hubY - 6, 18, 4, '#cbd5e1');
-  }
-  // Right branch -> Plaza
-  for (let bx = roadX + 24; bx <= plazaTargetX; bx += 28) {
-    if (bx < minX - 24 || bx > maxX + 24 || hubY < minY - 24 || hubY > maxY + 24) continue;
-    px(c, bx - 10, hubY - 6, 22, 16, 'rgba(0, 0, 0, 0.22)');
-    px(c, bx - 9, hubY - 7, 20, 14, '#64748b');
-    px(c, bx - 8, hubY - 6, 18, 4, '#cbd5e1');
-  }
-
   // 2. Clean individual stepping stones from East Plaza toward AFK Zone
   const afkMidY = Math.round(AFK_ZONE.y + AFK_ZONE.h / 2);
   for (let sx = PX1 + 18; sx < AFK_ZONE.x - 16; sx += 26) {
@@ -980,7 +998,7 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
   const sz = SAFE_ZONE;
   if (sz.x + sz.w < minX - 40 || sz.x > maxX + 40 || sz.y + sz.h < minY - 40 || sz.y > maxY + 40) return;
 
-  drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY);
+  drawSafeTownPerimeterFence(c, minX, minY, maxX, maxY, state, timeSec);
   drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec);
 
   // World-locked river-cobble plaza (Simple Gray, Pure Gray, Corporate Gray, ~1% gap)
