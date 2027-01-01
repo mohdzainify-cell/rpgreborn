@@ -190,6 +190,7 @@ try {
 
 let afkElapsedSec = 0;
 let arenaQueueCount = 0;
+let wasInDuelBox = false;
 let arenaBusy = false;
 let arenaBorder = null;
 let inActiveDuel = false;
@@ -1870,7 +1871,7 @@ function disconnectArenaSocket() {
   if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
   if (wsPingTimer) { clearInterval(wsPingTimer); wsPingTimer = null; }
   if (ws) { ws.onclose = null; ws.onerror = null; ws.onmessage = null; ws.onopen = null; try { ws.close(1000, 'Client disconnect'); } catch {} ws = null; }
-  wsConnected = false; inActiveDuel = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false; spectatorSeat = null;
+  wsConnected = false; inActiveDuel = false; wasInDuelBox = false; duelDefeatSent = false; duelOpponentId = ''; arenaBorder = null; isSpectating = false; spectatorSeat = null;
   duelModal.close(true); updateDuelBannerUI(); updateSpectatorUI();
 }
 
@@ -2015,7 +2016,7 @@ function connectArenaSocket() {
     if (msg.type === 'duel_start') {
       safeTown.unsit(true);
       if (isSpectating) exitSpectatorMode(false); closeSubMenus(); duelModal.close(true); clearTransientCombatState();
-      inActiveDuel = true; duelDefeatSent = false; duelOpponentId = String(msg.opponentId || ''); duelOpponentName = String(msg.opponentName || 'Opponent');
+      inActiveDuel = true; duelDefeatSent = false; wasInDuelBox = false; duelOpponentId = String(msg.opponentId || ''); duelOpponentName = String(msg.opponentName || 'Opponent');
       duelBetAmount = Math.max(0, Math.floor(Number(msg.betAmount) || 0)); arenaBorder = null;
       const rawSpawnX = Number(msg.spawn?.x);
       const isWestGate = Number.isFinite(rawSpawnX) && Math.abs(rawSpawnX - ARENA_CIRCLE.cx) < 400
@@ -2171,13 +2172,21 @@ function connectArenaSocket() {
       if (msg.targetId === clientId && !isDead && !isDying && (duelHitOk || openHitOk)) {
         if (!duelHitOk && !adminPanel.isGodMode()) tagCombat();
         const result = applyDamageToPlayer(Number(msg.amount) || 1, msg.damageType === 'magical' ? 'magical' : 'physical', String(msg.attackerId || ''), String(msg.attackerName || 'Opponent'), true, Boolean(msg.isCrit));
-        sendWs({ type: 'hit_result', hitId: msg.hitId || '', attackerId: msg.attackerId, targetId: clientId, finalDamage: result.finalDamage, blockedPct: result.blockedPct, dodged: Boolean(result.dodged), isCrit: Boolean(msg.isCrit), damageType: msg.damageType === 'magical' ? 'magical' : 'physical', x: Math.round(player.x + 16), y: Math.round(player.y - 8) });
+        sendWs({ type: 'hit_result', hitId: msg.hitId || '', attackerId: msg.attackerId, targetId: clientId, hp: Number(player.hp.toFixed(1)), maxHp: player.maxHp, finalDamage: result.finalDamage, blockedPct: result.blockedPct, dodged: Boolean(result.dodged), isCrit: Boolean(msg.isCrit), damageType: msg.damageType === 'magical' ? 'magical' : 'physical', x: Math.round(player.x + 16), y: Math.round(player.y - 8) });
         publishPlayerState(true);
       }
       return;
     }
     if (msg.type === 'hit_result') {
       const rp = remotePlayers.get(msg.targetId), pxPos = rp ? (rp.renderX ?? rp.x) + 16 : Number(msg.x) || player.x, pyPos = rp ? (rp.renderY ?? rp.y) - 8 : Number(msg.y) || player.y;
+      if (rp && !msg.dodged) {
+        if (Number.isFinite(Number(msg.hp))) {
+          rp.hp = Math.max(0, Number(msg.hp));
+          if (Number.isFinite(Number(msg.maxHp)) && Number(msg.maxHp) > 0) rp.maxHp = Number(msg.maxHp);
+        } else if (Number(msg.finalDamage) > 0) {
+          rp.hp = Math.max(0, Math.round(((rp.hp ?? rp.maxHp ?? 100) - Number(msg.finalDamage)) * 10) / 10);
+        }
+      }
       if (msg.dodged) { if (msg.hitId) { const bi = damagePopups.findIndex((p) => p.id === `blk:${msg.hitId}`); if (bi !== -1) damagePopups.splice(bi, 1); } spawnPopup(pxPos, pyPos, 'DODGED!', '#fda4af', msg.hitId ? `dmg:${msg.hitId}` : ''); }
       else spawnHitPopups(pxPos, pyPos, Number(msg.finalDamage) || 0, Number(msg.blockedPct) || 0, msg.damageType, msg.hitId || '', Boolean(msg.isCrit), false);
       return;
@@ -2847,6 +2856,12 @@ function update(dt) {
   if (divineBuffUntil > 0 && Date.now() >= divineBuffUntil) { divineBuffUntil = 0; updateHpUI(); }
   if (shadowStepUntil > 0 && Date.now() >= shadowStepUntil) { shadowStepUntil = 0; updateHpUI(); }
 
+  const nowInDuelBox = isPlayerInDuelBox();
+  if (wasInDuelBox && !nowInDuelBox && !inActiveDuel && !isSpectating) {
+    sendWs({ type: 'duel_leave' });
+    publishPlayerState(true);
+  }
+  wasInDuelBox = nowInDuelBox;
   if (arenaBusy && !inActiveDuel && !isSpectating && !isDead && !isDying && !isAnyMenuOpen() && Date.now() >= spectatorCooldownUntil && isPlayerInDuelBox()) enterSpectatorMode();
   else if (isSpectating && !arenaBusy) exitSpectatorMode(true, 'ARENA MATCH ENDED');
 

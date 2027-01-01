@@ -7,7 +7,7 @@ import {
   PLAZA_FOUNTAIN,
   SAFE_ZONE,
 } from '../gameData.js';
-import { hash2D, px } from '../renderWorldObjects.js';
+import { drawDuelBox, hash2D, px } from '../renderWorldObjects.js';
 import {
   FOUNTAIN_BASIN_COLLIDER,
   FOUNTAIN_MOSAIC_RADIUS,
@@ -781,13 +781,8 @@ export function drawSafeTownGround(c, minX, minY, maxX, maxY, stateOrTime, maybe
   }
 
   const db = DUEL_BOX;
-  if (db.x + db.w >= minX && db.x <= maxX && db.y + db.h >= minY && db.y <= maxY) {
-    px(c, db.x - 4, db.y - 4, db.w + 8, db.h + 8, '#0f172a');
-    px(c, db.x, db.y, db.w, db.h, state.inDuelBox ? '#14532d' : '#1e293b');
-    px(c, db.x + 6, db.y + 6, db.w - 12, db.h - 12, state.inDuelBox ? '#166534' : '#263449');
-    c.strokeStyle = state.arenaBusy ? '#38bdf8' : '#facc15';
-    c.lineWidth = 2;
-    c.strokeRect(db.x + 2, db.y + 2, db.w - 4, db.h - 4);
+  if (db.x + db.w >= minX - 12 && db.x <= maxX + 12 && db.y + db.h >= minY - 12 && db.y <= maxY + 12) {
+    drawDuelBox(c, db, Number(state.arenaQueueCount) || 0, Boolean(state.inDuelBox), Boolean(state.arenaBusy), timeSec);
   }
 }
 
