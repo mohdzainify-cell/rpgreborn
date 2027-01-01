@@ -64,6 +64,7 @@ function drawPreviewCustomWeapon(c, ent, weaponId, timeSec) {
   const cy = Math.round(ent.y + 22);
   const bob = Math.round(Math.sin(timeSec * 3.2) * 1.1);
   const baseAngle = FACING_ANGLES[ent.facing] ?? 0;
+  const isBack = ent.facing === 'up';
 
   if (isAssassinWeapon(def)) {
     const bladeMain =
@@ -77,9 +78,10 @@ function drawPreviewCustomWeapon(c, ent, weaponId, timeSec) {
       : weaponId === 'venom_fangs' ? '#bbf7d0'
       : '#f8fafc';
     const guardCol = weaponId === 'eclipse_twins' ? '#facc15' : '#334155';
-    for (const [angOff, yShift] of [[-0.22, -4], [0.28, 4]]) {
+    const pairs = isBack ? [[-0.24, -10], [0.24, 10]] : [[-0.22, -4], [0.28, 4]];
+    for (const [angOff, yShift] of pairs) {
       c.save();
-      c.translate(cx, cy + bob);
+      c.translate(cx, cy + bob - (isBack ? 2 : 0));
       c.rotate(baseAngle + angOff);
       px(c, 5, yShift - 1, 4, 3, '#0f172a');
       px(c, 8, yShift - 3, 2, 7, guardCol);
@@ -90,8 +92,8 @@ function drawPreviewCustomWeapon(c, ent, weaponId, timeSec) {
     }
   } else if (isPaladinWeapon(def)) {
     c.save();
-    c.translate(cx, cy + bob);
-    c.rotate(baseAngle);
+    c.translate(cx + (isBack ? 9 : 0), cy + bob - (isBack ? 2 : 0));
+    c.rotate(baseAngle + (isBack ? 0.18 : 0));
     if (weaponId === 'kings_blade') {
       px(c, 4, -2, 6, 4, '#facc15');
       px(c, 9, -8, 3, 16, '#facc15');
@@ -116,8 +118,8 @@ function drawPreviewCustomWeapon(c, ent, weaponId, timeSec) {
     c.restore();
   } else if (weaponId === 'primordial_staff') {
     c.save();
-    c.translate(cx, cy + bob);
-    c.rotate(baseAngle);
+    c.translate(cx + (isBack ? 9 : 0), cy + bob - (isBack ? 2 : 0));
+    c.rotate(baseAngle + (isBack ? 0.14 : 0));
     px(c, 4, -1, 17, 3, '#18181b');
     px(c, 19, -4, 7, 8, '#facc15');
     px(c, 20, -3, 5, 6, def.color || '#f43f5e');
@@ -125,6 +127,7 @@ function drawPreviewCustomWeapon(c, ent, weaponId, timeSec) {
     c.restore();
   }
 }
+
 
 export function createAccountUIController({
   googleClientId,
@@ -336,6 +339,11 @@ export function createAccountUIController({
         pctx.arc(ent.x + 16, ent.y + 22, 18 + Math.sin(timeSec * 6) * 1.5, 0, Math.PI * 2);
         pctx.fill();
       }
+      const customBehind = isCustomWep && ent.facing === 'up';
+      if (customBehind) {
+        pctx.globalAlpha = 1;
+        drawPreviewCustomWeapon(pctx, ent, weaponId, timeSec);
+      }
 
       if (stats.shadowStepped || stats.invisible) {
         pctx.globalAlpha = 0.45;
@@ -360,9 +368,10 @@ export function createAccountUIController({
       );
 
       pctx.globalAlpha = 1;
-      if (isCustomWep) {
+      if (isCustomWep && !customBehind) {
         drawPreviewCustomWeapon(pctx, ent, weaponId, timeSec);
       }
+      
       pctx.restore();
 
       previewRafId = requestAnimationFrame(drawFrame);

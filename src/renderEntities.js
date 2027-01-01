@@ -201,6 +201,7 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
   const armorId = opts.armorId ?? null;
   const fall = Math.max(0, Math.min(1, Number(opts.fallProgress) || 0));
   const flash = Boolean(opts.hurtFlash);
+  const isBack = p.facing === 'up';
   const bob = fall > 0 ? 0 : Math.round(Math.abs(Math.sin(p.walkPhase)) * 2);
   const x = Math.round(p.x);
   const y = Math.round(p.y - bob);
@@ -224,16 +225,17 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
     c.translate(-pivotX, -pivotY);
   }
 
-  // Animated flowing cape for mid/high-tier armors
-  if (
+  const hasCape =
     fall <= 0 &&
     (armorId === 'dragonscale_plate' ||
       armorId === 'shadowleaf_mantle' ||
       armorId === 'windstrider_cloak' ||
       armorId === 'celestial_robe' ||
       armorId === 'archmage_vestment' ||
-      armorId === 'overlord_regalia')
-  ) {
+      armorId === 'overlord_regalia');
+
+  const drawCape = (overBack) => {
+    if (!hasCape) return;
     const sway = Math.round(Math.sin(timeSec * 6 + p.walkPhase) * 2);
     const capeCol =
       armorId === 'dragonscale_plate' ? '#7f1d1d'
@@ -242,9 +244,126 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
             : armorId === 'celestial_robe' ? '#0c4a6e'
               : armorId === 'archmage_vestment' ? '#3b0764'
                 : '#881337';
-    px(c, x + 3 + sway, y + 15, 26, 17, '#0f172a');
-    px(c, x + 5 + sway, y + 16, 22, 15, capeCol);
+    if (overBack) {
+      px(c, x + 4 + sway, y + 14, 24, 19, '#0f172a');
+      px(c, x + 6 + sway, y + 15, 20, 17, capeCol);
+      px(c, x + 10 + sway, y + 16, 4, 14, 'rgba(255,255,255,0.08)');
+    } else {
+      px(c, x + 3 + sway, y + 15, 26, 17, '#0f172a');
+      px(c, x + 5 + sway, y + 16, 22, 15, capeCol);
+    }
+  };
+
+  const isBowOrStaff = Boolean(
+    weaponId &&
+    (weaponId === 'wooden_bow' ||
+      weaponId === 'reinforced_bow' ||
+      weaponId === 'shredder_bow' ||
+      weaponId === 'viper_longbow' ||
+      weaponId.includes('staff'))
+  );
+  const aimAng = Number.isFinite(p.aimAngle) ? p.aimAngle : -Math.PI / 2;
+  const swordAng = getSwordsmanAngle(p);
+  const weaponBehind = isBack && (isBowOrStaff ? Math.sin(aimAng) < 0.25 : Math.sin(swordAng) < 0.25);
+
+  const drawEquippedWeapon = () => {
+    c.save();
+    if (!weaponId) {
+      c.translate(x + p.w / 2 + (weaponBehind ? 6 : 0), y + 20);
+      if ((p.swingTimer || 0) > 0) {
+        c.rotate(swordAng);
+        px(c, 12, -4, 8, 8, '#f1c27d');
+      }
+    } else if (
+      weaponId === 'wooden_sword' ||
+      weaponId === 'stone_sword' ||
+      weaponId === 'iron_sword' ||
+      weaponId === 'obsidian_blade'
+    ) {
+      const isObs = weaponId === 'obsidian_blade';
+      const isIron = weaponId === 'iron_sword';
+      const isStone = weaponId === 'stone_sword';
+      const ba = swordAng;
+      const sw = p.swingTimer || 0;
+      c.translate(x + p.w / 2 + (weaponBehind ? 9 : 0), y + 20 - (weaponBehind ? 2 : 0));
+      if (sw > 0) {
+        c.strokeStyle = isObs
+          ? 'rgba(192, 132, 252, 0.9)'
+          : isIron
+            ? 'rgba(248, 250, 252, 0.85)'
+            : isStone
+              ? 'rgba(186, 230, 253, 0.8)'
+              : 'rgba(254, 240, 138, 0.75)';
+        c.lineWidth = isObs ? 6 : isIron ? 5 : 4;
+        c.beginPath();
+        c.arc(0, 0, isObs ? 36 : isIron ? 33 : isStone ? 30 : 27, ba - 0.85, ba + 0.85);
+        c.stroke();
+      }
+      c.rotate(ba + (sw > 0 ? Math.sin((1 - sw / 0.2) * Math.PI) * 1.45 : 0) + (weaponBehind ? 0.22 : -0.35));
+      px(c, 8, -5, 4, 10, isObs || isIron ? '#facc15' : isStone ? '#334155' : '#4a2e14');
+      px(c, 12, isObs ? -3 : -2, isObs ? 24 : isIron ? 22 : isStone ? 20 : 18, isObs ? 6 : 4, isObs ? '#3b0764' : isIron ? '#f8fafc' : isStone ? '#94a3b8' : '#b8844c');
+      px(c, 14, -2, isObs ? 20 : isIron ? 18 : isStone ? 16 : 14, 2, isObs ? '#c084fc' : isIron ? '#ffffff' : isStone ? '#e2e8f0' : '#f3d5a5');
+    } else if (
+      weaponId === 'wooden_bow' ||
+      weaponId === 'reinforced_bow' ||
+      weaponId === 'shredder_bow' ||
+      weaponId === 'viper_longbow'
+    ) {
+      const isViper = weaponId === 'viper_longbow';
+      const isShredder = weaponId === 'shredder_bow';
+      const isReinf = weaponId === 'reinforced_bow';
+      c.translate(x + p.w / 2, y + 20);
+      c.rotate(aimAng);
+      if (weaponBehind) c.translate(7, 0);
+      px(c, 8, isViper ? -14 : -12, 4, isViper ? 28 : 24, isViper ? '#083344' : isShredder ? '#78350f' : isReinf ? '#475569' : '#92400e');
+      if (isViper) px(c, 10, -12, 2, 24, '#22d3ee');
+      else if (isShredder) px(c, 10, -11, 2, 22, '#facc15');
+      else if (isReinf) px(c, 10, -10, 2, 20, '#86efac');
+      const pull = Math.round((Math.min(2.5, p.chargeSec || 0) / 2.5) * 6);
+      c.strokeStyle = isViper ? '#e0f2fe' : isShredder ? '#fef08a' : '#e2e8f0';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(10, isViper ? -13 : -12);
+      c.lineTo(10 - pull, 0);
+      c.lineTo(10, isViper ? 13 : 12);
+      c.stroke();
+      if ((p.chargeSec || 0) > 0) {
+        px(c, 10 - pull, -2, 16, 4, isViper ? '#22d3ee' : isShredder ? '#facc15' : '#b8844c');
+        px(c, 26 - pull, -2, 4, 4, '#ffffff');
+      }
+    } else if (weaponId && weaponId.includes('staff')) {
+      const orbCol =
+        weaponId === 'sovereign_staff' ? '#fb7185'
+          : weaponId === 'storm_staff' ? '#facc15'
+            : weaponId === 'mythic_tamer_staff' ? '#facc15'
+              : weaponId === 'beastmaster_staff' ? '#10b981'
+                : weaponId === 'basic_tamer_staff' ? '#34d399'
+                  : weaponId === 'ember_staff' ? '#f97316'
+                    : weaponId === 'tide_staff' ? '#0ea5e9'
+                      : '#c084fc';
+      const shaftCol =
+        weaponId === 'sovereign_staff' ? '#4c0519'
+          : weaponId === 'storm_staff' ? '#1e293b'
+            : weaponId === 'tide_staff' ? '#1e3a8a'
+              : '#713f12';
+      c.translate(x + p.w / 2 + (weaponBehind ? 9 : 0), y + 20 - (weaponBehind ? 2 : 0));
+      c.rotate(aimAng + (weaponBehind ? 0.14 : 0));
+      px(c, 4, -2, 20, 4, shaftCol);
+      const rdy = (p.cooldownTimer || 0) <= 0;
+      px(c, 21, -5, 10, 10, '#0f172a');
+      px(c, 22, -4, 8, 8, rdy ? orbCol : '#475569');
+      if (rdy) px(c, 24, -2, 4, 4, '#ffffff');
+    }
+    c.restore();
+  };
+
+  // Draw held weapon behind the body when facing/aiming upward
+  if (fall <= 0 && weaponBehind) {
+    drawEquippedWeapon();
   }
+
+  // Cape behind torso when facing front/sides
+  if (!isBack) drawCape(false);
 
   // Boots with top cuff highlight
   const stride = fall > 0 ? 0 : Math.round(Math.sin(p.walkPhase) * 4);
@@ -255,8 +374,8 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
   px(c, x + 18, y + 30 - Math.round(stride * 0.5), 6, 7, '#4a2e14');
   px(c, x + 18, y + 30 - Math.round(stride * 0.5), 6, 2, '#784c24');
 
-  // Archer back quiver & feathered arrows
-  if (cls.id === 'archer' && fall <= 0) {
+  // Archer quiver behind torso when facing front/sides
+  if (!isBack && cls.id === 'archer' && fall <= 0) {
     px(c, x + 1, y + 11, 7, 15, '#451a03');
     px(c, x + 2, y + 12, 5, 13, '#78350f');
     px(c, x + 2, y + 7, 2, 4, '#f8fafc');
@@ -268,27 +387,27 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
   if (armorId === 'dragonscale_plate') {
     px(c, x + 5, y + 14, 22, 18, flash ? '#fecaca' : '#7f1d1d');
     px(c, x + 8, y + 16, 16, 14, flash ? '#fecaca' : '#dc2626');
-    px(c, x + 14, y + 15, 4, 15, '#facc15');
+    if (!isBack) px(c, x + 14, y + 15, 4, 15, '#facc15');
     px(c, x + 2, y + 13, 6, 8, '#f59e0b');
     px(c, x + 24, y + 13, 6, 8, '#f59e0b');
     px(c, x + 6, y + 26, 20, 4, '#450a0a');
-    px(c, x + 14, y + 26, 4, 4, '#fef08a');
+    if (!isBack) px(c, x + 14, y + 26, 4, 4, '#fef08a');
   } else if (armorId === 'shadowleaf_mantle') {
     px(c, x + 5, y + 14, 22, 18, flash ? '#fecaca' : '#022c22');
     px(c, x + 8, y + 16, 16, 14, flash ? '#fecaca' : '#059669');
-    px(c, x + 13, y + 15, 6, 14, '#34d399');
+    if (!isBack) px(c, x + 13, y + 15, 6, 14, '#34d399');
     px(c, x + 3, y + 14, 5, 9, '#064e3b');
     px(c, x + 24, y + 14, 5, 9, '#064e3b');
   } else if (armorId === 'celestial_robe') {
     px(c, x + 5, y + 14, 22, 20, flash ? '#fecaca' : '#0c4a6e');
     px(c, x + 8, y + 16, 16, 16, flash ? '#fecaca' : '#0284c7');
-    px(c, x + 14, y + 14, 4, 20, '#fef08a');
+    if (!isBack) px(c, x + 14, y + 14, 4, 20, '#fef08a');
     px(c, x + 3, y + 14, 5, 7, '#38bdf8');
     px(c, x + 24, y + 14, 5, 7, '#38bdf8');
   } else if (armorId === 'overlord_regalia') {
     px(c, x + 5, y + 14, 22, 20, flash ? '#fecaca' : '#4c0519');
     px(c, x + 8, y + 16, 16, 16, flash ? '#fecaca' : '#be123c');
-    px(c, x + 14, y + 14, 4, 20, '#facc15');
+    if (!isBack) px(c, x + 14, y + 14, 4, 20, '#facc15');
     px(c, x + 2, y + 13, 6, 8, '#fb7185');
     px(c, x + 24, y + 13, 6, 8, '#fb7185');
   } else if (armorId === 'beast_hide' || armorId === 'alpha_harness') {
@@ -297,7 +416,7 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
     const trim = armorId === 'alpha_harness' ? '#facc15' : '#6ee7b7';
     px(c, x + 6, y + 14, 20, 18, flash ? '#fda4af' : outer);
     px(c, x + 8, y + 16, 16, 14, flash ? '#fecaca' : inner);
-    px(c, x + 14, y + 14, 4, 18, trim);
+    if (!isBack) px(c, x + 14, y + 14, 4, 18, trim);
     px(c, x + 4, y + 14, 4, 6, trim);
     px(c, x + 24, y + 14, 4, 6, trim);
   } else if (armorId === 'apprentice_robe' || armorId === 'scholar_mantle' || armorId === 'archmage_vestment') {
@@ -306,38 +425,55 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
     const trim = armorId === 'archmage_vestment' ? '#f472b6' : '#facc15';
     px(c, x + 6, y + 14, 20, 20, flash ? '#fda4af' : outer);
     px(c, x + 8, y + 16, 16, 16, flash ? '#fecaca' : inner);
-    px(c, x + 14, y + 14, 4, 20, trim);
+    if (!isBack) px(c, x + 14, y + 14, 4, 20, trim);
   } else if (armorId === 'chainmail_vest' || armorId === 'knight_plate') {
     const outer = armorId === 'knight_plate' ? '#94a3b8' : '#475569';
     const inner = armorId === 'knight_plate' ? '#e2e8f0' : '#64748b';
     px(c, x + 6, y + 14, 20, 18, flash ? '#fda4af' : outer);
     px(c, x + 8, y + 16, 16, 14, flash ? '#fecaca' : inner);
-    px(c, x + 14, y + 15, 4, 14, armorId === 'knight_plate' ? '#facc15' : '#cbd5e1');
+    if (!isBack) px(c, x + 14, y + 15, 4, 14, armorId === 'knight_plate' ? '#facc15' : '#cbd5e1');
     px(c, x + 4, y + 14, 4, 6, inner);
     px(c, x + 24, y + 14, 4, 6, inner);
   } else if (armorId === 'scout_tunic' || armorId === 'windstrider_cloak') {
     px(c, x + 6, y + 14, 20, 18, flash ? '#fda4af' : armorId === 'windstrider_cloak' ? '#115e59' : '#14532d');
     px(c, x + 8, y + 16, 16, 12, flash ? '#fecaca' : armorId === 'windstrider_cloak' ? '#0f766e' : '#16a34a');
     px(c, x + 6, y + 26, 20, 4, '#3b2416');
-    px(c, x + 14, y + 26, 4, 4, '#5eead4');
+    if (!isBack) px(c, x + 14, y + 26, 4, 4, '#5eead4');
   } else {
     px(c, x + 6, y + 14, 20, 18, flash ? '#fda4af' : armorId === 'archer_leather' ? '#14532d' : '#5c3a1a');
     px(c, x + 8, y + 16, 16, 12, flash ? '#fecaca' : armorId === 'archer_leather' ? '#16a34a' : '#8b5a2b');
     px(c, x + 6, y + 26, 20, 4, '#3b2416');
-    px(c, x + 14, y + 26, 4, 4, '#facc15');
+    if (!isBack) px(c, x + 14, y + 26, 4, 4, '#facc15');
   }
 
-  // Shaded head with crisp outline + jawline + blinking eyes
+  // Cape & Archer quiver layered over back when facing up
+  if (isBack) {
+    drawCape(true);
+    if (cls.id === 'archer' && fall <= 0) {
+      px(c, x + 10, y + 14, 8, 15, '#451a03');
+      px(c, x + 11, y + 15, 6, 13, '#78350f');
+      px(c, x + 11, y + 10, 2, 4, '#f8fafc');
+      px(c, x + 14, y + 11, 2, 4, '#bae6fd');
+    }
+  }
+
+  // Shaded head + backside hair/hood/helmet
   px(c, x + 7, y + 1, 18, 15, '#0f172a');
-  px(c, x + 8, y + 2, 16, 13, flash ? '#fecaca' : opts.poisoned ? '#d9f99d' : '#f1c27d');
-  px(c, x + 8, y + 12, 16, 3, flash ? '#fca5a5' : opts.poisoned ? '#a3e635' : '#d99b66');
-  const blink = Math.sin(timeSec * 0.8 + x * 0.01) > 0.96;
-  const eyeOff = p.facing === 'left' ? -2 : p.facing === 'right' ? 2 : 0;
-  if (!blink && p.facing !== 'up') {
-    px(c, x + 12 + eyeOff, y + 7, 2, 4, '#0f172a');
-    px(c, x + 18 + eyeOff, y + 7, 2, 4, '#0f172a');
-    px(c, x + 12 + eyeOff, y + 7, 1, 1, '#ffffff');
-    px(c, x + 18 + eyeOff, y + 7, 1, 1, '#ffffff');
+  if (!isBack) {
+    px(c, x + 8, y + 2, 16, 13, flash ? '#fecaca' : opts.poisoned ? '#d9f99d' : '#f1c27d');
+    px(c, x + 8, y + 12, 16, 3, flash ? '#fca5a5' : opts.poisoned ? '#a3e635' : '#d99b66');
+    const blink = Math.sin(timeSec * 0.8 + x * 0.01) > 0.96;
+    const eyeOff = p.facing === 'left' ? -2 : p.facing === 'right' ? 2 : 0;
+    if (!blink) {
+      px(c, x + 12 + eyeOff, y + 7, 2, 4, '#0f172a');
+      px(c, x + 18 + eyeOff, y + 7, 2, 4, '#0f172a');
+      px(c, x + 12 + eyeOff, y + 7, 1, 1, '#ffffff');
+      px(c, x + 18 + eyeOff, y + 7, 1, 1, '#ffffff');
+    }
+  } else {
+    // Nape of neck at bottom of back of head
+    px(c, x + 8, y + 2, 16, 11, '#3b2416');
+    px(c, x + 10, y + 13, 12, 2, flash ? '#fca5a5' : opts.poisoned ? '#a3e635' : '#d99b66');
   }
 
   // Class & Tier Headwear
@@ -345,26 +481,42 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
     const hatBase = armorId === 'celestial_robe' ? '#0c4a6e' : '#3b0764';
     const hatMid = armorId === 'celestial_robe' ? '#0284c7' : '#4c1d95';
     const hatTip = armorId === 'celestial_robe' ? '#38bdf8' : '#6b21a8';
+    if (isBack) {
+      px(c, x + 8, y + 4, 16, 9, '#3b2416');
+      px(c, x + 10, y + 5, 12, 7, '#4a2d18');
+    }
     px(c, x + 3, y + 1, 26, 4, '#0f172a');
     px(c, x + 4, y + 2, 24, 3, hatBase);
     px(c, x + 8, y - 6, 16, 8, hatMid);
     px(c, x + 11, y - 12, 10, 6, hatTip);
     px(c, x + 8, y, 16, 2, '#facc15');
-    px(c, x + 14, y - 4, 4, 4, '#fef08a');
+    if (!isBack) px(c, x + 14, y - 4, 4, 4, '#fef08a');
   } else if (cls.id === 'tamer') {
     const hood = armorId === 'overlord_regalia' ? '#881337' : '#065f46';
     const trim = armorId === 'overlord_regalia' ? '#facc15' : '#34d399';
-    px(c, x + 6, y - 1, 20, 7, '#0f172a');
-    px(c, x + 7, y, 18, 5, hood);
+    px(c, x + 6, y - 1, 20, isBack ? 15 : 7, '#0f172a');
+    px(c, x + 7, y, 18, isBack ? 13 : 5, hood);
     px(c, x + 9, y - 3, 14, 3, trim);
     px(c, x + 7, y - 5, 3, 4, '#fef3c7');
     px(c, x + 22, y - 5, 3, 4, '#fef3c7');
   } else if (cls.id === 'basic_swordsman' && (armorId === 'knight_plate' || armorId === 'dragonscale_plate')) {
     const helm = armorId === 'dragonscale_plate' ? '#991b1b' : '#94a3b8';
+    const helmDark = armorId === 'dragonscale_plate' ? '#7f1d1d' : '#64748b';
     const crest = armorId === 'dragonscale_plate' ? '#facc15' : '#38bdf8';
-    px(c, x + 6, y - 2, 20, 8, '#0f172a');
-    px(c, x + 7, y - 1, 18, 6, helm);
-    px(c, x + 14, y - 6, 4, 6, crest);
+    px(c, x + 6, y - 2, 20, isBack ? 16 : 8, '#0f172a');
+    px(c, x + 7, y - 1, 18, isBack ? 14 : 6, helm);
+    if (isBack) px(c, x + 7, y + 10, 18, 3, helmDark);
+    px(c, x + 14, y - 6, 4, isBack ? 15 : 6, crest);
+  } else if (isBack) {
+    const hairMain = cls.id === 'archer' ? '#166534' : '#3b2416';
+    const hairTop = cls.id === 'archer' ? '#15803d' : '#4a2d18';
+    const hairShade = cls.id === 'archer' ? '#14532d' : '#2a180e';
+    px(c, x + 6, y, 20, 12, hairMain);
+    px(c, x + 8, y - 2, 16, 6, hairTop);
+    px(c, x + 8, y + 10, 16, 3, hairShade);
+    if (cls.id === 'archer') {
+      px(c, x + 6, y - 5, 4, 5, '#fde047');
+    }
   } else {
     px(c, x + 6, y, 20, 6, cls.id === 'archer' ? '#166534' : '#3b2416');
     px(c, x + 8, y - 2, 16, 4, cls.id === 'archer' ? '#15803d' : '#4a2d18');
@@ -408,91 +560,9 @@ export function drawPlayerPixel(c, p, opts, timeSec) {
       c.lineWidth = 3;
       c.strokeRect(x - 4, y - 6, 40, 48);
     }
-
-    c.save();
-    c.translate(x + p.w / 2, y + 20);
-    if (!weaponId) {
-      if ((p.swingTimer || 0) > 0) {
-        c.rotate(getSwordsmanAngle(p));
-        px(c, 12, -4, 8, 8, '#f1c27d');
-      }
-    } else if (
-      weaponId === 'wooden_sword' ||
-      weaponId === 'stone_sword' ||
-      weaponId === 'iron_sword' ||
-      weaponId === 'obsidian_blade'
-    ) {
-      const isObs = weaponId === 'obsidian_blade';
-      const isIron = weaponId === 'iron_sword';
-      const isStone = weaponId === 'stone_sword';
-      const ba = getSwordsmanAngle(p);
-      const sw = p.swingTimer || 0;
-      if (sw > 0) {
-        c.strokeStyle = isObs
-          ? 'rgba(192, 132, 252, 0.9)'
-          : isIron
-            ? 'rgba(248, 250, 252, 0.85)'
-            : isStone
-              ? 'rgba(186, 230, 253, 0.8)'
-              : 'rgba(254, 240, 138, 0.75)';
-        c.lineWidth = isObs ? 6 : isIron ? 5 : 4;
-        c.beginPath();
-        c.arc(0, 0, isObs ? 36 : isIron ? 33 : isStone ? 30 : 27, ba - 0.85, ba + 0.85);
-        c.stroke();
-      }
-      c.rotate(ba + (sw > 0 ? Math.sin((1 - sw / 0.2) * Math.PI) * 1.45 : 0) - 0.35);
-      px(c, 8, -5, 4, 10, isObs || isIron ? '#facc15' : isStone ? '#334155' : '#4a2e14');
-      px(c, 12, isObs ? -3 : -2, isObs ? 24 : isIron ? 22 : isStone ? 20 : 18, isObs ? 6 : 4, isObs ? '#3b0764' : isIron ? '#f8fafc' : isStone ? '#94a3b8' : '#b8844c');
-      px(c, 14, -2, isObs ? 20 : isIron ? 18 : isStone ? 16 : 14, 2, isObs ? '#c084fc' : isIron ? '#ffffff' : isStone ? '#e2e8f0' : '#f3d5a5');
-    } else if (
-      weaponId === 'wooden_bow' ||
-      weaponId === 'reinforced_bow' ||
-      weaponId === 'shredder_bow' ||
-      weaponId === 'viper_longbow'
-    ) {
-      const isViper = weaponId === 'viper_longbow';
-      const isShredder = weaponId === 'shredder_bow';
-      const isReinf = weaponId === 'reinforced_bow';
-      c.rotate(p.aimAngle || 0);
-      px(c, 8, isViper ? -14 : -12, 4, isViper ? 28 : 24, isViper ? '#083344' : isShredder ? '#78350f' : isReinf ? '#475569' : '#92400e');
-      if (isViper) px(c, 10, -12, 2, 24, '#22d3ee');
-      else if (isShredder) px(c, 10, -11, 2, 22, '#facc15');
-      else if (isReinf) px(c, 10, -10, 2, 20, '#86efac');
-      const pull = Math.round((Math.min(2.5, p.chargeSec || 0) / 2.5) * 6);
-      c.strokeStyle = isViper ? '#e0f2fe' : isShredder ? '#fef08a' : '#e2e8f0';
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.moveTo(10, isViper ? -13 : -12);
-      c.lineTo(10 - pull, 0);
-      c.lineTo(10, isViper ? 13 : 12);
-      c.stroke();
-      if ((p.chargeSec || 0) > 0) {
-        px(c, 10 - pull, -2, 16, 4, isViper ? '#22d3ee' : isShredder ? '#facc15' : '#b8844c');
-        px(c, 26 - pull, -2, 4, 4, '#ffffff');
-      }
-    } else if (weaponId && weaponId.includes('staff')) {
-      const orbCol =
-        weaponId === 'sovereign_staff' ? '#fb7185'
-          : weaponId === 'storm_staff' ? '#facc15'
-            : weaponId === 'mythic_tamer_staff' ? '#facc15'
-              : weaponId === 'beastmaster_staff' ? '#10b981'
-                : weaponId === 'basic_tamer_staff' ? '#34d399'
-                  : weaponId === 'ember_staff' ? '#f97316'
-                    : weaponId === 'tide_staff' ? '#0ea5e9'
-                      : '#c084fc';
-      const shaftCol =
-        weaponId === 'sovereign_staff' ? '#4c0519'
-          : weaponId === 'storm_staff' ? '#1e293b'
-            : weaponId === 'tide_staff' ? '#1e3a8a'
-              : '#713f12';
-      c.rotate(p.aimAngle || 0);
-      px(c, 4, -2, 20, 4, shaftCol);
-      const rdy = (p.cooldownTimer || 0) <= 0;
-      px(c, 21, -5, 10, 10, '#0f172a');
-      px(c, 22, -4, 8, 8, rdy ? orbCol : '#475569');
-      if (rdy) px(c, 24, -2, 4, 4, '#ffffff');
+    if (!weaponBehind) {
+      drawEquippedWeapon();
     }
-    c.restore();
   }
   c.restore();
 }

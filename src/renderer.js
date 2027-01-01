@@ -130,6 +130,7 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
   if (!def || def.type !== 'weapon') return;
   const cx = Math.round(ent.x + (ent.w || 32) / 2), cy = Math.round(ent.y + 22);
   const bob = Math.round(Math.sin((ent.walkPhase || 0) * 1.1) * 1.2);
+  const isBack = ent.facing === 'up';
 
   if (isAssassinWeapon(def)) {
     const baseAngle = getSwordsmanAngle(ent);
@@ -137,21 +138,23 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
     const bladeMain = weaponId === 'eclipse_twins' ? '#e11d48' : weaponId === 'nightblade_daggers' ? '#9333ea' : weaponId === 'venom_fangs' ? '#22c55e' : '#94a3b8';
     const bladeEdge = weaponId === 'eclipse_twins' ? '#fecdd3' : weaponId === 'nightblade_daggers' ? '#e9d5ff' : weaponId === 'venom_fangs' ? '#bbf7d0' : '#f8fafc';
     const guardCol = weaponId === 'eclipse_twins' ? '#facc15' : '#334155';
-    const mainOff = prog >= 0 ? (prog - 0.5) * 2.2 : -0.22, offOff = prog >= 0 ? -(prog - 0.5) * 2.2 : 0.28;
-    for (const [angOff, yShift] of [[mainOff, -4], [offOff, 4]]) {
-      c.save(); c.translate(cx, cy + bob); c.rotate(baseAngle + angOff);
+    const mainOff = prog >= 0 ? (prog - 0.5) * 2.2 : (isBack ? -0.24 : -0.22);
+    const offOff = prog >= 0 ? -(prog - 0.5) * 2.2 : (isBack ? 0.24 : 0.28);
+    const pairs = isBack ? [[mainOff, -10], [offOff, 10]] : [[mainOff, -4], [offOff, 4]];
+    for (const [angOff, yShift] of pairs) {
+      c.save(); c.translate(cx, cy + bob - (isBack ? 2 : 0)); c.rotate(baseAngle + angOff);
       px(c, 5, yShift - 1, 4, 3, '#0f172a'); px(c, 8, yShift - 3, 2, 7, guardCol);
       px(c, 10, yShift - 1, 11, 3, bladeMain); px(c, 10, yShift, 10, 1, bladeEdge); px(c, 21, yShift, 2, 1, bladeEdge);
       c.restore();
     }
     if (prog >= 0) {
-      c.save(); c.translate(cx, cy + bob); c.rotate(baseAngle);
+      c.save(); c.translate(cx, cy + bob - (isBack ? 2 : 0)); c.rotate(baseAngle);
       c.strokeStyle = bladeEdge; c.lineWidth = 2; c.beginPath(); c.arc(6, 0, 20, -0.75, 0.75); c.stroke();
       c.restore();
     }
   } else if (isPaladinWeapon(def)) {
-    const angle = getSwordsmanAngle(ent) + ((ent.swingTimer || 0) > 0 ? ((0.2 - ent.swingTimer) / 0.2 - 0.5) * 2.0 : 0);
-    c.save(); c.translate(cx, cy + bob); c.rotate(angle);
+    const angle = getSwordsmanAngle(ent) + ((ent.swingTimer || 0) > 0 ? ((0.2 - ent.swingTimer) / 0.2 - 0.5) * 2.0 : (isBack ? 0.18 : 0));
+    c.save(); c.translate(cx + (isBack ? 9 : 0), cy + bob - (isBack ? 2 : 0)); c.rotate(angle);
     if (weaponId === 'kings_blade') {
       px(c, 4, -2, 6, 4, '#facc15'); px(c, 9, -8, 3, 16, '#facc15');
       px(c, 12, -3, 22, 6, '#18181b'); px(c, 13, -2, 20, 4, '#f43f5e'); px(c, 14, -1, 18, 2, '#fef08a');
@@ -166,11 +169,11 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
     }
     c.restore();
   } else if (isMeleeWeapon(def)) {
-    const angle = getSwordsmanAngle(ent) + ((ent.swingTimer || 0) > 0 ? ((0.2 - ent.swingTimer) / 0.2 - 0.5) * 1.9 : 0);
+    const angle = getSwordsmanAngle(ent) + ((ent.swingTimer || 0) > 0 ? ((0.2 - ent.swingTimer) / 0.2 - 0.5) * 1.9 : (isBack ? 0.18 : 0));
     const isObs = weaponId === 'obsidian_blade', isIron = weaponId === 'iron_sword', isStone = weaponId === 'stone_sword';
     const bladeMain = isObs ? '#581c87' : isIron ? '#e2e8f0' : isStone ? '#94a3b8' : '#b8844c';
     const bladeEdge = isObs ? '#d8b4fe' : isIron ? '#ffffff' : isStone ? '#e2e8f0' : '#f3d5a5';
-    c.save(); c.translate(cx, cy + bob); c.rotate(angle);
+    c.save(); c.translate(cx + (isBack ? 9 : 0), cy + bob - (isBack ? 2 : 0)); c.rotate(angle);
     px(c, 5, -2, 5, 4, '#451a03'); px(c, 9, -5, 3, 10, isObs || isIron ? '#facc15' : '#475569');
     px(c, 12, -2, 16, 4, bladeMain); px(c, 12, -1, 15, 2, bladeEdge); px(c, 27, -1, 3, 2, bladeEdge);
     c.restore();
@@ -178,14 +181,16 @@ function drawHeldWeaponOnly(c, ent, weaponId, timeSec) {
     const angle = Number.isFinite(ent.aimAngle) ? ent.aimAngle : getSwordsmanAngle(ent);
     const limbCol = weaponId === 'viper_longbow' ? '#22d3ee' : weaponId === 'shredder_bow' ? '#facc15' : weaponId === 'reinforced_bow' ? '#86efac' : '#b45309';
     c.save(); c.translate(cx, cy + bob); c.rotate(angle);
+    if (isBack && Math.sin(angle) < 0.25) c.translate(7, 0);
     px(c, 11, -10, 3, 5, limbCol); px(c, 13, -6, 3, 12, limbCol); px(c, 11, 5, 3, 5, limbCol);
     px(c, 9, -9, 1, 18, '#e2e8f0');
     if ((ent.chargeSec || 0) > 0) px(c, 6, -1, 12, 2, '#f8fafc');
     c.restore();
   } else if (isStaffWeapon(def)) {
     const angle = Number.isFinite(ent.aimAngle) ? ent.aimAngle : getSwordsmanAngle(ent);
+    const staffBehind = isBack && Math.sin(angle) < 0.25;
     const shaftCol = weaponId === 'primordial_staff' ? '#18181b' : weaponId === 'sovereign_staff' ? '#4c0519' : weaponId === 'storm_staff' ? '#1e293b' : weaponId === 'tide_staff' ? '#1e3a8a' : '#5c3a1a';
-    c.save(); c.translate(cx, cy + bob); c.rotate(angle);
+    c.save(); c.translate(cx + (staffBehind ? 9 : 0), cy + bob - (staffBehind ? 2 : 0)); c.rotate(angle + (staffBehind ? 0.14 : 0));
     px(c, 4, -1, 17, 3, shaftCol); px(c, 19, -4, 7, 8, weaponId === 'primordial_staff' ? '#facc15' : '#0f172a');
     px(c, 20, -3, 5, 6, def.color || '#c084fc');
     if (Math.sin(timeSec * 8) > -0.2) px(c, 21, -2, 2, 2, '#ffffff');
@@ -358,13 +363,17 @@ export function renderWorld(ctx, canvas, state, nowMs) {
         } else {
           if (rp.divineBuffed && !rp.dead) drawDivineAura(pctx, remoteEnt.x + 16, remoteEnt.y + 22, timeSec);
           const wDef = rp.weaponId ? ITEM_DEFS[rp.weaponId] : null;
-          const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef) || wDef.id === 'primordial_staff'));
+                    const customBehind = isCustomWep && !rp.dead && remoteEnt.facing === 'up' && (wDef.id !== 'primordial_staff' || !Number.isFinite(remoteEnt.aimAngle) || Math.sin(remoteEnt.aimAngle) < 0.25);
+          if (customBehind) drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
           drawPlayerPixel(pctx, remoteEnt, { classObj: cls, weaponId: isCustomWep ? null : (rp.weaponId ?? cls.starterWeapon), armorId: rp.armorId ?? cls.starterArmor, blocking: Boolean(rp.block), shielded: Boolean(rp.spawnProtected), speedBoosted: Boolean(rp.speedBoosted), poisoned: Boolean(rp.poisoned), fallProgress: rp.dead ? Math.min(1, (rp.deathAnim || 0) / DEATH_ANIM_SEC) : 0 }, timeSec);
+          if (isCustomWep && !customBehind && !rp.dead) drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
           if (isCustomWep && !rp.dead) drawHeldWeaponOnly(pctx, remoteEnt, rp.weaponId, timeSec);
         }
       } else {
-        const localEnt = { ...item.data, useAimAngle: state.touchMode && state.hasTouchAimed };
-        const localInvis = Boolean((state.invisible || state.shadowStepped) && !state.isDead && !state.isDying);
+                 const customBehind = isCustomWep && !state.isDead && !state.isDying && localEnt.facing === 'up' && (state.equippedWeaponId !== 'primordial_staff' || !Number.isFinite(localEnt.aimAngle) || Math.sin(localEnt.aimAngle) < 0.25);
+          if (customBehind) drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
+          drawPlayerPixel(pctx, localEnt, { classObj: state.activeClass, weaponId: isCustomWep ? null : state.equippedWeaponId, armorId: state.equippedArmorId, blocking: state.isBlockingNow, shielded: !state.isDying && !state.isDead && !state.inActiveDuel && state.isSpawnProtected, speedBoosted: state.speedBoosted, poisoned: state.poisoned, drinkAnim: state.drinkAnim, fallProgress: state.isDying ? Math.min(1, state.deathAnimElapsed / DEATH_ANIM_SEC) : state.isDead ? 1 : 0, hurtFlash: state.player.hurtFlashTimer > 0 }, timeSec);
+          if (isCustomWep && !customBehind && !state.isDead && !state.isDying) drawHeldWeaponOnly(pctx, localEnt, state.equippedWeaponId, timeSec);
         const wDef = state.equippedWeaponId ? ITEM_DEFS[state.equippedWeaponId] : null;
         const isCustomWep = Boolean(wDef && (isPaladinWeapon(wDef) || isAssassinWeapon(wDef) || wDef.id === 'primordial_staff'));
         if (state.divineBuffed && !state.isDead && !state.isDying) drawDivineAura(pctx, localEnt.x + 16, localEnt.y + 22, timeSec);
