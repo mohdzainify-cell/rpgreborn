@@ -221,20 +221,9 @@ export function getSafeTownYProps(
     if (p.x + 80 < minX || p.x - 80 > maxX || p.y + 80 < minY || p.y - 80 > maxY) continue;
     out.push({ kind: 'town_prop', sortY: p.sortY, data: p });
   }
-    if (
-    BLACKSMITH_SHOP.x + BLACKSMITH_SHOP.w >= minX - 40 &&
-    BLACKSMITH_SHOP.x <= maxX + 40 &&
-    BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h >= minY - 40 &&
-    BLACKSMITH_SHOP.y <= maxY + 40
-  ) {
-    out.push({
-      kind: 'town_prop',
-      sortY: BLACKSMITH_SHOP.y + BLACKSMITH_SHOP.h,
-      data: { ...BLACKSMITH_SHOP, kind: 'blacksmith_shop' },
-    });
-  }
-
+  return out;
 }
+
 
 function ensurePlazaCobbleCanvas() {
   if (plazaCobbleCache) return plazaCobbleCache;
