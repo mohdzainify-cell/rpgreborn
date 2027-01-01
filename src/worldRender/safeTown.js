@@ -149,34 +149,34 @@ const SAFE_TOWN_PROPS = [
     collider: { x: lx - 8, y: ly - 4, w: 16, h: 14 },
   })),
 
-  // 4 Stone Flower Planters
+  // 4 Stone Flower Planters (symmetrically spaced, clear of lamps & hedges)
   ...[
-    [PX0 + 76, PY0 + 28],
-    [PX1 - 76, PY0 + 28],
-    [PX0 + 76, PY1 - 28],
-    [PX1 - 76, PY1 - 28],
+    [CX - 296, PY0 + 25],
+    [CX + 296, PY0 + 25],
+    [CX - 296, PY1 - 25],
+    [CX + 296, PY1 - 25],
   ].map(([fx, fy], idx) => ({
     id: `planter_${idx}`,
     kind: 'planter',
     x: fx,
     y: fy,
     sortY: fy + 14,
-    collider: { x: fx - 22, y: fy - 12, w: 44, h: 26 },
+    collider: { x: fx - 23, y: fy - 11, w: 46, h: 24 },
   })),
 
-  // 4 Trimmed Hedges
+  // 4 Trimmed Garden Hedges (symmetrically spaced between planters & inner lamps)
   ...[
-    [CX - 280, PY0 + 22],
-    [CX + 280, PY0 + 22],
-    [CX - 240, PY1 - 22],
-    [CX + 240, PY1 - 22],
+    [CX - 202, PY0 + 24],
+    [CX + 202, PY0 + 24],
+    [CX - 202, PY1 - 24],
+    [CX + 202, PY1 - 24],
   ].map(([hx, hy], idx) => ({
     id: `hedge_${idx}`,
     kind: 'hedge',
     x: hx,
     y: hy,
-    sortY: hy + 10,
-    collider: { x: hx - 30, y: hy - 10, w: 60, h: 20 },
+    sortY: hy + 11,
+    collider: { x: hx - 31, y: hy - 11, w: 62, h: 22 },
   })),
 
   // 2 Merchant Supply Crate & Barrel Clusters
@@ -791,27 +791,107 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
       timeSec,
     });
   } else if (prop.kind === 'planter') {
-    px(c, x - 24, y + 9, 48, 8, 'rgba(0, 0, 0, 0.34)');
-    px(c, x - 22, y - 10, 44, 24, '#1e293b');
-    px(c, x - 20, y - 8, 40, 20, '#64748b');
-    px(c, x - 20, y - 8, 40, 3, '#cbd5e1');
-    px(c, x - 17, y - 4, 34, 12, '#3b2416');
-    const sw = Math.round(Math.sin(timeSec * 2.5 + x) * 1);
-    px(c, x - 15, y - 10, 30, 12, '#15803d');
-    px(c, x - 12, y - 13, 24, 9, '#22c55e');
-    px(c, x - 10 + sw, y - 12, 4, 4, '#f43f5e');
-    px(c, x - 1 + sw, y - 15, 5, 4, '#facc15');
-    px(c, x + 8 + sw, y - 11, 4, 4, '#c084fc');
-    px(c, x - 4 + sw, y - 7, 4, 3, '#38bdf8');
+    const sw = Math.round(Math.sin(timeSec * 2.4 + x * 0.05) * 1);
+    // Ground shadow + stepped carved-stone base
+    px(c, x - 25, y + 10, 50, 7, 'rgba(0, 0, 0, 0.36)');
+    px(c, x - 24, y + 6, 48, 8, '#0f172a');
+    px(c, x - 23, y + 7, 46, 5, '#475569');
+    px(c, x - 23, y + 7, 46, 1, '#94a3b8');
+    // Main stone masonry basin
+    px(c, x - 22, y - 9, 44, 18, '#0f172a');
+    px(c, x - 20, y - 7, 40, 14, '#64748b');
+    // Recessed carved stone front panel + corner pilasters
+    px(c, x - 16, y - 1, 32, 7, '#475569');
+    px(c, x - 15, y, 30, 5, '#526072');
+    px(c, x - 15, y, 30, 1, '#334155');
+    px(c, x - 15, y + 4, 30, 1, '#94a3b8');
+    px(c, x - 20, y - 3, 3, 10, '#94a3b8');
+    px(c, x + 17, y - 3, 3, 10, '#334155');
+    px(c, x - 1, y - 1, 2, 7, '#334155');
+    // Wide beveled top rim
+    px(c, x - 23, y - 10, 46, 6, '#1e293b');
+    px(c, x - 22, y - 9, 44, 4, '#cbd5e1');
+    px(c, x - 22, y - 9, 44, 1, '#f1f5f9');
+    px(c, x - 22, y - 6, 44, 1, '#64748b');
+    // Dark soil bed + pebble specks
+    px(c, x - 18, y - 7, 36, 5, '#27170e');
+    px(c, x - 17, y - 6, 34, 3, '#3b2416');
+    px(c, x - 12, y - 5, 3, 1, '#5c3a1a');
+    px(c, x + 6, y - 4, 3, 1, '#5c3a1a');
+    // Layered leafy foliage mounds
+    px(c, x - 17, y - 12, 34, 9, '#052e16');
+    px(c, x - 16, y - 13, 13, 8, '#14532d');
+    px(c, x - 6, y - 16, 14, 11, '#15803d');
+    px(c, x + 5, y - 13, 12, 8, '#14532d');
+    px(c, x - 14, y - 12, 9, 5, '#16a34a');
+    px(c, x - 4, y - 15, 10, 6, '#22c55e');
+    px(c, x + 6, y - 12, 8, 5, '#16a34a');
+    px(c, x - 2, y - 15, 5, 2, '#4ade80');
+    // Trailing ivy vines draping over the front rim
+    px(c, x - 14, y - 5, 3, 6, '#15803d');
+    px(c, x - 13, y - 3, 2, 3, '#22c55e');
+    px(c, x + 12, y - 5, 3, 5, '#15803d');
+    px(c, x + 13, y - 3, 2, 2, '#4ade80');
+    // Detailed multi-tone flower clusters (rose, marigold, lavender, bluebell)
+    px(c, x - 13 + sw, y - 14, 5, 5, '#be123c');
+    px(c, x - 12 + sw, y - 13, 3, 3, '#fb7185');
+    px(c, x - 11 + sw, y - 12, 1, 1, '#ffe4e6');
+    px(c, x - 2 + sw, y - 18, 6, 5, '#ca8a04');
+    px(c, x - 1 + sw, y - 17, 4, 3, '#facc15');
+    px(c, x + sw, y - 16, 2, 1, '#fef9c3');
+    px(c, x + 8 + sw, y - 14, 5, 5, '#7e22ce');
+    px(c, x + 9 + sw, y - 13, 3, 3, '#c084fc');
+    px(c, x + 10 + sw, y - 12, 1, 1, '#f3e8ff');
+    px(c, x - 6 + sw, y - 10, 4, 3, '#0284c7');
+    px(c, x - 5 + sw, y - 9, 2, 1, '#bae6fd');
+    px(c, x + 3 + sw, y - 10, 4, 3, '#e11d48');
+    px(c, x + 4 + sw, y - 9, 2, 1, '#fecdd3');
   } else if (prop.kind === 'hedge') {
-    px(c, x - 32, y + 7, 64, 7, 'rgba(0, 0, 0, 0.32)');
-    px(c, x - 30, y - 12, 60, 22, '#052e16');
-    px(c, x - 28, y - 10, 56, 18, '#14532d');
-    px(c, x - 26, y - 10, 52, 8, '#166534');
-    px(c, x - 22, y - 9, 44, 4, '#22c55e');
-    px(c, x - 16, y - 6, 3, 3, '#fef9c3');
-    px(c, x + 2, y - 8, 3, 3, '#f472b6');
-    px(c, x + 18, y - 5, 3, 3, '#fef9c3');
+    const sw = Math.round(Math.sin(timeSec * 2.0 + x * 0.07) * 1);
+    // Ground shadow + low cut-stone garden curb
+    px(c, x - 33, y + 7, 66, 7, 'rgba(0, 0, 0, 0.34)');
+    px(c, x - 31, y + 3, 62, 7, '#0f172a');
+    px(c, x - 30, y + 4, 60, 5, '#475569');
+    px(c, x - 30, y + 4, 60, 1, '#94a3b8');
+    px(c, x - 16, y + 4, 1, 5, '#1e293b');
+    px(c, x, y + 4, 1, 5, '#1e293b');
+    px(c, x + 16, y + 4, 1, 5, '#1e293b');
+    // Rounded sculpted boxwood silhouette (3 overlapping organic mounds)
+    px(c, x - 30, y - 11, 60, 17, '#052e16');
+    px(c, x - 26, y - 14, 52, 6, '#052e16');
+    px(c, x - 28, y - 9, 56, 14, '#064e3b');
+    px(c, x - 27, y - 11, 54, 12, '#14532d');
+    // Three distinct domed foliage clusters
+    px(c, x - 26, y - 12, 18, 11, '#15803d');
+    px(c, x - 10, y - 14, 20, 13, '#15803d');
+    px(c, x + 8, y - 12, 18, 11, '#15803d');
+    // Mid-tone leaf texture puffs
+    px(c, x - 24, y - 11, 13, 6, '#16a34a');
+    px(c, x - 8, y - 13, 15, 7, '#16a34a');
+    px(c, x + 10, y - 11, 13, 6, '#16a34a');
+    // Sunlit top-left leaf highlights
+    px(c, x - 22, y - 11, 8, 3, '#22c55e');
+    px(c, x - 6, y - 13, 10, 3, '#22c55e');
+    px(c, x + 11, y - 11, 8, 3, '#22c55e');
+    px(c, x - 20, y - 11, 4, 1, '#4ade80');
+    px(c, x - 4, y - 13, 5, 1, '#4ade80');
+    px(c, x + 13, y - 11, 4, 1, '#4ade80');
+    // Deep recessed leaf shadow pockets & twig peeks for depth
+    px(c, x - 12, y - 5, 4, 4, '#052e16');
+    px(c, x + 6, y - 4, 4, 4, '#052e16');
+    px(c, x - 22, y - 2, 5, 3, '#052e16');
+    px(c, x + 17, y - 2, 5, 3, '#052e16');
+    px(c, x - 19, y + 2, 3, 2, '#3b2416');
+    px(c, x + 14, y + 2, 3, 2, '#3b2416');
+    // Tiny blossoms & buds tucked into the hedge
+    px(c, x - 20 + sw, y - 8, 3, 3, '#f472b6');
+    px(c, x - 19 + sw, y - 7, 1, 1, '#fce7f3');
+    px(c, x - 3 + sw, y - 10, 3, 3, '#fde047');
+    px(c, x - 2 + sw, y - 9, 1, 1, '#fef9c3');
+    px(c, x + 14 + sw, y - 8, 3, 3, '#f472b6');
+    px(c, x + 15 + sw, y - 7, 1, 1, '#fce7f3');
+    px(c, x + 4 + sw, y - 5, 2, 2, '#fef9c3');
+    px(c, x - 13 + sw, y - 4, 2, 2, '#fef9c3');
   } else if (prop.kind === 'crates') {
     px(c, x - 24, y + 10, 48, 8, 'rgba(0, 0, 0, 0.35)');
     px(c, x - 22, y - 14, 24, 24, '#29170a');

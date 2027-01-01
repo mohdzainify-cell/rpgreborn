@@ -1,3 +1,4 @@
+import { drawLanternLight } from './worldRender/lighting.js';
 import { drawModular25DShop } from './shops/index.js';
 import { ITEM_DEFS, WORLD_BORDER, WORLD_H, WORLD_W } from './gameData.js';
 
@@ -509,13 +510,20 @@ export function drawQuestMaster(c, qm, isNear, timeSec) {
   px(c, bx - 8, y + 18, 4, 2, '#ef4444');
   px(c, bx - 3, y + 21, 3, 6, '#fde68a');
 
-  c.fillStyle = 'rgba(250, 204, 21, 0.24)';
-  c.beginPath();
-  c.arc(bx + bw + 2, by + 8, 18 + Math.sin(timeSec * 6) * 2, 0, Math.PI * 2);
-  c.fill();
+  // Hanging iron lantern with non-circular scattered volumetric light
+  px(c, bx + bw - 1, by - 1, 6, 2, '#1e293b');
   px(c, bx + bw, by, 4, 2, '#334155');
-  px(c, bx + bw - 1, by + 2, 6, 6, '#facc15');
-  px(c, bx + bw + 1, by + 4, 2, 2, '#fef9c3');
+  px(c, bx + bw - 2, by + 2, 8, 7, '#0f172a');
+  px(c, bx + bw - 1, by + 3, 6, 5, '#f59e0b');
+  px(c, bx + bw, by + 4, 4, 3, '#fde047');
+  px(c, bx + bw + 1, by + 4, 2, 2, '#fffbeb');
+  drawLanternLight(c, bx + bw + 2, by + 5, y + 38, '#f59e0b', {
+    intensity: 0.36,
+    coreColor: '#fef9c3',
+    spread: 44,
+    timeSec,
+    seed: x * 0.13 + y * 0.07,
+  });
 
   const nx = x + 64;
   const ny = y + 20;
