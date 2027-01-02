@@ -1253,6 +1253,48 @@ function ensureOwnedGearEquippedLocally() {
   if (!hasW && !hasA && player.inventory.length === 0) swapStarterGearLocally(activeClass.id, activeClass.id);
 }
 
+function getLastPosKey(username) {
+  const u = String(username || profile?.username || '').trim().toLowerCase();
+  return u ? `rpgreborn_last_pos_${u}` : '';
+}
+function persistLastPosition(overridePos = null) {
+  const key = getLastPosKey();
+  if (!key) return;
+  if (!overridePos && (isDead || isDying || inActiveDuel)) return;
+  const px = overridePos ? Number(overridePos.x) : Number(player.x);
+  const py = overridePos ? Number(overridePos.y) : Number(player.y);
+  if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+  try {
+    localStorage.setItem(key, JSON.stringify({ x: Math.round(px), y: Math.round(py), savedAt: Date.now() }));
+  } catch {}
+}
+function clearLastPosition(username) {
+  const key = getLastPosKey(username);
+  if (!key) return;
+  try { localStorage.removeItem(key); } catch {}
+}
+function loadLastPosition(username) {
+  const key = getLastPosKey(username);
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const px = Number(parsed?.x);
+    const py = Number(parsed?.y);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+    if (typeof isPointInArena === 'function' && isPointInArena(px + 16, py + 20, 8)) {
+      return { x: DUEL_BOX.x + DUEL_BOX.w + 18, y: DUEL_BOX.y + 30 };
+    }
+    return { x: px, y: py };
+  } catch {
+    return null;
+  }
+}
+window.addEventListener('beforeunload', () => persistLastPosition());
+window.addEventListener('pagehide', () => persistLastPosition());
+document.addEventListener('visibilitychange', () => { if (document.hidden) persistLastPosition(); });
+setInterval(() => persistLastPosition(), 1500);
 function saveProgressToProfile() {
   if (!profile) return;
   syncLocalUnlockedGear();
@@ -1684,7 +1726,9 @@ function switchToServer(sId, sName) {
   try { sessionStorage.setItem(SERVER_SWITCH_CD_KEY, String(serverSwitchCooldownUntil)); } catch {}
   selectedServerId = sId; currentServerName = sName;
   setServerMenuOpen(false); clearTransientCombatState();
-  player.x = SPAWN_POS.x; player.y = SPAWN_POS.y; player.vx = 0; player.vy = 0; player.walkPhase = 0;
+  const savedPos = loadLastPosition(acct.username);
+  player.x = savedPos ? savedPos.x : SPAWN_POS.x;
+  player.y = savedPos ? savedPos.y : SPAWN_POS.y; player.vx = 0; player.vy = 0; player.walkPhase = 0;
   input.up = false; input.down = false; input.left = false; input.right = false; input.attack = false; input.block = false;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
   remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); arenaBorder = null;
@@ -2421,6 +2465,7 @@ respawnBtn.addEventListener('click', () => {
   sendWs({ type: 'respawn' }); ensureOwnedGearEquippedLocally(); sendWs({ type: 'change_class', classId: activeClass.id, initialPick: true });
   saveProgressToProfile(); syncMaxHpFromArmor(false); player.hp = player.maxHp;
   updateHpUI(); updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI(); refreshCursorState(); publishPlayerState(true); updateLobbyStatus();
+  persistLastPosition(SPAWN_POS);
   spawnPopup(player.x + 16, player.y - 38, 'RESPAWNED IN TOWN', '#38bdf8');
 });
 
@@ -2510,6 +2555,7 @@ function startPlayerDeath(killerId, killerName) {
   player.inventory = keptInventory; player.equipped = { weapon: keptIds.has(player.equipped.weapon) ? player.equipped.weapon : null, armor: keptIds.has(player.equipped.armor) ? player.equipped.armor : null }; player.hotbar = player.hotbar.map((uid) => (uid && keptIds.has(uid) ? uid : null));
   saveProgressToProfile(); updateHpUI(); updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); syncHudClassInfo(); renderHotbarUI(); renderQuestTrackerUI();
   pendingDeathSummary = { killerText: isPlayerKill ? `Slain by ${displayKiller}` : `Defeated by ${displayKiller}`, lossText: `Kept 75% XP (LVL ${keptProg.level}), ${keptCoins} coins & gear · Dropped ${droppedCoinsCount} coins & potions` };
+  clearLastPosition();
   sendWs({ type: 'died', killerId: isPlayerKill ? killerId : '', victimName: profile?.username || 'Player' }); publishPlayerState(true); refreshCursorState(); updateLobbyStatus();
 }
 
