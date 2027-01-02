@@ -353,6 +353,33 @@ const SAFE_TOWN_PROPS = [
   treeSpots.forEach(([tx, ty, kind], idx) => {
     addProp(`town_tree_${idx}`, kind, tx, ty, 36, 44, { collider: { x: tx + 10, y: ty + 26, w: 16, h: 16 } });
   });
+
+  // Section 3 isolated grass-area groupings (noCollider: true ? preserves open walking space)
+  addProp('lawn_ne_bench', 'wood_stool_bench', 7222, 4618, 36, 16, { noCollider: true });
+  addProp('lawn_ne_bush', 'garden_bush', 7264, 4616, 14, 12, { noCollider: true, berry: '#facc15' });
+  addProp('lawn_ne_rocks', 'mossy_rock_cluster', 7488, 4612, 22, 14, { noCollider: true });
+  addProp('lawn_ne_flowers', 'wildflower_patch', 7516, 4620, 20, 14, { noCollider: true, c1: '#f8fafc', c2: '#38bdf8' });
+  addProp('lawn_ne_tree', 'young_tree', 7544, 4592, 26, 36, { noCollider: true });
+  addProp('lawn_se_bench', 'wood_stool_bench', 7236, 5368, 36, 16, { noCollider: true });
+  addProp('lawn_se_flowers', 'wildflower_patch', 7280, 5372, 20, 14, { noCollider: true, c1: '#fb7185', c2: '#facc15' });
+  addProp('lawn_se_rocks', 'mossy_rock_cluster', 7546, 5366, 22, 14, { noCollider: true });
+  addProp('lawn_se_bush', 'garden_bush', 7574, 5364, 14, 12, { noCollider: true, berry: '#fb7185' });
+  addProp('lawn_se_tree', 'young_tree', 7602, 5346, 26, 36, { noCollider: true });
+  addProp('lawn_nw_tree', 'young_tree', 6048, 4588, 26, 36, { noCollider: true });
+  addProp('lawn_nw_rocks', 'mossy_rock_cluster', 6084, 4618, 22, 14, { noCollider: true });
+  addProp('lawn_nw_flowers', 'wildflower_patch', 6054, 4634, 20, 14, { noCollider: true, c1: '#c084fc', c2: '#facc15' });
+  addProp('lawn_sw_tree', 'young_tree', 6048, 5344, 26, 36, { noCollider: true });
+  addProp('lawn_sw_bush', 'garden_bush', 6084, 5368, 14, 12, { noCollider: true, berry: '#38bdf8' });
+  addProp('lawn_sw_flowers', 'wildflower_patch', 6056, 5386, 20, 14, { noCollider: true, c1: '#f8fafc', c2: '#facc15' });
+  addProp('lawn_e_rocks', 'mossy_rock_cluster', 7934, 4886, 22, 14, { noCollider: true });
+  addProp('lawn_e_flowers', 'wildflower_patch', 7938, 5138, 20, 14, { noCollider: true, c1: '#facc15', c2: '#fb7185' });
+
+  // Section 4 isolated central intersection corner lanterns (noCollider: true)
+  const interY = Math.round(sz.y + sz.h / 2);
+  addProp('inter_lantern_nw', 'small_corner_lantern', rx - 38, interY - 38, 12, 24, { noCollider: true });
+  addProp('inter_lantern_ne', 'small_corner_lantern', rx + 26, interY - 38, 12, 24, { noCollider: true });
+  addProp('inter_lantern_sw', 'small_corner_lantern', rx - 38, interY + 18, 12, 24, { noCollider: true });
+  addProp('inter_lantern_se', 'small_corner_lantern', rx + 26, interY + 18, 12, 24, { noCollider: true });
 })();
 export function getSafeTownColliders() {
   return [
@@ -1064,28 +1091,38 @@ function drawSafeTownOuterDetails(c, minX, minY, maxX, maxY, timeSec) {
   drawCobblePathH(DUEL_BOX.x + DUEL_BOX.w, PX0, roadY, 24);
   drawCobbleArea(roadX - 23, roadY - 19, 46, 38);
 
-  // Improved flush circular compass medallion at (roadX, roadY)
-  if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= maxY + 48) {
+  // Detailed embedded stone compass medallion at (roadX, roadY)
+if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= maxY + 48) {
     c.save();
-    c.beginPath(); c.arc(roadX, roadY, 27, 0, Math.PI * 2); c.fillStyle = '#44403c'; c.fill();
-    c.beginPath(); c.arc(roadX, roadY, 24, 0, Math.PI * 2); c.fillStyle = '#78716c'; c.fill();
-    c.beginPath(); c.arc(roadX, roadY, 21.5, 0, Math.PI * 2); c.strokeStyle = '#a1823c'; c.lineWidth = 1.2; c.stroke();
-    c.beginPath(); c.arc(roadX, roadY, 15, 0, Math.PI * 2); c.fillStyle = '#57534e'; c.fill();
+    c.beginPath(); c.arc(roadX, roadY, 28, 0, Math.PI * 2); c.fillStyle = '#3f3b36'; c.fill();
+    c.beginPath(); c.arc(roadX, roadY, 25, 0, Math.PI * 2); c.fillStyle = '#78716c'; c.fill();
+    c.strokeStyle = 'rgba(41, 37, 36, 0.45)'; c.lineWidth = 1;
+    for (let a = 0; a < 8; a += 1) {
+      const ang = (a * Math.PI) / 4;
+      c.beginPath();
+      c.moveTo(roadX + Math.cos(ang) * 16, roadY + Math.sin(ang) * 16);
+      c.lineTo(roadX + Math.cos(ang) * 25, roadY + Math.sin(ang) * 25);
+      c.stroke();
+    }
+    c.beginPath(); c.arc(roadX, roadY, 22, 0, Math.PI * 2); c.strokeStyle = '#a1823c'; c.lineWidth = 1.2; c.stroke();
+    c.beginPath(); c.arc(roadX, roadY, 16, 0, Math.PI * 2); c.fillStyle = '#57534e'; c.fill();
+    c.strokeStyle = '#3f3b36'; c.lineWidth = 1; c.stroke();
     for (let i = 0; i < 4; i += 1) {
       const ang = (i * Math.PI) / 2 + Math.PI / 4;
-      c.beginPath(); c.moveTo(roadX + Math.cos(ang) * 11, roadY + Math.sin(ang) * 11);
-      c.lineTo(roadX + Math.cos(ang + 0.38) * 4, roadY + Math.sin(ang + 0.38) * 4);
-      c.lineTo(roadX + Math.cos(ang - 0.38) * 4, roadY + Math.sin(ang - 0.38) * 4);
+      c.beginPath(); c.moveTo(roadX + Math.cos(ang) * 12, roadY + Math.sin(ang) * 12);
+      c.lineTo(roadX + Math.cos(ang + 0.36) * 4, roadY + Math.sin(ang + 0.36) * 4);
+      c.lineTo(roadX + Math.cos(ang - 0.36) * 4, roadY + Math.sin(ang - 0.36) * 4);
       c.closePath(); c.fillStyle = '#334155'; c.fill();
     }
     for (let i = 0; i < 4; i += 1) {
       const ang = (i * Math.PI) / 2;
-      c.beginPath(); c.moveTo(roadX + Math.cos(ang) * 14, roadY + Math.sin(ang) * 14);
-      c.lineTo(roadX + Math.cos(ang + 0.34) * 4.5, roadY + Math.sin(ang + 0.34) * 4.5);
-      c.lineTo(roadX + Math.cos(ang - 0.34) * 4.5, roadY + Math.sin(ang - 0.34) * 4.5);
+      c.beginPath(); c.moveTo(roadX + Math.cos(ang) * 15, roadY + Math.sin(ang) * 15);
+      c.lineTo(roadX + Math.cos(ang + 0.32) * 4.5, roadY + Math.sin(ang + 0.32) * 4.5);
+      c.lineTo(roadX + Math.cos(ang - 0.32) * 4.5, roadY + Math.sin(ang - 0.32) * 4.5);
       c.closePath(); c.fillStyle = '#b59449'; c.fill();
     }
-    c.beginPath(); c.arc(roadX, roadY, 2.6, 0, Math.PI * 2); c.fillStyle = '#d4b464'; c.fill();
+    c.beginPath(); c.arc(roadX, roadY, 3.4, 0, Math.PI * 2); c.fillStyle = '#334155'; c.fill();
+    c.beginPath(); c.arc(roadX, roadY, 2.0, 0, Math.PI * 2); c.fillStyle = '#d4b464'; c.fill();
     c.restore();
   }
 
