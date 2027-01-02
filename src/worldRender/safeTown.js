@@ -1270,6 +1270,64 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
       px(c, db.x - 4, db.y - 4, db.w + 8, 1, '#a8a29e');
     }
   }
+  // --- HOUSE-TO-ROAD WEATHERED STONE PATHWAYS ---
+  {
+    const drawWeatheredStonePath = (rx0, ry0, rw, rh) => {
+      if (rx0 + rw < minX - 24 || rx0 > maxX + 24 || ry0 + rh < minY - 24 || ry0 > maxY + 24) return;
+      // 1. Warm sandy dirt bed with stepped organic border
+      px(c, rx0 - 5, ry0 - 4, rw + 10, rh + 8, '#b58b52');
+      px(c, rx0 - 3, ry0 - 2, rw + 6, rh + 4, '#c79e65');
+      // Subtle dirt specks along the sandy fringe
+      for (let dy = ry0 - 4; dy < ry0 + rh + 4; dy += 8) {
+        for (let dx = rx0 - 4; dx < rx0 + rw + 4; dx += 10) {
+          const h = hash2D(dx * 0.37, dy * 0.53);
+          if (h > 0.78) px(c, dx, dy, 2, 2, '#9a713c');
+          else if (h < 0.14) px(c, dx + 2, dy + 1, 2, 1, '#d6b07a');
+        }
+      }
+      // 2. Staggered weathered stone pavers with occasional missing-stone dirt gaps
+      const tileW = 12;
+      const tileH = 10;
+      const cols = ['#8c857b', '#7d766d', '#999287', '#716a61'];
+      const rowStart = Math.floor(ry0 / tileH) * tileH;
+      for (let sy = rowStart; sy < ry0 + rh; sy += tileH) {
+        const rowIdx = Math.round(sy / tileH);
+        const stagger = (rowIdx & 1) ? 6 : 0;
+        const colStart = Math.floor((rx0 - stagger) / tileW) * tileW + stagger;
+        for (let sx = colStart; sx < rx0 + rw; sx += tileW) {
+          if (sx + tileW < rx0 + 1 || sx > rx0 + rw - 1) continue;
+          const h1 = hash2D(sx * 0.19 + 3.1, sy * 0.23 + 7.7);
+          const nearEdge =
+            sx <= rx0 + 5 || sx + tileW >= rx0 + rw - 5 ||
+            sy <= ry0 + 4 || sy + tileH >= ry0 + rh - 4;
+          // Organic stepped outer edges + occasional missing interior stone showing sandy dirt
+          if (nearEdge && h1 < 0.24) continue;
+          if (!nearEdge && h1 > 0.935) continue;
+          const base = cols[Math.floor(h1 * cols.length) % cols.length];
+          // Dark mortar & 2.5D bottom shadow
+          px(c, sx, sy, tileW, tileH, '#3f3731');
+          // Stone body
+          px(c, sx + 1, sy + 1, tileW - 2, tileH - 3, base);
+          // Top bevel highlight
+          px(c, sx + 1, sy + 1, tileW - 2, 2, 'rgba(255, 250, 240, 0.20)');
+          // Bottom shade lip
+          px(c, sx + 1, sy + tileH - 3, tileW - 2, 1, 'rgba(0, 0, 0, 0.22)');
+        }
+      }
+    };
+
+    const mainRoadLeft = roadX - 28;
+    // North houses (house_nw_1: 6712,4596; house_nw_2: 6848,4596) -> doorway spurs + east lane to main road
+    drawWeatheredStonePath(6754, 4664, 28, 28);
+    drawWeatheredStonePath(6890, 4664, 28, 28);
+    drawWeatheredStonePath(6754, 4684, Math.max(40, mainRoadLeft - 6754), 30);
+
+    // South houses (house_sw_1: 6712,5320; house_sw_2: 6848,5320) -> doorway spurs + east lane to main road
+    drawWeatheredStonePath(6754, 5388, 28, 26);
+    drawWeatheredStonePath(6890, 5388, 28, 26);
+    drawWeatheredStonePath(6754, 5402, Math.max(40, mainRoadLeft - 6754), 30);
+  }
+  // --- END HOUSE-TO-ROAD PATHWAYS ---
   // --- PART B: DISTINCT 2.5D GARDENS, FENCES, VEGETABLE PATCHES & FLAGSTONE PATHS ---
   // NW House 1: partial 2.5D fence, flagstone door walkway, 2 raised flower beds
   drawDetailedFenceH(c, 6704, 6754, 4694, minX, minY, maxX, maxY);
