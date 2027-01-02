@@ -354,15 +354,7 @@ const SAFE_TOWN_PROPS = [
   addProp('col_small_pillar_e', 'small_stone_pillar', acx + 74, 4628, 14, 24, { noCollider: true });
   addProp('col_s_banner_red', 'tournament_banner', acx - 46, 5318, 14, 34, { noCollider: true, color: '#b91c1c', trim: '#ca8a04' });
   addProp('col_s_banner_blue', 'tournament_banner', acx + 32, 5318, 14, 34, { noCollider: true, color: '#1d4ed8', trim: '#ca8a04' });
-  // --- PART D: DUEL BOX TOURNAMENT AREA (unobstructed) ---
-  addProp('duel_pillar_n', 'stone_pillar', 6822, 4916, 16, 30);
-  addProp('duel_pillar_s', 'stone_pillar', 6822, 5056, 16, 30);
-  addProp('duel_lamp_n', 'iron_lamp', 6846, 4918, 12, 32, { collider: { x: 6848, y: 4940, w: 8, h: 10 } });
-  addProp('duel_lamp_s', 'iron_lamp', 6846, 5054, 12, 32, { collider: { x: 6848, y: 5076, w: 8, h: 10 } });
-  addProp('duel_info_board', 'tourney_board', 6870, 4914, 36, 32);
-  addProp('duel_banner', 'tournament_banner', 6914, 4916, 14, 34, { color: '#b91c1c', trim: '#ca8a04' });
-  addProp('duel_wait_bench', 'wood_stool_bench', 6870, 5074, 36, 16, { noCollider: true });
-
+  // --- PART D: DUEL BOX TOURNAMENT AREA (clean ? platform & Duel Box only) ---
   // --- PART E: CENTRAL NORTH-SOUTH ROAD (non-uniform lamps & monuments) ---
   addProp('road_lamp_nw', 'iron_lamp', rx - 40, 4648, 12, 32, { collider: { x: rx - 38, y: 4670, w: 8, h: 10 } });
   addProp('road_lamp_ne', 'iron_lamp', rx + 28, 4792, 12, 32, { collider: { x: rx + 30, y: 4814, w: 8, h: 10 } });
@@ -1202,14 +1194,32 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
   // --- PART D: DUEL BOX PAVED STONE PLATFORM ---
   {
     const fx = 6696, fy = 4920, fw = 224, fh = 160;
-    if (fx + fw >= minX - 20 && fx <= maxX + 20 && fy + fh >= minY - 20 && fy <= maxY + 20) {
-      px(c, fx - 1, fy - 1, fw + 2, fh + 2, '#57534e');
-      px(c, fx, fy, fw, fh, '#706a60');
-      px(c, fx + 2, fy + 2, fw - 4, fh - 4, '#a1823c');
-      drawCobbleArea(fx + 3, fy + 3, fw - 6, fh - 6);
+    if (fx + fw >= minX - 24 && fx <= maxX + 24 && fy + fh >= minY - 24 && fy <= maxY + 24) {
+      // Ground drop shadow (2.5D lift)
+      px(c, fx - 3, fy + 3, fw + 8, fh + 5, 'rgba(0, 0, 0, 0.30)');
+      // Outer dark stone curb & beveled coping rim
+      px(c, fx - 2, fy - 2, fw + 4, fh + 4, '#292524');
+      px(c, fx, fy, fw, fh, '#57534e');
+      px(c, fx + 1, fy + 1, fw - 2, 2, '#a8a29e');
+      px(c, fx + 1, fy + fh - 3, fw - 2, 2, '#3f3b36');
+      // Muted-gold inner inlay border
+      px(c, fx + 4, fy + 4, fw - 8, fh - 8, '#a1823c');
+      // Cobblestone interior
+      drawCobbleArea(fx + 5, fy + 5, fw - 10, fh - 10);
+      // Subtle carved corner coping blocks
+      for (const [cx0, cy0] of [[fx, fy], [fx + fw - 10, fy], [fx, fy + fh - 10], [fx + fw - 10, fy + fh - 10]]) {
+        px(c, cx0, cy0, 10, 10, '#44403c');
+        px(c, cx0 + 1, cy0 + 1, 8, 8, '#78716c');
+        px(c, cx0 + 1, cy0 + 1, 8, 2, '#a8a29e');
+        px(c, cx0 + 3, cy0 + 3, 4, 4, '#a1823c');
+      }
+      // Recessed dark-stone frame seating the Duel Box cleanly into the platform
+      const db = DUEL_BOX;
+      px(c, db.x - 5, db.y - 5, db.w + 10, db.h + 10, '#3f3b36');
+      px(c, db.x - 3, db.y - 3, db.w + 6, db.h + 6, '#292524');
+      px(c, db.x - 4, db.y - 4, db.w + 8, 1, '#a8a29e');
     }
   }
-
   // --- PART B: DISTINCT 2.5D GARDENS, FENCES, VEGETABLE PATCHES & FLAGSTONE PATHS ---
   // NW House 1: partial 2.5D fence, flagstone door walkway, 2 raised flower beds
   drawDetailedFenceH(c, 6704, 6754, 4694, minX, minY, maxX, maxY);
