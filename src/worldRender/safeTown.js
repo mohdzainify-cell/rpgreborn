@@ -1195,44 +1195,37 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
   {
     const fx = 6696, fy = 4920, fw = 224, fh = 160;
     if (fx + fw >= minX - 40 && fx <= maxX + 40 && fy + fh >= minY - 40 && fy <= maxY + 40) {
-      // 1. Fill the curved grass gap between the Colosseum outer wall and the platform
+      // 1. Unified platform + curved Colosseum connector (no overlapping left seam)
       c.save();
       c.beginPath();
-      c.rect(fx - 28, fy - 2, 34, fh + 4);
+      c.rect(fx - 28, fy - 4, fw + 34, fh + 12);
       c.arc(acx, acy, ARENA_CIRCLE.outerRadius - 2, 0, Math.PI * 2, true);
       c.clip('evenodd');
-      px(c, fx - 26, fy - 2, 30, fh + 4, '#292524');
-      px(c, fx - 24, fy, 28, fh, '#57534e');
-      drawCobbleArea(fx - 24, fy + 4, 28, fh - 8);
-      px(c, fx - 24, fy + 1, 28, 2, '#a8a29e');
-      px(c, fx - 24, fy + fh - 3, 28, 2, '#3f3b36');
-      c.restore();
-
-      // 2. Ground drop shadow (2.5D lift)
-      px(c, fx - 3, fy + 3, fw + 8, fh + 5, 'rgba(0, 0, 0, 0.30)');
-      // Outer dark stone curb & beveled coping rim
-      px(c, fx - 2, fy - 2, fw + 4, fh + 4, '#292524');
-      px(c, fx, fy, fw, fh, '#57534e');
-      px(c, fx + 1, fy + 1, fw - 2, 2, '#a8a29e');
-      px(c, fx + 1, fy + fh - 3, fw - 2, 2, '#3f3b36');
-      // Muted-gold inner inlay border
-      px(c, fx + 4, fy + 4, fw - 8, fh - 8, '#a1823c');
-      // Cobblestone interior
-      drawCobbleArea(fx + 5, fy + 5, fw - 10, fh - 10);
-      // Subtle carved corner coping blocks
-      for (const [cx0, cy0] of [[fx, fy], [fx + fw - 10, fy], [fx, fy + fh - 10], [fx + fw - 10, fy + fh - 10]]) {
+      // Ground drop shadow (2.5D lift)
+      px(c, fx - 24, fy + 3, fw + 29, fh + 5, 'rgba(0, 0, 0, 0.30)');
+      // Outer dark stone curb & beveled coping rim (open on left curve, framed top/bottom/right)
+      px(c, fx - 26, fy - 2, fw + 28, fh + 4, '#292524');
+      px(c, fx - 24, fy, fw + 24, fh, '#57534e');
+      px(c, fx - 24, fy + 1, fw + 23, 2, '#a8a29e');
+      px(c, fx - 24, fy + fh - 3, fw + 23, 2, '#3f3b36');
+      // Muted-gold inner inlay border (top, bottom, right only ? no overlapping vertical line on left)
+      px(c, fx - 24, fy + 4, fw + 20, fh - 8, '#a1823c');
+      // Continuous cobblestone interior from Colosseum edge to right curb
+      drawCobbleArea(fx - 24, fy + 5, fw + 19, fh - 10);
+      // Right-side carved corner coping blocks only
+      for (const [cx0, cy0] of [[fx + fw - 10, fy], [fx + fw - 10, fy + fh - 10]]) {
         px(c, cx0, cy0, 10, 10, '#44403c');
         px(c, cx0 + 1, cy0 + 1, 8, 8, '#78716c');
         px(c, cx0 + 1, cy0 + 1, 8, 2, '#a8a29e');
         px(c, cx0 + 3, cy0 + 3, 4, 4, '#a1823c');
       }
+      c.restore();
 
-      // 3. 2.5D Stone Steps leading up from the East road onto the platform
+      // 2. 2.5D Stone Steps leading up from the East road onto the platform
       const stX = fx + fw - 3;
       const stY = 4972;
       const stH = 56;
       px(c, stX + 2, stY + 2, 22, stH + 2, 'rgba(0, 0, 0, 0.26)');
-      // 3 descending stone treads (left = highest, right = lowest)
       px(c, stX, stY + 3, 7, stH - 6, '#3f3b36');
       px(c, stX + 1, stY + 4, 5, stH - 8, '#9c9486');
       px(c, stX + 1, stY + 4, 2, stH - 8, '#c2bab0');
@@ -1242,11 +1235,9 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
       px(c, stX + 14, stY + 5, 6, stH - 10, '#3f3b36');
       px(c, stX + 15, stY + 6, 4, stH - 12, '#706a61');
       px(c, stX + 15, stY + 6, 1, stH - 12, '#94908a');
-      // Step mortar joints
       for (let my = stY + 14; my < stY + stH - 10; my += 14) {
         px(c, stX + 1, my, 18, 1, 'rgba(41, 37, 36, 0.55)');
       }
-      // Top & bottom 2.5D stone cheek walls framing the stairs
       px(c, stX - 1, stY, 21, 5, '#292524');
       px(c, stX, stY + 1, 19, 3, '#78716c');
       px(c, stX, stY + 1, 19, 1, '#a8a29e');
@@ -1254,16 +1245,14 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
       px(c, stX, stY + stH - 4, 19, 3, '#78716c');
       px(c, stX, stY + stH - 4, 19, 1, '#a8a29e');
 
-      // 4. Small swaying Red & Blue tournament flags flanking the 2.5D steps
+      // 3. Small swaying Blue (north) & Red (south) tournament flags flanking the 2.5D steps
       const drawSmallSwayFlag = (px0, py0, baseCol, hiCol, shadeCol, phase) => {
         const w1 = Math.round(Math.sin(timeSec * 5.2 + phase) * 1.4);
         const w2 = Math.round(Math.sin(timeSec * 5.2 + phase - 1.1) * 2.1);
-        // Pole & finial
         px(c, px0, py0 + 1, 4, 3, 'rgba(0,0,0,0.28)');
         px(c, px0, py0 - 20, 2, 22, '#292524');
         px(c, px0 + 1, py0 - 19, 1, 20, '#78716c');
         px(c, px0, py0 - 22, 3, 2, '#d4b464');
-        // 3-segment swaying cloth pennant
         px(c, px0 + 2, py0 - 19, 4, 7, baseCol);
         px(c, px0 + 2, py0 - 19, 4, 2, hiCol);
         px(c, px0 + 6, py0 - 18 + w1, 4, 6, shadeCol);
@@ -1271,10 +1260,10 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
         px(c, px0 + 10, py0 - 17 + w2, 3, 4, baseCol);
         px(c, px0 + 13, py0 - 16 + w2, 2, 2, hiCol);
       };
-      drawSmallSwayFlag(stX + 2, stY + 2, '#dc2626', '#f87171', '#991b1b', 0.0);
-      drawSmallSwayFlag(stX + 2, stY + stH - 2, '#2563eb', '#60a5fa', '#1e40af', 1.8);
+      drawSmallSwayFlag(stX + 2, stY + 2, '#2563eb', '#60a5fa', '#1e40af', 0.0);
+      drawSmallSwayFlag(stX + 2, stY + stH - 2, '#dc2626', '#f87171', '#991b1b', 1.8);
 
-      // 5. Recessed dark-stone frame seating the Duel Box cleanly into the platform
+      // 4. Recessed dark-stone frame seating the Duel Box cleanly into the platform
       const db = DUEL_BOX;
       px(c, db.x - 5, db.y - 5, db.w + 10, db.h + 10, '#3f3b36');
       px(c, db.x - 3, db.y - 3, db.w + 6, db.h + 6, '#292524');

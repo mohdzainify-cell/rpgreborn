@@ -1253,6 +1253,7 @@ function ensureOwnedGearEquippedLocally() {
   if (!hasW && !hasA && player.inventory.length === 0) swapStarterGearLocally(activeClass.id, activeClass.id);
 }
 
+let hasRestoredPosition = false;
 function getLastPosKey(username) {
   const u = String(username || profile?.username || '').trim().toLowerCase();
   return u ? `rpgreborn_last_pos_${u}` : '';
@@ -1260,7 +1261,7 @@ function getLastPosKey(username) {
 function persistLastPosition(overridePos = null) {
   const key = getLastPosKey();
   if (!key) return;
-  if (!overridePos && (isDead || isDying || inActiveDuel)) return;
+  if (!overridePos && (!hasRestoredPosition || isDead || isDying || inActiveDuel)) return;
   const px = overridePos ? Number(overridePos.x) : Number(player.x);
   const py = overridePos ? Number(overridePos.y) : Number(player.y);
   if (!Number.isFinite(px) || !Number.isFinite(py)) return;
@@ -1728,7 +1729,8 @@ function switchToServer(sId, sName) {
   setServerMenuOpen(false); clearTransientCombatState();
   const savedPos = loadLastPosition(acct.username);
   player.x = savedPos ? savedPos.x : SPAWN_POS.x;
-  player.y = savedPos ? savedPos.y : SPAWN_POS.y; player.vx = 0; player.vy = 0; player.walkPhase = 0;
+  player.y = savedPos ? savedPos.y : SPAWN_POS.y;
+  hasRestoredPosition = true; player.vx = 0; player.vy = 0; player.walkPhase = 0;
   input.up = false; input.down = false; input.left = false; input.right = false; input.attack = false; input.block = false;
   spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true;
   remotePlayers.clear(); mobs.clear(); droppedCoins.clear(); droppedItems.clear(); arenaBorder = null;
