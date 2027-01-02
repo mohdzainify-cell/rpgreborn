@@ -1475,30 +1475,119 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
   const y = Math.round(prop.y);
 
     if (prop.kind === 'medieval_house') {
-    const w = prop.w || 118, h = prop.h || 76;
-    px(c, x - 6, y + h - 6, w + 12, 14, 'rgba(0,0,0,0.34)');
-    // Timber-framed plaster walls
-    px(c, x + 4, y + 32, w - 8, h - 32, '#292524');
-    px(c, x + 6, y + 34, w - 12, h - 36, '#e7e0d0');
-    px(c, x + 6, y + h - 10, w - 12, 8, '#64748b');
-    // Dark oak timber beams
-    px(c, x + 6, y + 34, 5, h - 36, '#451a03');
-    px(c, x + w - 11, y + 34, 5, h - 36, '#451a03');
-    px(c, x + Math.round(w / 2) - 2, y + 34, 4, h - 36, '#451a03');
-    // Wooden door & glowing warm windows
-    px(c, x + Math.round(w / 2) - 9, y + h - 24, 18, 22, '#3b2416');
-    px(c, x + Math.round(w / 2) - 7, y + h - 22, 14, 20, '#6b4226');
-    px(c, x + Math.round(w / 2) + 3, y + h - 12, 2, 2, '#facc15');
-    px(c, x + 18, y + 46, 16, 14, '#1e293b');
-    px(c, x + 20, y + 48, 12, 10, '#f59e0b');
-    px(c, x + w - 34, y + 46, 16, 14, '#1e293b');
-    px(c, x + w - 32, y + 48, 12, 10, '#f59e0b');
-    // Pitched shingle roof + stone chimney
-    px(c, x - 2, y + 2, w + 4, 36, '#1c1917');
-    px(c, x, y + 4, w, 32, prop.roof || '#7c2d12');
-    px(c, x + 4, y + 6, w - 8, 6, prop.trim || '#d97706');
-    px(c, x + w - 24, y - 6, 14, 18, '#475569');
-    px(c, x + w - 22, y - 8, 10, 4, '#94a3b8');
+    const w = prop.w || 112, h = prop.h || 72;
+    const isBlueStyle = prop.roof === '#475569';
+    px(c, x - 5, y + h - 4, w + 10, 12, 'rgba(0,0,0,0.34)');
+
+    if (!isBlueStyle) {
+      // === STYLE A: Red-Shingle Two-Story Wood & Cobblestone House ===
+      // 1. Lower cobblestone masonry story
+      const lowY = y + 48, lowH = h - 48;
+      px(c, x + 5, lowY, w - 10, lowH, '#3f3d3b');
+      px(c, x + 7, lowY + 1, w - 14, lowH - 2, '#64625e');
+      for (let sy = lowY + 2; sy < y + h - 3; sy += 5) {
+        const off = ((sy - lowY) % 10 === 0) ? 0 : 4;
+        for (let sx = x + 8 + off; sx < x + w - 12; sx += 9) {
+          px(c, sx, sy, 7, 4, (sx + sy) % 3 === 0 ? '#7c7a74' : '#575551');
+          px(c, sx, sy, 7, 1, '#94918a');
+        }
+      }
+      // Stone front steps
+      px(c, x + w - 42, y + h - 2, 26, 6, '#57534e');
+      px(c, x + w - 40, y + h - 1, 22, 4, '#a8a29e');
+      px(c, x + w - 40, y + h + 1, 22, 1, '#78716c');
+
+      // Arched wooden shuttered window (left) + plank door with ring handle (right)
+      px(c, x + 16, lowY + 5, 16, 15, '#3b2416');
+      px(c, x + 18, lowY + 6, 12, 13, '#8c5a32');
+      px(c, x + 23, lowY + 6, 2, 13, '#3b2416');
+      px(c, x + w - 38, lowY + 3, 18, lowH - 3, '#3b2416');
+      px(c, x + w - 36, lowY + 5, 14, lowH - 5, '#6b3e26');
+      px(c, x + w - 31, lowY + 5, 1, lowH - 5, '#4a2816');
+      px(c, x + w - 26, lowY + 5, 1, lowH - 5, '#4a2816');
+      px(c, x + w - 25, lowY + 13, 3, 3, '#d6d3d1');
+      // Small ceramic jar beside door & climbing green corner vines
+      px(c, x + w - 46, y + h - 9, 6, 8, '#78716c');
+      px(c, x + w - 45, y + h - 8, 4, 6, '#e7e5e4');
+      px(c, x + w - 14, lowY + 2, 5, lowH - 2, '#15803d');
+      px(c, x + w - 13, lowY + 6, 4, 4, '#22c55e');
+      px(c, x + w - 15, lowY + 14, 4, 4, '#4ade80');
+
+      // 2. Upper dark-wood plank story
+      const upY = y + 32, upH = 16;
+      px(c, x + 5, upY, w - 10, upH, '#3b2316');
+      px(c, x + 7, upY + 1, w - 14, upH - 2, '#6b4226');
+      for (let py = upY + 4; py < upY + upH - 1; py += 4) px(c, x + 7, py, w - 14, 1, '#4a2c18');
+      // Vertical corner posts
+      px(c, x + 6, upY, 4, h - 32, '#3b2316');
+      px(c, x + w - 10, upY, 4, h - 32, '#3b2316');
+      // Closed shuttered window (left) + open blue window w/ shutters (right)
+      px(c, x + 16, upY + 3, 14, 10, '#3b2316');
+      px(c, x + 18, upY + 4, 10, 8, '#9a6338');
+      px(c, x + 22, upY + 4, 2, 8, '#3b2316');
+      px(c, x + w - 42, upY + 3, 24, 10, '#3b2316');
+      px(c, x + w - 40, upY + 4, 5, 8, '#9a6338');
+      px(c, x + w - 25, upY + 4, 5, 8, '#9a6338');
+      px(c, x + w - 34, upY + 4, 8, 8, '#38bdf8');
+      px(c, x + w - 31, upY + 4, 2, 8, '#451a03');
+      px(c, x + w - 34, upY + 7, 8, 2, '#451a03');
+
+      // 3. Layered red terracotta shingle roof
+      px(c, x - 2, y + 1, w + 4, 33, '#3b0a0a');
+      for (let row = 0; row < 4; row += 1) {
+        const ry = y + 3 + row * 7;
+        px(c, x, ry, w, 7, row % 2 === 0 ? '#b91c1c' : '#991b1b');
+        px(c, x, ry, w, 2, '#dc2626');
+        px(c, x, ry + 6, w, 1, '#5c1111');
+        const off = (row % 2) * 5;
+        for (let sx = x + 4 + off; sx < x + w - 2; sx += 10) {
+          px(c, sx, ry, 1, 7, '#5c1111');
+        }
+      }
+      px(c, x - 1, y + 2, w + 2, 3, '#ef4444');
+    } else {
+      // === STYLE B: Blue-Shingle Cream Plaster Cottage ===
+      // 1. Cream plaster walls & dark timber framing
+      const wallY = y + 30, wallH = h - 30;
+      px(c, x + 4, wallY, w - 8, wallH, '#3b2416');
+      px(c, x + 6, wallY + 2, w - 12, wallH - 4, '#e7dcc8');
+      px(c, x + 6, y + h - 6, w - 12, 4, '#8c857b');
+      // Timber posts
+      px(c, x + 6, wallY + 2, 4, wallH - 4, '#5c3a1a');
+      px(c, x + 44, wallY + 2, 4, wallH - 4, '#5c3a1a');
+      px(c, x + w - 10, wallY + 2, 4, wallH - 4, '#5c3a1a');
+      // Arched wooden door (left) & hanging iron lantern
+      px(c, x + 15, wallY + 14, 18, wallH - 16, '#3b2416');
+      px(c, x + 17, wallY + 16, 14, wallH - 18, '#784e27');
+      px(c, x + 23, wallY + 16, 2, wallH - 18, '#451a03');
+      px(c, x + 27, wallY + 26, 2, 2, '#facc15');
+      px(c, x + 36, wallY + 12, 5, 8, '#1e293b');
+      px(c, x + 37, wallY + 14, 3, 4, '#f59e0b');
+      // Two arched multi-pane blue windows (right)
+      for (const wx of [x + 56, x + 80]) {
+        px(c, wx, wallY + 12, 16, 18, '#5c3a1a');
+        px(c, wx + 2, wallY + 14, 12, 14, '#2563eb');
+        px(c, wx + 3, wallY + 15, 10, 5, '#60a5fa');
+        px(c, wx + 7, wallY + 14, 2, 14, '#5c3a1a');
+        px(c, wx + 2, wallY + 20, 12, 2, '#5c3a1a');
+      }
+      // 2. Layered cobalt-blue shingle roof with mossy tile accents
+      px(c, x - 2, y + 1, w + 4, 31, '#172554');
+      for (let row = 0; row < 4; row += 1) {
+        const ry = y + 3 + row * 7;
+        px(c, x, ry, w, 7, row % 2 === 0 ? '#1d4ed8' : '#1e40af');
+        px(c, x, ry, w, 2, '#3b82f6');
+        px(c, x, ry + 6, w, 1, '#172554');
+        const off = (row % 2) * 5;
+        for (let sx = x + 4 + off; sx < x + w - 2; sx += 10) {
+          px(c, sx, ry, 1, 7, '#172554');
+        }
+      }
+      // Occasional mossy roof tiles matching reference
+      px(c, x + 24, y + 10, 9, 6, '#15803d');
+      px(c, x + 78, y + 17, 9, 6, '#166534');
+      px(c, x - 1, y + 2, w + 2, 3, '#60a5fa');
+    }
     return;
   }
   if (prop.kind === 'warrior_statue') {
