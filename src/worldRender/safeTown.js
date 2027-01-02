@@ -241,14 +241,61 @@ const SAFE_TOWN_PROPS = [
   const rx = Math.round(sz.x + sz.w / 2); // 7000
   const acx = ARENA_CIRCLE.cx;            // 6390
   const acy = ARENA_CIRCLE.cy;            // 4980
+  const WALKABLE_KINDS = new Set(['wildflower_patch', 'flower_pot', 'watering_can']);
+  const getTightCollider = (kind, x, y, w, h) => {
+    if (WALKABLE_KINDS.has(kind)) return null;
+    switch (kind) {
+      case 'medieval_house':
+        return { x: x + 6, y: y + 36, w: w - 12, h: h - 38 };
+      case 'ticket_booth':
+        return { x: x + 3, y: y + 18, w: w - 6, h: h - 20 };
+      case 'oak_tree':
+      case 'fantasy_tree':
+        return { x: x + 12, y: y + 28, w: 12, h: 14 };
+      case 'young_tree':
+        return { x: x + 9, y: y + 22, w: 8, h: 12 };
+      case 'tournament_banner':
+        return { x: x + 4, y: y + 26, w: 6, h: 8 };
+      case 'iron_lamp':
+        return { x: x + 3, y: y + 24, w: 6, h: 8 };
+      case 'small_corner_lantern':
+        return { x: x + 2, y: y + 15, w: 8, h: 8 };
+      case 'tall_stone_pillar':
+        return { x: x + 2, y: y + 24, w: 14, h: 12 };
+      case 'stone_pillar':
+      case 'small_stone_pillar':
+        return { x: x + 2, y: y + Math.round(h * 0.58), w: w - 4, h: Math.round(h * 0.38) };
+      case 'warrior_statue':
+        return { x: x + 3, y: y + 26, w: w - 6, h: 14 };
+      case 'stone_brazier':
+      case 'stone_monument':
+      case 'arena_crest_plinth':
+      case 'stone_planter':
+      case 'stone_birdbath':
+        return { x: x + 2, y: y + Math.round(h * 0.5), w: w - 4, h: Math.round(h * 0.45) };
+      case 'wood_stool_bench':
+        return { x: x + 1, y: y + 5, w: w - 2, h: 9 };
+      case 'garden_bush':
+      case 'mossy_rock_cluster':
+        return { x: x + 2, y: y + 4, w: w - 4, h: h - 5 };
+      case 'tourney_board':
+        return { x: x + 3, y: y + 20, w: w - 6, h: 10 };
+      case 'outdoor_furnace':
+        return { x: x + 2, y: y + 12, w: w - 4, h: h - 14 };
+      default:
+        return { x: x + 2, y: y + Math.round(h * 0.45), w: Math.max(4, w - 4), h: Math.max(4, Math.round(h * 0.5)) };
+    }
+  };
   const addProp = (id, kind, x, y, w, h, extra = {}) => {
+    const { noCollider, collider, ...rest } = extra;
+    const finalCollider = WALKABLE_KINDS.has(kind)
+      ? null
+      : (collider || getTightCollider(kind, x, y, w, h));
     SAFE_TOWN_PROPS.push({
       id, kind, x, y, w, h,
-      sortY: extra.sortY ?? (y + h),
-      collider: extra.noCollider
-        ? { x: -99999, y: -99999, w: 0, h: 0 }
-        : (extra.collider || { x, y: y + Math.round(h * 0.52), w, h: Math.round(h * 0.48) }),
-      ...extra,
+      sortY: rest.sortY ?? (y + h),
+      collider: finalCollider,
+      ...rest,
     });
   };
 
@@ -383,11 +430,20 @@ const SAFE_TOWN_PROPS = [
   addProp('inter_lantern_sw', 'small_corner_lantern', rx - 38, interY + 18, 12, 24, { noCollider: true });
   addProp('inter_lantern_se', 'small_corner_lantern', rx + 26, interY + 18, 12, 24, { noCollider: true });
 })();
+const GARDEN_FENCE_COLLIDERS = [
+  { x: 6704, y: 4695, w: 50, h: 8 },  // NW House 1 fence
+  { x: 6704, y: 5293, w: 46, h: 8 },  // SW House 1 left fence
+  { x: 6786, y: 5293, w: 42, h: 8 },  // SW House 1 right fence
+  { x: 6846, y: 5293, w: 112, h: 8 }, // SW House 2 fence
+];
+
 export function getSafeTownColliders() {
-  return [
-    FOUNTAIN_BASIN_COLLIDER,
-    ...SAFE_TOWN_PROPS.map((p) => p.collider),
-  ];
+  const out = [FOUNTAIN_BASIN_COLLIDER, ...GARDEN_FENCE_COLLIDERS];
+  for (const p of SAFE_TOWN_PROPS) {
+    const col = p.collider;
+    if (col && col.w > 0 && col.h > 0) out.push(col);
+  }
+  return out;
 }
 
 export function getSafeTownBenches() {
