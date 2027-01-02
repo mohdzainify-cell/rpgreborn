@@ -1727,7 +1727,7 @@ function switchToServer(sId, sName) {
   try { sessionStorage.setItem(SERVER_SWITCH_CD_KEY, String(serverSwitchCooldownUntil)); } catch {}
   selectedServerId = sId; currentServerName = sName;
   setServerMenuOpen(false); clearTransientCombatState();
-  const savedPos = loadLastPosition(acct.username);
+  const savedPos = loadLastPosition();
   player.x = savedPos ? savedPos.x : SPAWN_POS.x;
   player.y = savedPos ? savedPos.y : SPAWN_POS.y;
   hasRestoredPosition = true; player.vx = 0; player.vy = 0; player.walkPhase = 0;
@@ -2389,7 +2389,10 @@ function enterArenaAfterAuth(rawAcct, popupMsg = 'WELCOME TO TOWN') {
   pets = mergePetsList([], acct.pets);
   activeClass = CLASSES[acct.classId] || CLASSES.basic_swordsman; hasChosenClass = Boolean(acct.hasChosenClass);
   activeQuest = acct.activeQuest; completedQuests = acct.completedQuests; completedDayUTC = acct.completedDayUTC;
-  player.x = SPAWN_POS.x; player.y = SPAWN_POS.y;
+  const savedPos = loadLastPosition(acct.username);
+  player.x = savedPos ? savedPos.x : SPAWN_POS.x;
+  player.y = savedPos ? savedPos.y : SPAWN_POS.y;
+  hasRestoredPosition = true;
   player.level = Math.max(1, Math.floor(Number(acct.level) || 1)); player.xp = Math.max(0, Math.floor(Number(acct.xp) || 0));
   player.xpToNext = getXpToNext(player.level); player.coins = ceilCoins(acct.coins);
   player.inventory = acct.inventory; player.equipped = acct.equipped; player.hotbar = acct.hotbar;
