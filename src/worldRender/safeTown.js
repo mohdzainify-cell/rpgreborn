@@ -1194,8 +1194,21 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
   // --- PART D: DUEL BOX PAVED STONE PLATFORM ---
   {
     const fx = 6696, fy = 4920, fw = 224, fh = 160;
-    if (fx + fw >= minX - 24 && fx <= maxX + 24 && fy + fh >= minY - 24 && fy <= maxY + 24) {
-      // Ground drop shadow (2.5D lift)
+    if (fx + fw >= minX - 40 && fx <= maxX + 40 && fy + fh >= minY - 40 && fy <= maxY + 40) {
+      // 1. Fill the curved grass gap between the Colosseum outer wall and the platform
+      c.save();
+      c.beginPath();
+      c.rect(fx - 28, fy - 2, 34, fh + 4);
+      c.arc(acx, acy, ARENA_CIRCLE.outerRadius - 2, 0, Math.PI * 2, true);
+      c.clip('evenodd');
+      px(c, fx - 26, fy - 2, 30, fh + 4, '#292524');
+      px(c, fx - 24, fy, 28, fh, '#57534e');
+      drawCobbleArea(fx - 24, fy + 4, 28, fh - 8);
+      px(c, fx - 24, fy + 1, 28, 2, '#a8a29e');
+      px(c, fx - 24, fy + fh - 3, 28, 2, '#3f3b36');
+      c.restore();
+
+      // 2. Ground drop shadow (2.5D lift)
       px(c, fx - 3, fy + 3, fw + 8, fh + 5, 'rgba(0, 0, 0, 0.30)');
       // Outer dark stone curb & beveled coping rim
       px(c, fx - 2, fy - 2, fw + 4, fh + 4, '#292524');
@@ -1213,7 +1226,55 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
         px(c, cx0 + 1, cy0 + 1, 8, 2, '#a8a29e');
         px(c, cx0 + 3, cy0 + 3, 4, 4, '#a1823c');
       }
-      // Recessed dark-stone frame seating the Duel Box cleanly into the platform
+
+      // 3. 2.5D Stone Steps leading up from the East road onto the platform
+      const stX = fx + fw - 3;
+      const stY = 4972;
+      const stH = 56;
+      px(c, stX + 2, stY + 2, 22, stH + 2, 'rgba(0, 0, 0, 0.26)');
+      // 3 descending stone treads (left = highest, right = lowest)
+      px(c, stX, stY + 3, 7, stH - 6, '#3f3b36');
+      px(c, stX + 1, stY + 4, 5, stH - 8, '#9c9486');
+      px(c, stX + 1, stY + 4, 2, stH - 8, '#c2bab0');
+      px(c, stX + 7, stY + 4, 7, stH - 8, '#3f3b36');
+      px(c, stX + 8, stY + 5, 5, stH - 10, '#857e73');
+      px(c, stX + 8, stY + 5, 2, stH - 10, '#a8a29e');
+      px(c, stX + 14, stY + 5, 6, stH - 10, '#3f3b36');
+      px(c, stX + 15, stY + 6, 4, stH - 12, '#706a61');
+      px(c, stX + 15, stY + 6, 1, stH - 12, '#94908a');
+      // Step mortar joints
+      for (let my = stY + 14; my < stY + stH - 10; my += 14) {
+        px(c, stX + 1, my, 18, 1, 'rgba(41, 37, 36, 0.55)');
+      }
+      // Top & bottom 2.5D stone cheek walls framing the stairs
+      px(c, stX - 1, stY, 21, 5, '#292524');
+      px(c, stX, stY + 1, 19, 3, '#78716c');
+      px(c, stX, stY + 1, 19, 1, '#a8a29e');
+      px(c, stX - 1, stY + stH - 5, 21, 5, '#292524');
+      px(c, stX, stY + stH - 4, 19, 3, '#78716c');
+      px(c, stX, stY + stH - 4, 19, 1, '#a8a29e');
+
+      // 4. Small swaying Red & Blue tournament flags flanking the 2.5D steps
+      const drawSmallSwayFlag = (px0, py0, baseCol, hiCol, shadeCol, phase) => {
+        const w1 = Math.round(Math.sin(timeSec * 5.2 + phase) * 1.4);
+        const w2 = Math.round(Math.sin(timeSec * 5.2 + phase - 1.1) * 2.1);
+        // Pole & finial
+        px(c, px0, py0 + 1, 4, 3, 'rgba(0,0,0,0.28)');
+        px(c, px0, py0 - 20, 2, 22, '#292524');
+        px(c, px0 + 1, py0 - 19, 1, 20, '#78716c');
+        px(c, px0, py0 - 22, 3, 2, '#d4b464');
+        // 3-segment swaying cloth pennant
+        px(c, px0 + 2, py0 - 19, 4, 7, baseCol);
+        px(c, px0 + 2, py0 - 19, 4, 2, hiCol);
+        px(c, px0 + 6, py0 - 18 + w1, 4, 6, shadeCol);
+        px(c, px0 + 6, py0 - 18 + w1, 4, 2, baseCol);
+        px(c, px0 + 10, py0 - 17 + w2, 3, 4, baseCol);
+        px(c, px0 + 13, py0 - 16 + w2, 2, 2, hiCol);
+      };
+      drawSmallSwayFlag(stX + 2, stY + 2, '#dc2626', '#f87171', '#991b1b', 0.0);
+      drawSmallSwayFlag(stX + 2, stY + stH - 2, '#2563eb', '#60a5fa', '#1e40af', 1.8);
+
+      // 5. Recessed dark-stone frame seating the Duel Box cleanly into the platform
       const db = DUEL_BOX;
       px(c, db.x - 5, db.y - 5, db.w + 10, db.h + 10, '#3f3b36');
       px(c, db.x - 3, db.y - 3, db.w + 6, db.h + 6, '#292524');
