@@ -1254,31 +1254,31 @@ function ensureOwnedGearEquippedLocally() {
 }
 
 let hasRestoredPosition = false;
+let lastPosPersistAt = 0;
 function getLastPosKey(username) {
   const u = String(username || profile?.username || '').trim().toLowerCase();
-  return u ? `rpgreborn_last_pos_${u}` : '';
+  return u ? `rpgreborn_last_pos_${u}` : 'rpgreborn_last_pos_default';
 }
 function persistLastPosition(overridePos = null) {
-  const key = getLastPosKey();
-  if (!key) return;
   if (!overridePos && (!hasRestoredPosition || isDead || isDying || inActiveDuel)) return;
   const px = overridePos ? Number(overridePos.x) : Number(player.x);
   const py = overridePos ? Number(overridePos.y) : Number(player.y);
   if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+  const payload = JSON.stringify({ x: Math.round(px), y: Math.round(py), savedAt: Date.now() });
   try {
-    localStorage.setItem(key, JSON.stringify({ x: Math.round(px), y: Math.round(py), savedAt: Date.now() }));
+    localStorage.setItem(getLastPosKey(), payload);
+    localStorage.setItem('rpgreborn_last_pos_default', payload);
   } catch {}
 }
 function clearLastPosition(username) {
-  const key = getLastPosKey(username);
-  if (!key) return;
-  try { localStorage.removeItem(key); } catch {}
+  try {
+    localStorage.removeItem(getLastPosKey(username));
+    localStorage.removeItem('rpgreborn_last_pos_default');
+  } catch {}
 }
 function loadLastPosition(username) {
-  const key = getLastPosKey(username);
-  if (!key) return null;
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(getLastPosKey(username)) || localStorage.getItem('rpgreborn_last_pos_default');
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const px = Number(parsed?.x);
@@ -1287,6 +1287,7 @@ function loadLastPosition(username) {
     if (typeof isPointInArena === 'function' && isPointInArena(px + 16, py + 20, 8)) {
       return { x: DUEL_BOX.x + DUEL_BOX.w + 18, y: DUEL_BOX.y + 30 };
     }
+    console.log('[POS] Restored saved position:', px, py);
     return { x: px, y: py };
   } catch {
     return null;
@@ -1295,7 +1296,7 @@ function loadLastPosition(username) {
 window.addEventListener('beforeunload', () => persistLastPosition());
 window.addEventListener('pagehide', () => persistLastPosition());
 document.addEventListener('visibilitychange', () => { if (document.hidden) persistLastPosition(); });
-setInterval(() => persistLastPosition(), 1500);
+setInterval(() => persistLastPosition(), 1000);
 function saveProgressToProfile() {
   if (!profile) return;
   syncLocalUnlockedGear();
@@ -2017,6 +2018,7 @@ function connectArenaSocket() {
     if (msg.type === 'gate_blocked') {
       if (isAdminBypassActive()) return;
       if (Number.isFinite(Number(msg.x))) { player.x = Number(msg.x); player.y = Number(msg.y); player.vx = 0; player.vy = 0; iceVx = 0; iceVy = 0; }
+      console.warn('[POS] Server gate_blocked teleported player to:', msg.x, msg.y, msg.reason);
       spawnPopup(player.x + 16, player.y - 44, msg.reason || 'GATE LOCKED!', '#f87171');
       return;
     }
@@ -2025,6 +2027,7 @@ function connectArenaSocket() {
       return;
     }
     if (msg.type === 'teleport_to') {
+      console.warn('[POS] Server teleport_to:', msg.x, msg.y, msg.message);
       safeTown.unsit(true);
       player.x = Number(msg.x) || SPAWN_POS.x;
       player.y = Number(msg.y) || SPAWN_POS.y;
