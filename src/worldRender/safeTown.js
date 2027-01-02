@@ -442,6 +442,148 @@ export function getSafeTownBenches() {
   return SAFE_TOWN_PROPS.filter((p) => p.kind === 'bench');
 }
 
+// --- WANDERING SAFE TOWN NPCS ---
+const SAFE_TOWN_NPCS = [
+  { id: 'npc_leo', name: 'Leo', shirt: '#2563eb', trim: '#93c5fd', pants: '#1e293b', hair: '#451a03', skin: '#f1c27d', hat: null, speed: 34, waypoints: [[CX - 210, CY - 105], [CX + 210, CY - 105], [CX + 210, CY - 55], [CX - 210, CY - 55]] },
+  { id: 'npc_maya', name: 'Maya', shirt: '#be185d', trim: '#f9a8d4', pants: '#334155', hair: '#1c1917', skin: '#e0ac69', hat: 'band', speed: 36, waypoints: [[CX - 210, CY + 95], [CX + 210, CY + 95], [CX + 180, CY + 145], [CX - 180, CY + 145]] },
+  { id: 'npc_sam', name: 'Sam', shirt: '#15803d', trim: '#86efac', pants: '#3f3f46', hair: '#78350f', skin: '#f1c27d', hat: 'cap', speed: 30, waypoints: [[CX - 92, CY - 74], [CX + 92, CY - 74], [CX + 92, CY + 74], [CX - 92, CY + 74]] },
+  { id: 'npc_nora', name: 'Nora', shirt: '#7c3aed', trim: '#ddd6fe', pants: '#1e293b', hair: '#92400e', skin: '#ffdbac', hat: null, speed: 32, waypoints: [[6766, 4694], [6904, 4694], [7120, 4694], [6904, 4694]] },
+  { id: 'npc_finn', name: 'Finn', shirt: '#b45309', trim: '#fde68a', pants: '#292524', hair: '#f59e0b', skin: '#f1c27d', hat: 'hood', speed: 33, waypoints: [[6766, 5412], [6904, 5412], [7120, 5412], [6904, 5412]] },
+  { id: 'npc_clara', name: 'Clara', shirt: '#0f766e', trim: '#99f6e4', pants: '#1e293b', hair: '#7c2d12', skin: '#ffdbac', hat: 'band', speed: 35, waypoints: [[6956, 4994], [PX0 - 24, 4994], [PX0 + 36, 4994], [PX0 - 24, 4994]] },
+  { id: 'npc_owen', name: 'Owen', shirt: '#991b1b', trim: '#fca5a5', pants: '#1f2937', hair: '#18181b', skin: '#c68642', hat: 'cap', speed: 31, waypoints: [[CX - 14, PY0 - 18], [CX - 14, 4660], [CX + 14, 4660], [CX + 14, PY0 - 18]] },
+  { id: 'npc_ruby', name: 'Ruby', shirt: '#c2410c', trim: '#fed7aa', pants: '#334155', hair: '#3b0764', skin: '#e0ac69', hat: null, speed: 34, waypoints: [[CX - 14, PY1 + 20], [CX - 14, 5390], [CX + 14, 5390], [CX + 14, PY1 + 20]] },
+  { id: 'npc_eli', name: 'Eli', shirt: '#0369a1', trim: '#bae6fd', pants: '#1e293b', hair: '#52525b', skin: '#f1c27d', hat: 'hood', speed: 29, waypoints: [[PX1 - 68, CY - 120], [PX1 - 68, CY + 120], [PX1 - 120, CY + 120], [PX1 - 120, CY - 120]] },
+  { id: 'npc_tess', name: 'Tess', shirt: '#4d7c0f', trim: '#d9f99d', pants: '#27272a', hair: '#713f12', skin: '#ffdbac', hat: 'band', speed: 33, waypoints: [[PX0 + 52, PY0 + 58], [PX0 + 52, PY1 - 58], [PX0 + 110, PY1 - 58], [PX0 + 110, PY0 + 58]] },
+].map((n, idx) => ({
+  ...n,
+  kind: 'town_npc',
+  x: n.waypoints[0][0],
+  y: n.waypoints[0][1],
+  wpIdx: 1 % n.waypoints.length,
+  waitTimer: (idx % 4) * 0.65,
+  facing: 'down',
+  walkPhase: idx * 1.1,
+  moving: false,
+}));
+
+let lastNpcTickMs = 0;
+function updateSafeTownNpcs() {
+  const now = performance.now();
+  if (!lastNpcTickMs) { lastNpcTickMs = now; return; }
+  const dt = Math.min(0.08, Math.max(0, (now - lastNpcTickMs) / 1000));
+  lastNpcTickMs = now;
+  if (dt <= 0) return;
+  for (let i = 0; i < SAFE_TOWN_NPCS.length; i += 1) {
+    const npc = SAFE_TOWN_NPCS[i];
+    if (npc.waitTimer > 0) {
+      npc.waitTimer = Math.max(0, npc.waitTimer - dt);
+      npc.moving = false;
+      continue;
+    }
+    const target = npc.waypoints[npc.wpIdx];
+    const dx = target[0] - npc.x;
+    const dy = target[1] - npc.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= 3) {
+      npc.x = target[0];
+      npc.y = target[1];
+      npc.wpIdx = (npc.wpIdx + 1) % npc.waypoints.length;
+      npc.waitTimer = 1.4 + ((i * 7 + npc.wpIdx * 3) % 5) * 0.45;
+      npc.moving = false;
+      continue;
+    }
+    const step = Math.min(dist, npc.speed * dt);
+    npc.x += (dx / dist) * step;
+    npc.y += (dy / dist) * step;
+    npc.moving = true;
+    npc.walkPhase += dt * 7.5;
+    if (Math.abs(dx) >= Math.abs(dy)) npc.facing = dx >= 0 ? 'right' : 'left';
+    else npc.facing = dy >= 0 ? 'down' : 'up';
+  }
+}
+
+function drawTownNpcPixel(c, npc, timeSec = 0) {
+  const x = Math.round(npc.x - 16);
+  const y = Math.round(npc.y - 34);
+  const stride = npc.moving ? Math.round(Math.sin(npc.walkPhase) * 2.5) : 0;
+  const bob = npc.moving ? Math.abs(Math.round(Math.sin(npc.walkPhase) * 1.4)) : Math.round(Math.sin(timeSec * 2.4 + npc.walkPhase) * 0.6);
+
+  // Soft ground shadow
+  px(c, x + 7, y + 34, 18, 5, 'rgba(0, 0, 0, 0.30)');
+  px(c, x + 9, y + 35, 14, 3, 'rgba(0, 0, 0, 0.20)');
+
+  // Animated legs & boots
+  px(c, x + 10, y + 27 + Math.max(0, stride), 5, 7, npc.pants);
+  px(c, x + 17, y + 27 + Math.max(0, -stride), 5, 7, npc.pants);
+  px(c, x + 9, y + 32 + Math.max(0, stride), 6, 3, '#292524');
+  px(c, x + 17, y + 32 + Math.max(0, -stride), 6, 3, '#292524');
+
+  // Torso / tunic with collar, trim, and belt
+  const by = y + 16 - bob;
+  px(c, x + 8, by - 1, 16, 13, '#1e1b18');
+  px(c, x + 9, by, 14, 11, npc.shirt);
+  px(c, x + 9, by, 14, 2, npc.trim);
+  px(c, x + 9, by + 7, 14, 2, '#292524');
+  px(c, x + 14, by + 7, 4, 2, '#facc15');
+
+  // Swinging arms
+  px(c, x + 6, by + 1 - stride, 3, 8, npc.shirt);
+  px(c, x + 23, by + 1 + stride, 3, 8, npc.shirt);
+  px(c, x + 6, by + 8 - stride, 3, 2, npc.skin);
+  px(c, x + 23, by + 8 + stride, 3, 2, npc.skin);
+
+  // Head
+  const hy = y + 4 - bob;
+  px(c, x + 9, hy - 1, 14, 13, '#1e1b18');
+  px(c, x + 10, hy, 12, 11, npc.skin);
+
+  // Hair / Hat
+  px(c, x + 9, hy - 1, 14, 4, npc.hair);
+  if (npc.facing !== 'up') {
+    px(c, x + 9, hy + 2, 2, 4, npc.hair);
+    px(c, x + 21, hy + 2, 2, 4, npc.hair);
+  } else {
+    px(c, x + 10, hy + 2, 12, 8, npc.hair);
+  }
+  if (npc.hat === 'cap') {
+    px(c, x + 8, hy - 3, 16, 4, npc.shirt);
+    px(c, x + 9, hy - 3, 14, 1, npc.trim);
+  } else if (npc.hat === 'band') {
+    px(c, x + 9, hy + 1, 14, 2, npc.trim);
+  } else if (npc.hat === 'hood') {
+    px(c, x + 8, hy - 2, 16, 5, npc.shirt);
+    px(c, x + 8, hy + 2, 2, 8, npc.shirt);
+    px(c, x + 22, hy + 2, 2, 8, npc.shirt);
+  }
+
+  // Eyes (shift with facing)
+  if (npc.facing !== 'up') {
+    const ex = npc.facing === 'left' ? -1 : npc.facing === 'right' ? 1 : 0;
+    px(c, x + 12 + ex, hy + 5, 2, 3, '#0f172a');
+    px(c, x + 18 + ex, hy + 5, 2, 3, '#0f172a');
+    px(c, x + 12 + ex, hy + 5, 1, 1, '#ffffff');
+    px(c, x + 18 + ex, hy + 5, 1, 1, '#ffffff');
+  }
+
+  // Overhead Name + (NPC) tag
+  const label = `${npc.name} (NPC)`;
+  c.save();
+  c.font = 'bold 10px monospace';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  const tw = Math.ceil(c.measureText(label).width);
+  const lx = Math.round(npc.x);
+  const ly = hy - 9;
+  c.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  c.fillRect(lx - Math.ceil(tw / 2) - 4, ly - 6, tw + 8, 12);
+  c.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  c.lineWidth = 1;
+  c.strokeRect(lx - Math.ceil(tw / 2) - 3.5, ly - 5.5, tw + 7, 11);
+  c.fillStyle = '#f8fafc';
+  c.fillText(label, lx, ly + 0.5);
+  c.restore();
+}
+// --- END WANDERING SAFE TOWN NPCS ---
 export function getSafeTownYProps(
   minX = -Infinity,
   minY = -Infinity,
@@ -452,6 +594,12 @@ export function getSafeTownYProps(
   for (const p of SAFE_TOWN_PROPS) {
     if (p.x + 80 < minX || p.x - 80 > maxX || p.y + 80 < minY || p.y - 80 > maxY) continue;
     out.push({ kind: 'town_prop', sortY: p.sortY, data: p });
+  }
+    updateSafeTownNpcs();
+  for (const npc of SAFE_TOWN_NPCS) {
+    if (npc.x >= minX - 48 && npc.x <= maxX + 48 && npc.y >= minY - 48 && npc.y <= maxY + 48) {
+      out.push({ kind: 'town_prop', sortY: Math.round(npc.y), data: npc });
+    }
   }
   return out;
 }
@@ -1634,6 +1782,7 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
   const x = Math.round(prop.x);
   const y = Math.round(prop.y);
 
+    if (prop.kind === 'town_npc') { drawTownNpcPixel(c, prop, timeSec); return; }
     if (prop.kind === 'medieval_house') {
     drawMedievalHouse25D(c, x, y, prop.w || 112, prop.h || 72, prop.roof === '#475569', timeSec);
     return;
