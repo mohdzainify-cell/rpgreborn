@@ -1279,7 +1279,7 @@ function clearLastPosition(username) {
 function loadLastPosition(username) {
   try {
     const raw = localStorage.getItem(getLastPosKey(username)) || localStorage.getItem('rpgreborn_last_pos_default');
-    if (!raw) return null;
+    if (!raw) { console.log('[POS] No saved position found for key:', getLastPosKey(username)); return null; }
     const parsed = JSON.parse(raw);
     const px = Number(parsed?.x);
     const py = Number(parsed?.y);
@@ -3150,6 +3150,7 @@ function update(dt) {
     };
     const nextX = player.x + iceVx * dt; if (canOccupy(nextX, player.y)) { player.x = nextX; player.vx = iceVx; } else iceVx = 0;
     const nextY = player.y + iceVy * dt; if (canOccupy(player.x, nextY)) { player.y = nextY; player.vy = iceVy; } else iceVy = 0;
+    /* POS_MOVE_SAVE */ if (Date.now() - lastPosPersistAt > 300) { lastPosPersistAt = Date.now(); persistLastPosition(); }
     player.walkPhase += (speedMult > 1 ? 16 : 12) * dt;
   } else player.walkPhase = 0;
 
