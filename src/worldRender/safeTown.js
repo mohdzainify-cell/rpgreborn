@@ -735,7 +735,7 @@ function ensureArenaColosseumCanvas() {
     const isWest = side === 'west';
     const gx = isWest ? Math.round(half - outerR + 6) : Math.round(half + pitR - 4);
     const gw = outerR - pitR - 2;
-    const gy = Math.round(half - 34);
+    const gy = Math.round(half - 34 + (isWest ? 0 : 20));
     const gh = 68;
     // Heavy stone gatehouse walls & arch frame
     g.fillStyle = '#1e293b';
@@ -794,8 +794,8 @@ function drawDuelArenaGround(c, minX, minY, maxX, maxY, timeSec) {
   const torches = [
     [acx - r, acy - 36],
     [acx - r, acy + 36],
-    [acx + r, acy - 36],
-    [acx + r, acy + 36],
+    [acx + r, acy - 16],
+    [acx + r, acy + 56],
   ];
   for (const [tx, ty] of torches) {
     px(c, tx - 5, ty - 5, 10, 10, '#1e293b');
