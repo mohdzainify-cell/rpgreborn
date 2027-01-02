@@ -1293,6 +1293,26 @@ function loadLastPosition(username) {
     return null;
   }
 }
+function findSafeRestoredPos(rawX, rawY) {
+  const x = Math.round(Number(rawX));
+  const y = Math.round(Number(rawY));
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (x < 0 || y < 0 || x > 14000 || y > 14000) return null;
+  if (typeof isPointInArena === 'function' && isPointInArena(x + 16, y + 20, 8)) {
+    return { x: DUEL_BOX.x + DUEL_BOX.w + 18, y: DUEL_BOX.y + 30 };
+  }
+  if (typeof canOccupy !== 'function' || canOccupy(x, y)) return { x, y };
+  // Search nearby ring if saved spot is now inside a wall/prop
+  for (let r = 16; r <= 128; r += 16) {
+    for (let a = 0; a < 12; a += 1) {
+      const ang = (a / 12) * Math.PI * 2;
+      const tx = Math.round(x + Math.cos(ang) * r);
+      const ty = Math.round(y + Math.sin(ang) * r);
+      if (canOccupy(tx, ty)) return { x: tx, y: ty };
+    }
+  }
+  return null;
+}
 window.addEventListener('beforeunload', () => persistLastPosition());
 window.addEventListener('pagehide', () => persistLastPosition());
 document.addEventListener('visibilitychange', () => { if (document.hidden) persistLastPosition(); });
@@ -1952,6 +1972,18 @@ function connectArenaSocket() {
 
     if (msg.type === 'pong') { if (lastPingSentAt > 0) setPingDisplay(performance.now() - lastPingSentAt); updateLobbyStatus(); return; }
     if (msg.type === 'snapshot') {
+      /* SERVER_POS_RESTORE */
+      if (msg.selfPos && msg.selfPos.restored && !isDead && !isDying && !inActiveDuel) {
+        const srvPos = findSafeRestoredPos(msg.selfPos.x, msg.selfPos.y);
+        if (srvPos) {
+          player.x = srvPos.x;
+          player.y = srvPos.y;
+          if (msg.selfPos.facing) player.facing = msg.selfPos.facing;
+          hasRestoredPosition = true;
+          persistLastPosition(srvPos);
+          publishPlayerState(true);
+        }
+      }
       remotePlayers.clear(); for (const rp of Array.isArray(msg.players) ? msg.players : []) upsertRemotePlayer(rp.id, rp);
       if (msg.serverName) { currentServerName = msg.serverName; updateServerButtonUI(); }
       if (msg.roomId) selectedServerId = msg.roomId;
@@ -3206,7 +3238,17 @@ if (profile) {
 }
 adminPanel.syncProfile(profile, isLoggedIn);
 updateXpUI(); updateCoinsUI(); updateStatusBadgesUI(); updateServerButtonUI(); syncHudClassInfo(); syncAuthStageUI(); renderHotbarUI(); renderQuestTrackerUI();
-if (isLoggedIn) { setAuthOpen(false); setClassMenuOpen(true, true); spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; connectArenaSocket(); }
+if (isLoggedIn) {
+  /* BOOT_POS_RESTORE */
+  const bootSaved = loadLastPosition(profile?.username);
+  const validBoot = bootSaved ? findSafeRestoredPos(bootSaved.x, bootSaved.y) : null;
+  if (validBoot) {
+    player.x = validBoot.x;
+    player.y = validBoot.y;
+  }
+  hasRestoredPosition = true;
+  setAuthOpen(false); setClassMenuOpen(true, true); spawnProtectedUntil = Date.now() + SPAWN_PROTECTION_MS; wasSpawnProtected = true; connectArenaSocket();
+}
 else { setClassMenuOpen(false); setAuthOpen(true); updateLobbyStatus(); }
 accountUI.initGoogle(0);
 
