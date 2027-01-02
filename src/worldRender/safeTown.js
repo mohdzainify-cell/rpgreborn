@@ -18,6 +18,7 @@ import {
 import { drawLanternLight, drawScatteredLight } from './lighting.js';
 import { drawModularSafeTownTerrain } from './tiles/terrainTiles.js';
 import { drawMedievalHouse25D } from './sprites/houseSprites.js';
+import { drawDetailedFlowerBed, drawDetailedVegPatch, drawDetailedFenceH, drawDetailedFlagstone } from './sprites/gardenSprites.js';
 const USE_MODULAR_TERRAIN = true;
 
 export { FOUNTAIN_MOSAIC_RADIUS };
@@ -1153,53 +1154,37 @@ if (roadX >= minX - 48 && roadX <= maxX + 48 && roadY >= minY - 48 && roadY <= m
     }
   }
 
-  // --- PART B: DISTINCT GARDENS, FENCES, VEGETABLE PATCHES & STONE PATHS FOR ALL 4 HOUSES ---
-  const drawFenceH = (x0, x1, y) => {
-    if (x1 < minX || x0 > maxX || y + 12 < minY || y - 6 > maxY) return;
-    px(c, x0, y + 3, x1 - x0, 2, '#5c3a1a'); px(c, x0, y + 7, x1 - x0, 2, '#451a03');
-    for (let px0 = x0; px0 <= x1; px0 += 12) { px(c, px0, y, 3, 11, '#784e27'); px(c, px0, y, 3, 2, '#a16207'); }
-  };
-  const drawFlowerBed = (bx, by, w, c1, c2) => {
-    if (bx + w < minX || bx > maxX || by + 16 < minY || by > maxY) return;
-    px(c, bx, by, w, 14, '#57534e'); px(c, bx + 2, by + 2, w - 4, 10, '#3b2416');
-    for (let sx = bx + 5; sx < bx + w - 8; sx += 12) {
-      px(c, sx, by + 4, 8, 6, '#15803d'); px(c, sx + 2, by + 5, 3, 3, sx % 24 === 0 ? c1 : c2);
-    }
-  };
-  const drawVegPatch = (vx, vy, w, h) => {
-    if (vx + w < minX || vx > maxX || vy + h < minY || vy > maxY) return;
-    px(c, vx, vy, w, h, '#451a03'); px(c, vx + 2, vy + 2, w - 4, h - 4, '#5c3a1a');
-    for (let ry = vy + 5; ry < vy + h - 5; ry += 7) {
-      px(c, vx + 4, ry, w - 8, 3, '#3b2416');
-      for (let rx0 = vx + 6; rx0 < vx + w - 8; rx0 += 10) {
-        px(c, rx0, ry - 1, 5, 4, '#15803d'); px(c, rx0 + 1, ry, 3, 2, '#22c55e');
-      }
-    }
-  };
+  // --- PART B: DISTINCT 2.5D GARDENS, FENCES, VEGETABLE PATCHES & FLAGSTONE PATHS ---
+  // NW House 1: partial 2.5D fence, flagstone door walkway, 2 raised flower beds
+  drawDetailedFenceH(c, 6704, 6754, 4694, minX, minY, maxX, maxY);
+  for (let sy = 4672; sy <= 4698; sy += 12) {
+    if (sy >= minY - 16 && sy <= maxY + 16) drawDetailedFlagstone(c, 6762, sy, 15, 9, sy);
+  }
+  drawDetailedFlowerBed(c, 6712, 4674, 40, '#f43f5e', '#facc15');
+  drawDetailedFlowerBed(c, 6782, 4674, 40, '#38bdf8', '#f8fafc');
 
-  // NW House 1: partial fence, short door path, 2 flower beds
-  drawFenceH(6704, 6754, 4694);
-  for (let sy = 4672; sy <= 4696; sy += 12) { px(c, 6762, sy, 14, 8, '#78716c'); px(c, 6763, sy + 1, 12, 5, '#a8a29e'); }
-  drawFlowerBed(6714, 4674, 38, '#fb7185', '#facc15');
-  drawFlowerBed(6784, 4674, 38, '#38bdf8', '#f8fafc');
-  // NW House 2: flower garden, vegetable patch, stone path to main road
-  drawFlowerBed(6854, 4696, 46, '#a855f7', '#facc15');
-  drawVegPatch(6910, 4676, 48, 26);
+  // NW House 2: raised flower garden, 2.5D vegetable patch, flagstone walkway to road
+  drawDetailedFlowerBed(c, 6852, 4696, 48, '#a855f7', '#facc15');
+  drawDetailedVegPatch(c, 6910, 4676, 50, 28);
   for (let sx = 6896; sx < roadX - 28; sx += 20) {
-    px(c, sx, 4708, 13, 9, '#78716c'); px(c, sx + 1, 4709, 11, 6, '#a8a29e');
-  }
-  // SW House 1: fenced garden
-  drawFenceH(6704, 6750, 5292);
-  drawFenceH(6786, 6828, 5292);
-  // SW House 2: vegetable garden, 2 flower beds, stone path, wooden fence
-  drawFenceH(6846, 6958, 5292);
-  drawVegPatch(6852, 5260, 46, 26);
-  drawFlowerBed(6906, 5268, 44, '#fb7185', '#f8fafc');
-  drawFlowerBed(6852, 5304, 44, '#facc15', '#38bdf8');
-  for (let sx = 6904; sx < roadX - 28; sx += 20) {
-    px(c, sx, 5306, 13, 9, '#78716c'); px(c, sx + 1, 5307, 11, 6, '#a8a29e');
+    if (sx >= minX - 16 && sx <= maxX + 16) drawDetailedFlagstone(c, sx, 4708 + (sx % 40 === 0 ? -1 : 1), 14, 9, sx);
   }
 
+  // SW House 1: 2.5D fenced yard with front entrance opening & flagstone doorstep
+  drawDetailedFenceH(c, 6704, 6750, 5292, minX, minY, maxX, maxY);
+  drawDetailedFenceH(c, 6786, 6828, 5292, minX, minY, maxX, maxY);
+  for (let sy = 5296; sy <= 5312; sy += 12) {
+    if (sy >= minY - 16 && sy <= maxY + 16) drawDetailedFlagstone(c, 6761, sy, 15, 9, sy);
+  }
+
+  // SW House 2: 2.5D vegetable garden, 2 raised flower beds, flagstone path & wooden fence
+  drawDetailedFenceH(c, 6846, 6958, 5292, minX, minY, maxX, maxY);
+  drawDetailedVegPatch(c, 6850, 5258, 48, 28);
+  drawDetailedFlowerBed(c, 6906, 5266, 46, '#f43f5e', '#f8fafc');
+  drawDetailedFlowerBed(c, 6850, 5304, 46, '#facc15', '#38bdf8');
+  for (let sx = 6904; sx < roadX - 28; sx += 20) {
+    if (sx >= minX - 16 && sx <= maxX + 16) drawDetailedFlagstone(c, sx, 5306 + (sx % 40 === 0 ? -1 : 1), 14, 9, sx);
+  }
   // --- PART F: WISHING FOUNTAIN PLANTERS, SCATTERED COINS & PLAZA SHOP APRONS ---
   for (const [ax, ay] of [[7300, 4852], [7640, 4852], [7300, 5240], [7640, 5240]]) {
     if (ax + 96 < minX || ax > maxX || ay + 24 < minY || ay > maxY) continue;
