@@ -1477,116 +1477,174 @@ export function drawSafeTownProp(c, prop, timeSec, nearBenchId) {
     if (prop.kind === 'medieval_house') {
     const w = prop.w || 112, h = prop.h || 72;
     const isBlueStyle = prop.roof === '#475569';
-    px(c, x - 5, y + h - 4, w + 10, 12, 'rgba(0,0,0,0.34)');
+    const baseY = y + h;
+    // Deep 2.5D ground drop shadow (extends slightly right & down)
+    px(c, x - 6, baseY - 6, w + 16, 14, 'rgba(0,0,0,0.36)');
+    px(c, x + w - 2, y + 6, 10, h - 6, 'rgba(0,0,0,0.22)');
 
     if (!isBlueStyle) {
-      // === STYLE A: Red-Shingle Two-Story Wood & Cobblestone House ===
-      // 1. Lower cobblestone masonry story
-      const lowY = y + 48, lowH = h - 48;
-      px(c, x + 5, lowY, w - 10, lowH, '#3f3d3b');
-      px(c, x + 7, lowY + 1, w - 14, lowH - 2, '#64625e');
-      for (let sy = lowY + 2; sy < y + h - 3; sy += 5) {
-        const off = ((sy - lowY) % 10 === 0) ? 0 : 4;
-        for (let sx = x + 8 + off; sx < x + w - 12; sx += 9) {
-          px(c, sx, sy, 7, 4, (sx + sy) % 3 === 0 ? '#7c7a74' : '#575551');
-          px(c, sx, sy, 7, 1, '#94918a');
+      // === STYLE A: 2.5D Red-Shingle Two-Story Wood & Cobblestone House ===
+      // 1. Lower cobblestone masonry story (y+38 .. baseY)
+      const lowY = y + 38, lowH = baseY - lowY;
+      px(c, x + 5, lowY, w - 10, lowH, '#33312e');
+      px(c, x + 7, lowY + 2, w - 14, lowH - 4, '#5e5c57');
+      // Individual rounded cobblestones with mortar & top highlights
+      for (let sy = lowY + 3; sy < baseY - 4; sy += 6) {
+        const off = ((sy - lowY) % 12 === 0) ? 0 : 4;
+        for (let sx = x + 8 + off; sx < x + w - 14; sx += 10) {
+          const stCol = (sx + sy) % 3 === 0 ? '#7d7a73' : '#6b6862';
+          px(c, sx, sy, 8, 5, '#3f3d3a');
+          px(c, sx + 1, sy, 6, 4, stCol);
+          px(c, sx + 1, sy, 5, 1, '#a39f96');
         }
       }
-      // Stone front steps
-      px(c, x + w - 42, y + h - 2, 26, 6, '#57534e');
-      px(c, x + w - 40, y + h - 1, 22, 4, '#a8a29e');
-      px(c, x + w - 40, y + h + 1, 22, 1, '#78716c');
+      // Cast shadow from upper story overhang onto stone wall
+      px(c, x + 6, lowY, w - 12, 4, 'rgba(0,0,0,0.34)');
+      // Heavy corner stone/wood pilasters
+      px(c, x + 6, lowY, 5, lowH, '#44403c');
+      px(c, x + w - 11, lowY, 5, lowH, '#44403c');
 
-      // Arched wooden shuttered window (left) + plank door with ring handle (right)
-      px(c, x + 16, lowY + 5, 16, 15, '#3b2416');
-      px(c, x + 18, lowY + 6, 12, 13, '#8c5a32');
-      px(c, x + 23, lowY + 6, 2, 13, '#3b2416');
-      px(c, x + w - 38, lowY + 3, 18, lowH - 3, '#3b2416');
-      px(c, x + w - 36, lowY + 5, 14, lowH - 5, '#6b3e26');
-      px(c, x + w - 31, lowY + 5, 1, lowH - 5, '#4a2816');
-      px(c, x + w - 26, lowY + 5, 1, lowH - 5, '#4a2816');
-      px(c, x + w - 25, lowY + 13, 3, 3, '#d6d3d1');
-      // Small ceramic jar beside door & climbing green corner vines
-      px(c, x + w - 46, y + h - 9, 6, 8, '#78716c');
-      px(c, x + w - 45, y + h - 8, 4, 6, '#e7e5e4');
-      px(c, x + w - 14, lowY + 2, 5, lowH - 2, '#15803d');
-      px(c, x + w - 13, lowY + 6, 4, 4, '#22c55e');
-      px(c, x + w - 15, lowY + 14, 4, 4, '#4ade80');
+      // 3-step 2.5D stone staircase in front of door
+      px(c, x + w - 46, baseY - 3, 30, 10, '#44403c');
+      px(c, x + w - 44, baseY - 2, 26, 3, '#a8a29e');
+      px(c, x + w - 44, baseY + 1, 26, 3, '#8f8a84');
+      px(c, x + w - 44, baseY + 4, 26, 2, '#78716c');
 
-      // 2. Upper dark-wood plank story
-      const upY = y + 32, upH = 16;
-      px(c, x + 5, upY, w - 10, upH, '#3b2316');
-      px(c, x + 7, upY + 1, w - 14, upH - 2, '#6b4226');
-      for (let py = upY + 4; py < upY + upH - 1; py += 4) px(c, x + 7, py, w - 14, 1, '#4a2c18');
-      // Vertical corner posts
-      px(c, x + 6, upY, 4, h - 32, '#3b2316');
-      px(c, x + w - 10, upY, 4, h - 32, '#3b2316');
-      // Closed shuttered window (left) + open blue window w/ shutters (right)
-      px(c, x + 16, upY + 3, 14, 10, '#3b2316');
-      px(c, x + 18, upY + 4, 10, 8, '#9a6338');
-      px(c, x + 22, upY + 4, 2, 8, '#3b2316');
-      px(c, x + w - 42, upY + 3, 24, 10, '#3b2316');
-      px(c, x + w - 40, upY + 4, 5, 8, '#9a6338');
-      px(c, x + w - 25, upY + 4, 5, 8, '#9a6338');
-      px(c, x + w - 34, upY + 4, 8, 8, '#38bdf8');
-      px(c, x + w - 31, upY + 4, 2, 8, '#451a03');
-      px(c, x + w - 34, upY + 7, 8, 2, '#451a03');
+      // Arched wooden shuttered window (left) + recessed plank door w/ ring handle (right)
+      px(c, x + 16, lowY + 8, 18, 18, '#3b2416');
+      px(c, x + 18, lowY + 10, 14, 14, '#9a6338');
+      px(c, x + 24, lowY + 10, 2, 14, '#3b2416');
+      px(c, x + 18, lowY + 14, 14, 1, '#5c3a1a');
+      px(c, x + 18, lowY + 19, 14, 1, '#5c3a1a');
+      px(c, x + w - 41, lowY + 6, 20, lowH - 7, '#29170e');
+      px(c, x + w - 39, lowY + 8, 16, lowH - 9, '#6b3e26');
+      px(c, x + w - 34, lowY + 8, 1, lowH - 9, '#4a2816');
+      px(c, x + w - 29, lowY + 8, 1, lowH - 9, '#4a2816');
+      px(c, x + w - 27, lowY + 18, 3, 4, '#d6d3d1');
+      // Ceramic jar beside door + climbing green vines on right corner
+      px(c, x + w - 50, baseY - 11, 7, 10, '#57534e');
+      px(c, x + w - 49, baseY - 10, 5, 8, '#e7e5e4');
+      px(c, x + w - 48, baseY - 11, 3, 2, '#a8a29e');
+      px(c, x + w - 15, lowY + 3, 6, lowH - 3, '#14532d');
+      px(c, x + w - 14, lowY + 6, 4, 5, '#22c55e');
+      px(c, x + w - 16, lowY + 16, 5, 5, '#16a34a');
+      px(c, x + w - 13, lowY + 24, 4, 5, '#4ade80');
 
-      // 3. Layered red terracotta shingle roof
-      px(c, x - 2, y + 1, w + 4, 33, '#3b0a0a');
-      for (let row = 0; row < 4; row += 1) {
-        const ry = y + 3 + row * 7;
-        px(c, x, ry, w, 7, row % 2 === 0 ? '#b91c1c' : '#991b1b');
-        px(c, x, ry, w, 2, '#dc2626');
-        px(c, x, ry + 6, w, 1, '#5c1111');
+      // 2. White cloth side-awning on wooden posts (right side, matching reference)
+      px(c, x + w - 4, lowY + 2, 18, 22, 'rgba(0,0,0,0.22)');
+      px(c, x + w + 10, lowY - 2, 4, 28, '#451a03');
+      px(c, x + w + 11, lowY - 2, 2, 26, '#784e27');
+      px(c, x + w - 3, lowY + 10, 9, 11, '#57534e');
+      px(c, x + w - 2, lowY + 11, 7, 9, '#78716c');
+      px(c, x + w - 5, lowY - 6, 17, 14, '#cbd5e1');
+      px(c, x + w - 4, lowY - 5, 15, 11, '#f1f5f9');
+      px(c, x + w - 5, lowY + 6, 17, 2, '#94a3b8');
+
+      // 3. Upper dark-wood plank story (y+12 .. y+38)
+      const upY = y + 12, upH = 26;
+      px(c, x + 4, upY, w - 8, upH, '#2e1a10');
+      px(c, x + 6, upY + 1, w - 12, upH - 3, '#6b4226');
+      for (let py = upY + 5; py < upY + upH - 2; py += 5) px(c, x + 6, py, w - 12, 1, '#4a2c18');
+      // Heavy wooden divider beam & corner posts
+      px(c, x + 3, lowY - 3, w - 6, 4, '#3b2316');
+      px(c, x + 4, lowY - 2, w - 8, 2, '#8c5a32');
+      px(c, x + 5, upY, 5, upH, '#3b2316');
+      px(c, x + w - 10, upY, 5, upH, '#3b2316');
+      // Deep eave shadow from overhanging roof
+      px(c, x + 5, upY, w - 10, 5, 'rgba(0,0,0,0.38)');
+      // Closed slatted shuttered window (left) + open multi-pane blue window w/ shutters (right)
+      px(c, x + 16, upY + 7, 16, 13, '#2e1a10');
+      px(c, x + 18, upY + 8, 12, 11, '#a1683a');
+      px(c, x + 23, upY + 8, 2, 11, '#2e1a10');
+      px(c, x + 18, upY + 12, 12, 1, '#5c3a1a');
+      px(c, x + 18, upY + 16, 12, 1, '#5c3a1a');
+      px(c, x + w - 46, upY + 7, 28, 13, '#2e1a10');
+      px(c, x + w - 44, upY + 8, 6, 11, '#a1683a');
+      px(c, x + w - 26, upY + 8, 6, 11, '#a1683a');
+      px(c, x + w - 37, upY + 8, 10, 11, '#2563eb');
+      px(c, x + w - 36, upY + 9, 8, 4, '#60a5fa');
+      px(c, x + w - 33, upY + 8, 2, 11, '#3b2316');
+      px(c, x + w - 37, upY + 13, 10, 2, '#3b2316');
+
+      // 4. Tall 2.5D overhanging red terracotta roof (y-30 .. y+14)
+      const roofTop = y - 30;
+      px(c, x - 4, roofTop, w + 8, 46, '#3b0a0a');
+      for (let row = 0; row < 5; row += 1) {
+        const ry = roofTop + 3 + row * 8;
+        px(c, x - 2, ry, w + 4, 8, row % 2 === 0 ? '#b91c1c' : '#991b1b');
+        px(c, x - 2, ry, w + 4, 2, '#dc2626');
+        px(c, x - 2, ry + 7, w + 4, 1, '#450a0a');
         const off = (row % 2) * 5;
-        for (let sx = x + 4 + off; sx < x + w - 2; sx += 10) {
-          px(c, sx, ry, 1, 7, '#5c1111');
+        for (let sx = x + 2 + off; sx < x + w; sx += 10) {
+          px(c, sx, ry, 1, 8, '#450a0a');
+          px(c, sx + 1, ry + 1, 2, 2, '#ef4444');
         }
       }
-      px(c, x - 1, y + 2, w + 2, 3, '#ef4444');
+      // Roof ridge beam & bottom eave trim
+      px(c, x - 3, roofTop + 1, w + 6, 3, '#ef4444');
+      px(c, x - 3, roofTop + 43, w + 6, 3, '#5c1111');
     } else {
-      // === STYLE B: Blue-Shingle Cream Plaster Cottage ===
-      // 1. Cream plaster walls & dark timber framing
-      const wallY = y + 30, wallH = h - 30;
+      // === STYLE B: 2.5D Blue-Shingle Cream Plaster Cottage ===
+      // 1. Cream plaster walls & stone foundation (y+18 .. baseY)
+      const wallY = y + 18, wallH = baseY - wallY;
       px(c, x + 4, wallY, w - 8, wallH, '#3b2416');
       px(c, x + 6, wallY + 2, w - 12, wallH - 4, '#e7dcc8');
-      px(c, x + 6, y + h - 6, w - 12, 4, '#8c857b');
-      // Timber posts
-      px(c, x + 6, wallY + 2, 4, wallH - 4, '#5c3a1a');
-      px(c, x + 44, wallY + 2, 4, wallH - 4, '#5c3a1a');
-      px(c, x + w - 10, wallY + 2, 4, wallH - 4, '#5c3a1a');
-      // Arched wooden door (left) & hanging iron lantern
-      px(c, x + 15, wallY + 14, 18, wallH - 16, '#3b2416');
-      px(c, x + 17, wallY + 16, 14, wallH - 18, '#784e27');
-      px(c, x + 23, wallY + 16, 2, wallH - 18, '#451a03');
-      px(c, x + 27, wallY + 26, 2, 2, '#facc15');
-      px(c, x + 36, wallY + 12, 5, 8, '#1e293b');
-      px(c, x + 37, wallY + 14, 3, 4, '#f59e0b');
-      // Two arched multi-pane blue windows (right)
-      for (const wx of [x + 56, x + 80]) {
-        px(c, wx, wallY + 12, 16, 18, '#5c3a1a');
-        px(c, wx + 2, wallY + 14, 12, 14, '#2563eb');
-        px(c, wx + 3, wallY + 15, 10, 5, '#60a5fa');
-        px(c, wx + 7, wallY + 14, 2, 14, '#5c3a1a');
-        px(c, wx + 2, wallY + 20, 12, 2, '#5c3a1a');
+      px(c, x + 6, wallY + 2, w - 12, 6, 'rgba(0,0,0,0.34)');
+      px(c, x + 6, baseY - 7, w - 12, 5, '#78716c');
+      px(c, x + 6, baseY - 7, w - 12, 1, '#a8a29e');
+      // Heavy oak timber posts
+      px(c, x + 6, wallY + 2, 5, wallH - 4, '#5c3a1a');
+      px(c, x + 44, wallY + 2, 5, wallH - 4, '#5c3a1a');
+      px(c, x + w - 11, wallY + 2, 5, wallH - 4, '#5c3a1a');
+      // Arched wooden door (left) + stone step + glowing iron wall lantern
+      px(c, x + 15, wallY + 20, 20, wallH - 22, '#3b2416');
+      px(c, x + 17, wallY + 22, 16, wallH - 24, '#784e27');
+      px(c, x + 24, wallY + 22, 2, wallH - 24, '#451a03');
+      px(c, x + 29, wallY + 34, 2, 3, '#facc15');
+      px(c, x + 14, baseY - 2, 22, 5, '#78716c');
+      px(c, x + 16, baseY - 1, 18, 2, '#a8a29e');
+      px(c, x + 37, wallY + 18, 5, 9, '#1e293b');
+      px(c, x + 38, wallY + 20, 3, 5, '#f59e0b');
+      px(c, x + 39, wallY + 21, 1, 2, '#fef08a');
+      // Three arched multi-pane blue windows (right)
+      for (const wx of [x + 54, x + 73, x + 92]) {
+        px(c, wx, wallY + 17, 13, 20, '#5c3a1a');
+        px(c, wx + 2, wallY + 19, 9, 16, '#1d4ed8');
+        px(c, wx + 3, wallY + 20, 7, 5, '#60a5fa');
+        px(c, wx + 6, wallY + 19, 1, 16, '#5c3a1a');
+        px(c, wx + 2, wallY + 26, 9, 2, '#5c3a1a');
       }
-      // 2. Layered cobalt-blue shingle roof with mossy tile accents
-      px(c, x - 2, y + 1, w + 4, 31, '#172554');
-      for (let row = 0; row < 4; row += 1) {
-        const ry = y + 3 + row * 7;
-        px(c, x, ry, w, 7, row % 2 === 0 ? '#1d4ed8' : '#1e40af');
-        px(c, x, ry, w, 2, '#3b82f6');
-        px(c, x, ry + 6, w, 1, '#172554');
+      // Front flower boxes & climbing vines on corner posts
+      px(c, x + 54, baseY - 10, 14, 6, '#78350f');
+      px(c, x + 55, baseY - 13, 12, 4, '#15803d');
+      px(c, x + 58, baseY - 14, 3, 3, '#f97316');
+      px(c, x + 84, baseY - 10, 14, 6, '#1e40af');
+      px(c, x + 85, baseY - 13, 12, 4, '#16a34a');
+      px(c, x + 89, baseY - 14, 3, 3, '#facc15');
+      px(c, x + w - 12, wallY + 12, 5, wallH - 14, '#15803d');
+      px(c, x + w - 11, wallY + 18, 4, 5, '#22c55e');
+
+      // 2. Tall 2.5D overhanging cobalt-blue shingle roof (y-24 .. y+20)
+      const roofTop = y - 24;
+      px(c, x - 4, roofTop, w + 8, 45, '#172554');
+      for (let row = 0; row < 5; row += 1) {
+        const ry = roofTop + 3 + row * 8;
+        px(c, x - 2, ry, w + 4, 8, row % 2 === 0 ? '#1d4ed8' : '#1e40af');
+        px(c, x - 2, ry, w + 4, 2, '#3b82f6');
+        px(c, x - 2, ry + 7, w + 4, 1, '#0f172a');
         const off = (row % 2) * 5;
-        for (let sx = x + 4 + off; sx < x + w - 2; sx += 10) {
-          px(c, sx, ry, 1, 7, '#172554');
+        for (let sx = x + 2 + off; sx < x + w; sx += 10) {
+          px(c, sx, ry, 1, 8, '#0f172a');
+          px(c, sx + 1, ry + 1, 2, 2, '#60a5fa');
         }
       }
-      // Occasional mossy roof tiles matching reference
-      px(c, x + 24, y + 10, 9, 6, '#15803d');
-      px(c, x + 78, y + 17, 9, 6, '#166534');
-      px(c, x - 1, y + 2, w + 2, 3, '#60a5fa');
+      // Mossy green roof tile accents matching reference
+      px(c, x + 24, roofTop + 11, 10, 7, '#15803d');
+      px(c, x + 25, roofTop + 12, 8, 3, '#22c55e');
+      px(c, x + 78, roofTop + 19, 10, 7, '#166534');
+      px(c, x + 79, roofTop + 20, 8, 3, '#22c55e');
+      px(c, x - 3, roofTop + 1, w + 6, 3, '#60a5fa');
+      px(c, x - 3, roofTop + 42, w + 6, 3, '#172554');
     }
     return;
   }
